@@ -34,6 +34,7 @@
   "dependencies": {
     "@effect/ai-openai-compat": "catalog:",
     "@mikro-orm/core": "catalog:",
+    "@qualy/allowance-contract": "workspace:*",
     "@qualy/api-kit": "workspace:*",
     "@qualy/audit-contract": "workspace:*",
     "@qualy/auth-contract": "workspace:*",

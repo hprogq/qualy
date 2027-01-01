@@ -275,6 +275,7 @@ export const makeBackground = (deps: {
           const callId = yield* calls
             .reserve({
               tenantId,
+              userId: null,
               refusal: features.refusal(tenantId, capability, { step: step?.id, lock: true }),
               code: capability,
               step: step?.id,

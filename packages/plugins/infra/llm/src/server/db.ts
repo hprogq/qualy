@@ -182,6 +182,7 @@ export const runSpent = (input: { tenantId: string; runRef: string }) =>
 
 export const insertReservation = (input: {
   tenantId: string
+  userId: string | null
   purpose: string
   step: string | null
   dataClass: DataClass
@@ -196,6 +197,7 @@ export const insertReservation = (input: {
         .insertInto('LlmCall')
         .values({
           tenantId: input.tenantId,
+          userId: input.userId,
           purpose: input.purpose,
           step: input.step,
           dataClass: input.dataClass,

@@ -28,6 +28,8 @@ export const LlmCall = defineEntity({
   properties: {
     id: p.uuid().primary().defaultRaw('uuidv7()'),
     tenantId: p.uuid(),
+    /** who asked for it, where somebody did: a call nobody waits for is nobody's */
+    userId: p.uuid().nullable(),
     /** what the caller declared the call was for, e.g. `meetings.minutes` */
     purpose: p.string().length(63),
     /** which of its steps, where it has any */

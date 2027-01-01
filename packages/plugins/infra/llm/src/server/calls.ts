@@ -1,3 +1,4 @@
+import { allowanceOf, countsFrom } from '@qualy/allowance-contract'
 import { Cause, Clock, Duration, Effect, Exit, Option } from 'effect'
 import { AiError } from 'effect/ai'
 import { transaction, type Orm, type QueryFailed } from '@qualy/plugin-database/server'
@@ -110,6 +111,25 @@ export const failureOf = <A, E>(
     : { provider: undefined, defect: Cause.squash(exit.cause) }
 }
 
+/** what an institution may spend on models, in millionths of a yuan */
+export const AI_COST = 'ai.cost'
+
+/** how much an institution may spend here now, and from when on what it spent counts */
+export const spendingOf = Effect.fnUntraced(function* (
+  { budgets }: LlmSettings,
+  tenantId: string,
+  now: number,
+) {
+  const configured = { kind: 'rolling', days: budgets.tenantWindowDays } as const
+  const { amount, period } = yield* allowanceOf(
+    AI_COST,
+    { tenantId },
+    { amount: budgets.tenantMicros, period: configured },
+  )
+  const over = period ?? configured
+  return { amount, period: over, since: new Date(countsFrom(over, now)) }
+})
+
 export const makeCalls = (settings: LlmSettings) => {
   /**
    * Checks what is open and the budgets and puts the call on record, in one
@@ -117,6 +137,8 @@ export const makeCalls = (settings: LlmSettings) => {
    */
   const reserve = (input: {
     tenantId: string
+    /** who asked, where somebody did */
+    userId: string | null
     /** why the call may not be made now, asked under the lock; null when it may */
     refusal: Effect.Effect<LlmRefusedReason | null, QueryFailed, Orm>
     /** the service or the ability the call is made for, and which of its steps */
@@ -134,9 +156,9 @@ export const makeCalls = (settings: LlmSettings) => {
         const refusal = yield* input.refusal
         if (refusal !== null) return yield* Effect.fail(new LlmRefused({ reason: refusal }))
         const now = yield* Clock.currentTimeMillis
-        const since = new Date(now - settings.budgets.tenantWindowDays * 86_400_000)
+        const { amount, since } = yield* spendingOf(settings, input.tenantId, now)
         const spent = yield* tenantSpentSince({ tenantId: input.tenantId, since })
-        if (spent + input.reservedCostMicros > settings.budgets.tenantMicros) {
+        if (spent + input.reservedCostMicros > amount) {
           return yield* Effect.fail(new LlmRefused({ reason: 'tenant-budget' }))
         }
         if (input.runRef !== null && input.runBudget !== undefined) {
@@ -147,6 +169,7 @@ export const makeCalls = (settings: LlmSettings) => {
         }
         return yield* insertReservation({
           tenantId: input.tenantId,
+          userId: input.userId,
           purpose: input.code,
           step: input.step ?? null,
           dataClass: input.dataClass,

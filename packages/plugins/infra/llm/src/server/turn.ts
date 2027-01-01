@@ -127,6 +127,7 @@ export const makeTurn =
           calls
             .reserve({
               tenantId: as.tenantId,
+              userId: as.userId,
               refusal: Effect.map(features.validate(as, feature, used, true), (valid) =>
                 valid ? null : 'needs-confirmation',
               ),
