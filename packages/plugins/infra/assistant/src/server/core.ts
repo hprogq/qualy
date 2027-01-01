@@ -7,7 +7,6 @@ import { LlmFeatures } from '@qualy/plugin-llm/server'
 import { UiAuthorizer } from '@qualy/plugin-ui-registry/server/authorizer'
 import { UiManifest } from '@qualy/plugin-ui-registry/service'
 import type { Principal } from '@qualy/rbac-contract'
-import { Rbac } from '@qualy/rbac-contract/effect'
 import { primaryNavigation, type NavigationItem } from '@qualy/ui-contract'
 import {
   compileAbilities,
@@ -35,7 +34,6 @@ export type Access = Effect.Success<ReturnType<LlmFeatures['Service']['access']>
 export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonly AbilityTools[]) {
   const catalog = compileAbilities(declared)
   const features = yield* LlmFeatures
-  const rbac = yield* Rbac
   const audit = yield* Audit
   const manifest = yield* UiManifest
   const authorizer = yield* UiAuthorizer
@@ -198,7 +196,6 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
   return {
     catalog,
     features,
-    rbac,
     audit,
     reads,
     operations,
