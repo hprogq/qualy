@@ -1263,7 +1263,7 @@ describe.runIf(postgresAvailable).concurrent('the way in written for a person', 
       // the first write was the manager's; the second the operator's, as the system
       expect(answer.events.at(-1)).toEqual({
         actor_kind: 'system',
-        actor_label: 'qualy auth set-password',
+        actor_label: null,
         source: 'cli',
       })
     } finally {

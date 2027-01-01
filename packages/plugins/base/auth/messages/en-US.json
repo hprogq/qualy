@@ -885,7 +885,7 @@
   "institutions_noneTitle": "No institution is open",
   "institutions_noneBody": "Use the address your institution gave you",
   "provision_systemAccount": "System account",
-  "provision_localAccounts": "Local accounts",
+  "provision_passwordDoor": "Email and password",
   "mail_activate_subject": "Set your administrator password",
   "mail_activate_title": "Set your administrator password",
   "mail_activate_lead": "You are the system administrator of this organization. Please click the link below to set the password you sign in with.",

@@ -304,7 +304,7 @@ export const makeUserBindings = (
           yield* retireChallenges(tenantId, current.id, ['change'])
           yield* audit.record(BindingWritten, {
             tenantId,
-            actor: { kind: 'system', label: 'qualy auth set-password' },
+            actor: { kind: 'system' },
             source: 'cli',
             target: { id: current.id, label: current.displayName },
             organizationId: current.primaryOrgNodeId!,

@@ -137,7 +137,9 @@ const record = <Details extends AuditDetailsSchema>(
   Effect.gen(function* () {
     yield* (yield* Audit).record(action, {
       tenantId: id,
-      actor: { kind: 'system', label: `qualy tenant ${run.command}` },
+      // who typed it is among the operations of the deployment, and not for
+      // the people of the institution to read
+      actor: { kind: 'system' },
       source: 'cli',
       details,
       ...(target === undefined ? {} : { target }),

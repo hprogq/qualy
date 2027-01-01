@@ -143,7 +143,9 @@ export const makeSystemAccounts = (
                 tenantId,
                 code: LOCAL_PROVIDER_CODE,
                 type,
-                name: named(text(m.provision_localAccounts)),
+                name: named(text(m.provision_passwordDoor)),
+                // the only way in there is, and not one of the others
+                prominence: 'primary',
                 isSystem: true,
                 enabled: true,
               })

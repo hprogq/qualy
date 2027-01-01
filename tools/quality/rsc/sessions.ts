@@ -5,6 +5,10 @@ import { accounts, check, site } from './run.ts'
 
 // Sessions that change under an open page.
 
+/** the ways in the page offers, in full or as tiles */
+const wayIn = (page: Page) =>
+  page.locator('[data-testid="sign-in-primary"], [data-testid="sign-in-tile"]')
+
 /**
  * A sign-in page drawn by a server that could not read the ways in: it is
  * handed no login renderer rather than every one this build carries, asks
@@ -41,17 +45,17 @@ export const loginMethodsUnread = async (browser: Browser) => {
       unavailable &&
       again > 0 &&
       redraws.length === again &&
-      (await page.getByTestId('sign-in-tile').count()) === 0,
+      (await wayIn(page).count()) === 0,
     { renderers: handed.includes('"login":{}') ? 'none' : 'some', unavailable, redraws },
   )
   await context.clearCookies({ name: 'acceptance_fault' })
   await page.getByTestId('sign-in-unavailable').getByRole('button').click()
-  const tile = page.getByTestId('sign-in-tile').first()
-  const back = await tile.waitFor({ timeout: 10_000 }).then(
+  const way = wayIn(page).first()
+  const back = await way.waitFor({ timeout: 10_000 }).then(
     () => true,
     () => false,
   )
-  if (back) await tile.click()
+  if (back) await way.click()
   const opened = back
     ? await page
         .getByLabel(/邮箱|email/i)

@@ -885,7 +885,7 @@
   "institutions_noneTitle": "暂无可选择的机构",
   "institutions_noneBody": "请使用所在机构提供的网址登录",
   "provision_systemAccount": "系统账户",
-  "provision_localAccounts": "本地账号",
+  "provision_passwordDoor": "邮箱密码",
   "mail_activate_subject": "请设置管理员密码",
   "mail_activate_title": "设置管理员密码",
   "mail_activate_lead": "您是该机构的系统管理员，请点击下方链接设置登录密码。",

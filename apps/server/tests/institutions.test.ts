@@ -119,8 +119,17 @@ describe.runIf(postgresAvailable)('the institutions of a deployment', () => {
         org_node_id: null,
       },
     ])
-    expect(await rows(sql`select code, type, is_system, enabled from auth_providers`)).toEqual([
-      { code: 'local', type: 'local', is_system: true, enabled: true },
+    // it stands first on the sign-in page, which has nothing else to offer
+    expect(
+      await rows(sql`select code, name, prominence, is_system, enabled from auth_providers`),
+    ).toEqual([
+      { code: 'local', name: '邮箱密码', prominence: 'primary', is_system: true, enabled: true },
+    ])
+    // the people of the institution read that the system did it, and not with what
+    expect(
+      await rows(sql`select action_code, actor_kind, actor_label, source from audit_events`),
+    ).toEqual([
+      { action_code: 'tenancy.create', actor_kind: 'system', actor_label: null, source: 'cli' },
     ])
 
     const shown = await qualy('show', 'law')
