@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { commands, page } from 'vitest/browser'
 import { chooseView } from '../src/client/rounds/view.ts'
-import { frontOf, round, running, screen, stage, tableOf } from './support/batch-pages.tsx'
+import { batch, frontOf, round, running, screen, stage, tableOf } from './support/batch-pages.tsx'
 
 // How the page of rounds and the front page of a round come when they are gone
 // to: their parts one after another, and the ring of the round from its place
@@ -20,6 +20,8 @@ const stubs = {
   frontRounds: () => Effect.succeed(frontOf({ running: [HERE, ...OTHERS] })),
   listRounds: () => Effect.succeed(tableOf([HERE, ...OTHERS])),
   getTimeline: () => Effect.succeed({ timeline: running(3 * DAYS * 3600_000) }),
+  // it runs: the front page of a draft has no ring of a stage
+  getBatch: () => Effect.succeed({ batch: batch({ status: 'active' }) }),
 }
 
 const named = (thing: Element) =>

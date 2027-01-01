@@ -93,6 +93,15 @@ describe('a round that has not begun', () => {
     await until(() => expect(addressNow()).toContain('/phases'))
   })
 
+  it('has what was written of it in full, and in a hand behind a key', async () => {
+    const told = { ...runs, descriptionMd: '请各单位先核对名单。' }
+    await show(base, { round: told, desk: alone, stages: [], items: [] })
+    await expect.element(page.getByTestId('batch-note')).toMatchTextContent('请各单位先核对名单')
+    await page.viewport(390, 844)
+    await expect.element(page.getByTestId('batch-note')).not.toBeInTheDocument()
+    await expect.element(page.getByRole('button', { name: '批次说明' })).toBeVisible()
+  })
+
   it('goes through them as they are made, and then to where it is started', async () => {
     await show(base, { round: { ...runs, participantCount: 12 }, desk: alone })
     await until(() => expect(steps().filter(([, done]) => done === 'true')).toHaveLength(3))

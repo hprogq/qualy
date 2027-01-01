@@ -10,7 +10,8 @@ import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { BatchDto } from '../phase/model.ts'
 import { openTimes } from '../times/open.ts'
-import { type DrawnNote, NoteKey } from './DeskNote.tsx'
+import { AtWidth } from '@qualy/ui/at-width'
+import { DeskNote, type DrawnNote, NoteKey } from './DeskNote.tsx'
 import { TaskRow } from './TaskRow.tsx'
 import { useAtFront } from './use-at-front.ts'
 import * as m from '#messages'
@@ -45,7 +46,12 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
     fontVariantNumeric: 'tabular-nums',
   },
-  others: { display: 'flex', flexWrap: 'wrap', gap: 8, marginBlockStart: 18 },
+  others: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBlockStart: { default: 18, ':empty': 0 },
+  },
   other: { height: { default: 36, [breakpoints.phone]: 44 } },
   ring: {
     width: { default: 124, [breakpoints.phone]: 84 },
@@ -58,6 +64,14 @@ const styles = stylex.create({
     marginBlock: 6,
     borderWidth: 0,
     backgroundColor: tokens.divider,
+  },
+  // there is room for all of it under the list, as there is beside a round that runs
+  note: {
+    marginBlockStart: 6,
+    paddingBlockStart: 22,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.divider,
   },
   key: { height: { default: 36, [breakpoints.phone]: 44 }, minWidth: 92 },
 })
@@ -165,23 +179,23 @@ export function SetupList({
                 ? m.setup_beginReady()
                 : m.setup_left({ left: parts.length - done })}
           </p>
-          {((stages ?? 0) > 0 || note !== null) && (
-            <div {...stylex.props(styles.others)}>
-              {(stages ?? 0) > 0 && (
-                <Button
-                  variant="outline"
-                  onClick={() => openTimes()}
-                  className={stylex.props(styles.other).className}
-                >
-                  <CalendarRangeIcon aria-hidden />
-                  {m.times_title()}
-                </Button>
-              )}
-              {note !== null && (
+          <div {...stylex.props(styles.others)}>
+            {(stages ?? 0) > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => openTimes()}
+                className={stylex.props(styles.other).className}
+              >
+                <CalendarRangeIcon aria-hidden />
+                {m.times_title()}
+              </Button>
+            )}
+            {note !== null && (
+              <AtWidth below={768}>
                 <NoteKey text={note.text} drawn={note.drawn} xstyle={styles.other} />
-              )}
-            </div>
-          )}
+              </AtWidth>
+            )}
+          </div>
         </div>
         <Ring
           size={124}
@@ -244,6 +258,13 @@ export function SetupList({
           }
         />
       </div>
+      {note !== null && (
+        <AtWidth from={768}>
+          <div {...stylex.props(styles.note, rises(2))}>
+            <DeskNote text={note.text} drawn={note.drawn} />
+          </div>
+        </AtWidth>
+      )}
     </section>
   )
 }
