@@ -180,6 +180,31 @@ const installedFonts: Plugin = {
   },
 }
 
+/**
+ * A sheet and the script that brings the same sheet share one address while it
+ * is being developed, and only what is asked for tells them apart. Nothing in
+ * the answer said so: on a reload Safari took the script it had kept for the
+ * sheet, drew the page without any colour, and had it again once the scripts
+ * ran. So neither is kept, and the answer says what it goes by.
+ */
+const sheetsNotKept: Plugin = {
+  name: 'qualy-sheets-not-kept',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use((request, response, next) => {
+      const pathname = request.url?.split('?', 1)[0] ?? ''
+      if (pathname.endsWith('.css')) {
+        const set = response.setHeader.bind(response)
+        // what answers it sets its own, and has the last word otherwise
+        response.setHeader = (name, value) =>
+          set(name, name.toLowerCase() === 'cache-control' ? 'no-store' : value)
+        set('Vary', 'Accept, Origin')
+      }
+      next()
+    })
+  },
+}
+
 /** Name slow renders even when Vite has not reached the render entry yet. */
 const slowDevelopmentRender: Plugin = {
   name: 'qualy:slow-development-render',
@@ -221,6 +246,7 @@ export default defineConfig(({ command, mode }) => ({
     qualyMessages({ documentLocaleModule: '@qualy/web-rsc/document-locale' }),
     slowDevelopmentRender,
     installedFonts,
+    sheetsNotKept,
     // StyleX wherever components are drawn: a client component in the html
     // renderer and the page, a server component in its own environment
     ...serverModulesInServerComponents(
