@@ -45,6 +45,8 @@ const page = Schema.Struct({
   ),
   // what the page is a part of, by the path parameter that names it
   within: Schema.optional(Schema.Struct({ type: Schema.String, param: Schema.String })),
+  /** the word of its query that says which of its parts is open */
+  view: Schema.optional(Schema.String),
   // what a tab calls the page, in the reader's language
   title: Schema.optional(Schema.String),
 })

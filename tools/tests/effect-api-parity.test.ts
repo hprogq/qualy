@@ -105,6 +105,8 @@ describe('the Effect api against the frozen surface', () => {
       'title',
       'type',
       'type',
+      // the word of a page's query that says which of its parts is open
+      'view',
       // whether anybody is signed in: which way an unplaceable address goes
       'viewer',
       // what a page is a part of: `within: { type, param }`
