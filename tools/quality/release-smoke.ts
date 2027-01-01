@@ -530,10 +530,10 @@ try {
     ])
     expectCode('sandbox status', ran, 0)
     expectIn('sandbox status', ran.out, `release ${release}`)
-    // every native tool a plugin brings is in the image, or its plugin would
-    // have none here
-    const helping = [...ran.out.matchAll(/language server: (\w+)/g)].map((one) => one[1])
-    if (helping.length === 0 || helping.some((state) => state !== 'ready')) {
+    // every native tool a plugin brings is in the image, or its language
+    // server would be unavailable here; a plugin that opens files has none
+    const helping = [...ran.out.matchAll(/language server: (\w+)/g)].map((one) => one[1]!)
+    if (!helping.includes('ready') || helping.some((state) => !/^(?:ready|none)$/.test(state))) {
       refuse(`a language server is not ready:\n${ran.out}`)
     }
     for (const line of ran.out.split('\n')) step(line)
