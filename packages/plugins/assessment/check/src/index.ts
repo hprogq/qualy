@@ -1,7 +1,7 @@
 import { Effect, Layer } from 'effect'
 import { Api } from '@qualy/api-kit/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { Advising, Basis, Material } from '@qualy/plugin-assessment/plugin'
+import { Advising, Basis, HoldBack, Material } from '@qualy/plugin-assessment/plugin'
 import {
   roundSettingFigureSlot,
   roundSettings,
@@ -23,6 +23,7 @@ import { checkApiGroup } from './api.ts'
 import { entities } from './db/entities.ts'
 import { adviser } from './server/adviser.ts'
 import { decisionsLayer } from './server/deciding.ts'
+import { declinedBy } from './server/declined.ts'
 import { followed } from './server/following.ts'
 import { checkApiHandlers } from './server/http.ts'
 import { keepingLayer } from './server/keeping.ts'
@@ -74,6 +75,7 @@ const plugin = Plugin.define(
   Material.follow(followed),
   Basis.follow(basisFollowed),
   Advising.adviser(adviser),
+  HoldBack.claims({ bind: declinedBy }),
   // who may open any of it is asked by the round it is about
   Ui.surfaces({
     collections: [

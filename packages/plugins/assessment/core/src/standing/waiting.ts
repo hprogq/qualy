@@ -24,6 +24,19 @@ import { dieQuery, type ServiceContext } from '../server/context.ts'
 /** how many rounds are asked about at a time where each has to be asked by itself */
 const AT_ONCE = 8
 
+/** what of a round only whoever runs it can mend: a line of its front page for each that is so */
+export interface Owed {
+  /** claims stand at a step nobody can judge at */
+  readonly blocked: boolean
+  /** how many people could not hand in, and how many not appeal, for want of a reviewer */
+  readonly cannotSubmit: number
+  readonly cannotAppeal: number
+  /** the organization has people of the roster elsewhere by now */
+  readonly moved: boolean
+  /** how many permissions given in the organization wait to be taken over */
+  readonly permissions: number
+}
+
 /** a round to be told about */
 export interface AskedRound {
   readonly id: string
@@ -85,7 +98,7 @@ export const makeWaiting = (
 
   /** what stops the round and only whoever runs it can mend */
   const owedIn = Effect.fnUntraced(function* (tenantId: string, ids: string[]) {
-    if (ids.length === 0) return new Map<string, number>()
+    if (ids.length === 0) return new Map<string, Owed>()
     const [blocked, demands, groups, moved, pending] = yield* Effect.all(
       [
         dieQuery(withDb(blockedIn(tenantId, ids))),
@@ -106,14 +119,16 @@ export const makeWaiting = (
     return new Map(
       ids.map((id) => {
         const missed = unreachableOf(demands.get(id) ?? [], groups.get(id) ?? [])
-        const lines = [
-          blocked.has(id),
-          missed.cannotSubmit > 0,
-          missed.cannotAppeal > 0,
-          moved.has(id),
-          pending.get(id)! > 0,
+        return [
+          id,
+          {
+            blocked: blocked.has(id),
+            cannotSubmit: missed.cannotSubmit,
+            cannotAppeal: missed.cannotAppeal,
+            moved: moved.has(id),
+            permissions: pending.get(id)!,
+          } satisfies Owed,
         ]
-        return [id, lines.filter(Boolean).length]
       }),
     )
   })
@@ -140,11 +155,21 @@ export const makeWaiting = (
       { concurrency: 'unbounded' },
     )
     return new Map(
-      ids.map((id) => [id, (own.get(id) ?? 0) + (desk.get(id) ?? 0) + (owed.get(id) ?? 0)]),
+      ids.map((id) => [
+        id,
+        (own.get(id) ?? 0) +
+          (desk.get(id) ?? 0) +
+          Object.values(owed.get(id) ?? {}).filter(Boolean).length,
+      ]),
     )
   })
 
-  return { tasksIn }
+  return {
+    tasksIn,
+    /** the same of one round, by what it is; its reader runs the round */
+    owedOf: (tenantId: string, batchId: string) =>
+      Effect.map(owedIn(tenantId, [batchId]), (owed) => owed.get(batchId) ?? null),
+  }
 }
 
 export type Waiting = ReturnType<typeof makeWaiting>

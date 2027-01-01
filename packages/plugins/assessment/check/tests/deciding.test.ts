@@ -5,6 +5,7 @@ import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-data
 import { profileByCode } from '@qualy/plugin-llm/profiles'
 import { testSettings } from '@qualy/plugin-llm/testkit'
 import { CHECK } from '../src/ability.ts'
+import { declinedBy } from '../src/server/declined.ts'
 import { dropExpired, keptSince } from '../src/server/keeping.ts'
 import { LOCALE, model, ok, photo, run, world, type World } from './support/world.ts'
 
@@ -101,6 +102,19 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
           expect(yield* w.advice(bare.instanceId)).toBeNull()
         }),
       { opened: false },
+    ))
+
+  it('names whoever said no, for anything else that would hand a claim to a model', () =>
+    inWorld('cd-held', (w) =>
+      Effect.gen(function* () {
+        const held = yield* declinedBy
+        expect([...(yield* held(w.t, w.batchId))]).toEqual([])
+        yield* w.agree(w.users.luo)
+        yield* w.decline(w.users.wen)
+        expect([...(yield* held(w.t, w.batchId))]).toEqual([w.users.wen])
+        yield* w.agree(w.users.wen)
+        expect([...(yield* held(w.t, w.batchId))]).toEqual([])
+      }),
     ))
 
   it('looks at a claim nobody could look at before once a reviewer opens it', () =>

@@ -120,6 +120,7 @@
     "./server/configuration-access": "./src/server/configuration-access.ts",
     "./server/item-candidates": "./src/server/item-candidates.ts",
     "./server/readers": "./src/server/readers.ts",
+    "./server/reading": "./src/server/reading.ts",
     "./server/scoring-authoring-access": "./src/server/scoring-authoring-access.ts",
     "./sheets": "./src/files/sheets.ts",
     "./score-table": "./src/scoring/score-table.ts",

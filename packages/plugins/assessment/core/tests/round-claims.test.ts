@@ -42,6 +42,7 @@ describe.runIf(postgresAvailable)('the claims of a round', () => {
             contents: yield* assessment.getClaimContents(f.t, g.batch.id, {}, admin),
             page: yield* list(),
             byState: yield* list({ sort: 'state' }),
+            byWaiting: yield* list({ sort: 'waits' }),
             moved: yield* list({ filter: JSON.stringify({ [`moved:${LEVEL}`]: ['yes'] }) }),
             provincial: yield* list({ filter: JSON.stringify({ [LEVEL]: ['provincial'] }) }),
             filed: yield* list({ basis: 'filed', columns: '*' }),
@@ -111,6 +112,14 @@ describe.runIf(postgresAvailable)('the claims of a round', () => {
       'settled',
       'settled',
     ])
+    // the two that wait for a reviewer, longest first, and nobody waits for the others
+    const waits = result.byWaiting.items.map(({ waitingSince }) => waitingSince)
+    expect(waits.slice(0, 2)).toEqual(
+      [claims.waiting, claims.stuck]
+        .map(({ entryId }) => of(entryId).waitingSince!)
+        .toSorted((a, b) => a - b),
+    )
+    expect(waits.slice(2)).toEqual([null, null, null, null])
     expect(result.moved.items.map(({ entryId }) => entryId)).toEqual([claims.moved.entryId])
     // a field says what was determined where it was, and is narrowed by that
     expect(result.provincial.items.map(({ entryId }) => entryId).toSorted()).toEqual(

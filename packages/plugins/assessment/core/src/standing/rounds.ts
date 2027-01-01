@@ -8,7 +8,7 @@ import { type ListedRound, roundsVisibleTo } from '../batch/listing-db.ts'
 import { unreadByBatchOf } from '../entry/attention-db.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
 import { byCall, inOrderOf, type Placed, roundOrderOf } from './list-order.ts'
-import type { Waiting } from './waiting.ts'
+import type { Owed, Waiting } from './waiting.ts'
 
 // The page of every round somebody is in, works on or runs: the one to go
 // into now, the others under way, and those that are over.
@@ -79,6 +79,8 @@ export interface RoundMethods {
     },
     as: Principal,
   ) => Effect.Effect<EndedRounds, BadRequest>
+  /** what only whoever runs the round can mend; null for anybody else, and once it is over */
+  readonly getOwed: (tenantId: string, batchId: string, as: Principal) => Effect.Effect<Owed | null>
   readonly listRounds: (
     tenantId: string,
     asked: RoundsAsked,
@@ -96,7 +98,7 @@ export const makeRoundMethods = (
   { withDb }: ServiceContext,
   { viewerOf }: Pick<BatchAuthority, 'viewerOf'>,
   { batchesWithStanding }: BatchCards,
-  { tasksIn }: Waiting,
+  { tasksIn, owedOf }: Waiting,
 ): RoundMethods => {
   const found = Effect.fnUntraced(function* (
     tenantId: string,
@@ -129,6 +131,15 @@ export const makeRoundMethods = (
       standing.map((round) => ({ ...round, tasks: tasks.get(round.id) ?? 0 })),
     )
 
+  const getOwed: RoundMethods['getOwed'] = Effect.fn('Assessment.getOwed')(
+    function* (tenantId, batchId, as) {
+      const { rounds } = yield* found(tenantId, undefined, as)
+      const round = rounds.find(({ id }) => id === batchId)
+      if (!round?.manageable || round.status === 'archived') return null
+      return yield* owedOf(tenantId, batchId)
+    },
+  )
+
   const endedFrom = Effect.fnUntraced(function* (
     tenantId: string,
     ended: readonly Found[],
@@ -155,6 +166,7 @@ export const makeRoundMethods = (
     `ended-rounds:${as.userId}:${q ?? ''}`
 
   return {
+    getOwed,
     frontRounds: Effect.fn('Assessment.frontRounds')(function* (tenantId, q, as) {
       const now = yield* Clock.currentTimeMillis
       const { rounds, capabilities } = yield* found(tenantId, q, as)
@@ -224,6 +236,7 @@ export const makeRoundMethods = (
       const shown = sorted.slice(window.offset, window.offset + asked.limit)
       const tasks = all ?? (yield* tasksIn(tenantId, as, shown))
       return {
+        getOwed,
         items: shown.map((round) => ({ ...round, tasks: tasks.get(round.id) ?? 0 })),
         total: sorted.length,
         page: window.page,

@@ -140,6 +140,7 @@ export {
   type Spot,
   type Unread,
 } from './advice/advice.ts'
+export { HeldBack, HoldBack, type HoldingBack } from './advice/held-back.ts'
 export {
   Kept,
   KeptRoundCatalog,
@@ -148,6 +149,7 @@ export {
   type KeptRounds,
   type KeptRoundsRegistration,
 } from './statistics/kept.ts'
+import type { AssessmentMethods } from './server/index.ts'
 
 // This domain's two faces in the descriptor model: what a plugin writes to
 // say "I am a kind of question" and "I am a way of scoring one".
@@ -781,6 +783,41 @@ export class AssessmentReaders extends Context.Service<
     readonly shown: (tenantId: string, as: Principal) => Effect.Effect<readonly ShownQuestion[]>
   }
 >()('@qualy/plugin-assessment/Readers') {}
+
+/** what of a round is read to be told of: everything its pages show, and nothing that changes it */
+type RoundReading = Pick<
+  AssessmentMethods,
+  | 'listRounds'
+  | 'getBatch'
+  | 'timeline'
+  | 'getMyOverview'
+  | 'getOwed'
+  | 'getMyResult'
+  | 'listVacancies'
+  | 'listRoster'
+  | 'getParticipantResult'
+  | 'listClaims'
+  | 'getClaim'
+  | 'getStatistics'
+  | 'getScoreSpread'
+  | 'getGroupStatistics'
+  | 'getItemStatistics'
+  | 'listUnitStatistics'
+  | 'listPeopleNearLine'
+  | 'getReviewStatistics'
+  | 'getReviewerStatistics'
+>
+
+/**
+ * A round as its pages tell of it, for a neighbour that tells of it in words.
+ *
+ * The very methods the pages are answered by, so somebody is told here what
+ * they would be shown there and is refused what they would be refused: each
+ * of them asks by itself who may have it.
+ */
+export class AssessmentReading extends Context.Service<AssessmentReading, RoundReading>()(
+  '@qualy/plugin-assessment/Reading',
+) {}
 
 /**
  * What a question is scored by RIGHT NOW, as its frozen plan says.

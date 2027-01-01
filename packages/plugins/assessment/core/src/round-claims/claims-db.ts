@@ -9,6 +9,7 @@ import { db, epoch, msOrNull, uuids } from '../db/sql.ts'
 import { CALLED, found, type Query } from '../review/rounds-db.ts'
 import { CLAIM_STATES } from './states.ts'
 import type { DeterminationWorth } from './worths.ts'
+import { WAITS_FROM } from '../review/walk.ts'
 
 // Every claim of a round that was handed in, for whoever answers for them:
 // as a table narrowed and put in order by whatever its claims say, how many
@@ -199,9 +200,15 @@ const RECORDED: readonly StandingColumn[] = [
   since('recorded'),
   ...RESULT,
 ]
+/** since when a reviewer has had it, read only where it is asked by: no page has a column of it */
+const WAITS: StandingColumn = {
+  key: 'waits',
+  kind: 'moment',
+  size: sql`extract(epoch from b.waits)::float8`,
+}
 const keysOf = (columns: readonly StandingColumn[]): readonly string[] =>
   columns.map(({ key }) => key)
-export const CLAIM_COLUMNS = keysOf(STANDING)
+export const CLAIM_COLUMNS = keysOf([...STANDING, WAITS])
 export const RECORD_COLUMNS = keysOf(RECORDED)
 /** what was handed in last stands first */
 export const LATEST_FIRST: TableOrder = { column: 'filed', down: true }
@@ -214,6 +221,7 @@ export const claimsPage = (input: TableAsked) =>
   db.query(async (k) => {
     await inWrittenOrder(k)
     const { itemId, worths, only, office } = input
+    const byWaiting = [input.order, ...input.narrowings].some(({ column }) => column === WAITS.key)
     const claims = claimsIn(k, input)
       .leftJoin('EntryRecognition as rec', (join) =>
         join
@@ -245,6 +253,22 @@ export const claimsPage = (input: TableAsked) =>
             .as('sent'),
         (join) => join.onTrue(),
       )
+      // since when its step has been the one to act (review/walk.ts)
+      .leftJoinLateral(
+        (eb) =>
+          eb
+            .selectFrom('ReviewEvent as re')
+            .select('re.createdAt as at')
+            .whereRef('re.tenantId', '=', 'ri.tenantId')
+            .whereRef('re.reviewInstanceId', '=', 'ri.id')
+            .where('re.kind', 'in', [...WAITS_FROM])
+            .where('ri.state', 'in', ['active', 'blocked'])
+            .where(sql<boolean>`${byWaiting}::boolean`)
+            .orderBy('re.createdAt', 'desc')
+            .limit(1)
+            .as('heard'),
+        (join) => join.onTrue(),
+      )
       .select([
         'e.id as id',
         'bp.id as person',
@@ -256,6 +280,7 @@ export const claimsPage = (input: TableAsked) =>
           ? sql<Date>`case when rec.source = 'redetermination' then rec.created_at else er.created_at end`
           : HANDED_IN
         ).as('since'),
+        'heard.at as waits',
         'er.note as basis',
         'e.source as source',
         'er.itemRevisionId as revision',
@@ -275,9 +300,12 @@ export const claimsPage = (input: TableAsked) =>
     return readClaimsTable(k as never, {
       claims: sql`${claims}`,
       // the page of one question has no column to say which question it is
-      standing: (office === true ? RECORDED : STANDING).filter(
-        ({ key }) => itemId === null || (key !== 'item' && key !== 'called'),
-      ),
+      standing: [
+        ...(office === true ? RECORDED : STANDING).filter(
+          ({ key }) => itemId === null || (key !== 'item' && key !== 'called'),
+        ),
+        ...(byWaiting ? [WAITS] : []),
+      ],
       told: TOLD,
       fields: input.fields,
       narrowings: input.narrowings,
