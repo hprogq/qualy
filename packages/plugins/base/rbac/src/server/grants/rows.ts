@@ -90,6 +90,8 @@ export const grantRows = (
   filter: {
     userId?: string
     orgNodeId?: string
+    /** held at this unit or at any below it */
+    under?: string
     roleId?: string
     /** part of a holder's name or number, or of the name of the unit it is held at */
     search?: string
@@ -134,6 +136,13 @@ export const grantRows = (
               scope.read,
               scope.tenantGrants.read,
             ),
+      )
+      .$if(filter.under !== undefined, (q) =>
+        q.where(
+          (eb) =>
+            sql<boolean>`${eb.ref('n.path')} <@ (select qualy_over.path from org_nodes qualy_over
+            where qualy_over.tenant_id = ${tenantId} and qualy_over.id = ${filter.under}::uuid)`,
+        ),
       )
       .select((eb) => [
         'g.id',

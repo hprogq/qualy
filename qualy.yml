@@ -142,3 +142,4 @@ plugins:
   '@qualy/plugin-agreements': {}
   '@qualy/plugin-account-assist': {}
   '@qualy/plugin-personal-space': {}
+  '@qualy/plugin-organization-assist': {}

@@ -1,0 +1,36 @@
+{
+  "name": "@qualy/plugin-organization-assist",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "imports": {
+    "#messages": {
+      "types": "./.qualy/messages.d.ts",
+      "default": "./.qualy/messages.js"
+    }
+  },
+  "dependencies": {
+    "@qualy/api-kit": "workspace:*",
+    "@qualy/auth-contract": "workspace:*",
+    "@qualy/i18n-contract": "workspace:*",
+    "@qualy/plugin-assistant": "workspace:*",
+    "@qualy/plugin-auth": "workspace:*",
+    "@qualy/plugin-kit": "workspace:*",
+    "@qualy/plugin-org": "workspace:*",
+    "@qualy/plugin-rbac": "workspace:*",
+    "@qualy/plugin-ui-registry": "workspace:*",
+    "@qualy/rbac-contract": "workspace:*",
+    "@qualy/text": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@qualy/testkit": "workspace:*",
+    "@qualy/tsconfig": "workspace:*"
+  }
+}

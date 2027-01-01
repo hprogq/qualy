@@ -109,6 +109,12 @@ const REGISTER: Record<string, unknown> = {
       'assessment.formula.publish': 'every time',
     },
   },
+  'organization.directory': {
+    kind: 'conversation',
+    permission: 'auth.user.read',
+    data: { 'assistant.directory': 'personal' },
+    operations: {},
+  },
   'assessment.items': {
     kind: 'conversation',
     permission: 'assessment.batch.manage',
@@ -162,6 +168,8 @@ const REGISTER: Record<string, unknown> = {
 const RULINGS: Record<string, string> = {
   // whoever asks is told what the pages show them, and of no claim whose owner said no
   'assistant.account': '§32.141 ②',
+  // only for whoever may read people, and of those alone
+  'assistant.directory': '§32.144',
   'assistant.people': '§32.141 ①②',
   'assistant.publications': '§32.141 ①',
   // each person agrees to it once, for all of their rounds, and can take it back (§32.131)
@@ -295,6 +303,9 @@ const ORDINARY = [
 ]
 
 /** the names every ability brings along, so that a new one is looked for at once */
+/** users, units and roles are what any product stands on, and the platform speaks of them itself */
+const EVERYWHERE: ReadonlySet<string> = new Set(['auth.user', 'org.node', 'iam.role'])
+
 const brought = (() => {
   const zh = new Set<string>()
   const en = new Set<string>()
@@ -309,6 +320,7 @@ const brought = (() => {
   }
   for (const { ability, tools } of abilities) {
     for (const type of ability.objects) {
+      if (EVERYWHERE.has(type)) continue
       add(kinds.find((kind) => kind.type === type)?.label)
       en.add(type)
     }

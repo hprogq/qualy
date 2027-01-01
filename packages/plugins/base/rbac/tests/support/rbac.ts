@@ -14,6 +14,7 @@ import { uiLayer } from '@qualy/plugin-ui-registry/server/registry'
 import type { ActivePermission, Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { compileCatalog } from '@qualy/rbac-contract/plugin'
+import type { AccessReading } from '@qualy/rbac-contract/reading'
 import { booted } from '@qualy/rbac-contract/testkit'
 import { literal } from '@qualy/text'
 import { accessActions } from '../../src/actions.ts'
@@ -63,7 +64,7 @@ const stack = (url: string) =>
 
 export const run = <A, E>(
   url: string,
-  effect: Effect.Effect<A, E, Rbac | Access | Orm | UiAuthorizer>,
+  effect: Effect.Effect<A, E, Rbac | Access | AccessReading | Orm | UiAuthorizer>,
 ) => Effect.runPromiseExit(Effect.provide(effect, stack(url)))
 
 export const tagOf = (result: { _tag: string; failure?: unknown }) =>
@@ -149,5 +150,5 @@ export const seed = Effect.fn('seed')(function* () {
 
   const principal: Principal = { tenantId: tenant, userId: user, sessionId: 's' }
   const anchored: Principal = { tenantId: tenant, userId: plainUser, sessionId: 's' }
-  return { tenant, root, child, user, role, plainRole, userType, principal, anchored }
+  return { tenant, root, child, user, role, plainUser, plainRole, userType, principal, anchored }
 })

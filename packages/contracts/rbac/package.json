@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./effect": "./src/effect.ts",
     "./testkit": "./src/testkit.ts",
-    "./plugin": "./src/plugin.ts"
+    "./plugin": "./src/plugin.ts",
+    "./reading": "./src/reading.ts"
   },
   "peerDependencies": {
     "effect": "catalog:"

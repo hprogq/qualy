@@ -112,6 +112,10 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
         asked !== undefined && Object.hasOwn(views.names, asked) ? views.names[asked] : first
       return name && render(name, { locale })
     }),
+    gateOf: Effect.fn('Ui.manifest.gateOf')(function* (id) {
+      const { pages } = yield* registry.surfaces
+      return pages.find(({ declaration }) => declaration.page.id === id)?.declaration.visibility
+    }),
     parts: Effect.fn('Ui.manifest.parts')(function* (principal: Principal, id: string) {
       const { pages, slots } = yield* registry.surfaces
       const page = pages.find(({ declaration }) => declaration.page.id === id)?.declaration

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { AbilityDeclarations } from '@qualy/plugin-assistant/plugin'
 import accountAssist from '@qualy/plugin-account-assist'
 import assessmentAssist from '@qualy/plugin-assessment-assist'
+import organizationAssist from '@qualy/plugin-organization-assist'
 import { Plugin } from '@qualy/plugin-kit'
 import { type Case, judge, type Talk } from '../ai/talks/judge.ts'
 
@@ -35,7 +36,7 @@ describe('the questions put to the assistant', () => {
     const names: readonly string[] = [
       // what the assistant reads files with is its own, and of no ability
       ...['read_file', 'search_file', 'look_at_page'],
-      ...[accountAssist, assessmentAssist].flatMap((plugin) =>
+      ...[accountAssist, assessmentAssist, organizationAssist].flatMap((plugin) =>
         Plugin.contributionsOf(plugin, AbilityDeclarations).flatMap(({ tools }) =>
           Object.values(tools).map(({ tool }) => tool.name),
         ),

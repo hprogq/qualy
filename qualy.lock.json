@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
-  "manifestHash": "sha256:40b3a38ea212305dab5825ea1be3560919473f1b6f8b19b47c09f59ec581b142",
-  "resolutionHash": "sha256:99f2e377aa2477de6adddb39308af9dd149c9f09e5dff55b34ff0444650f9d55",
+  "manifestHash": "sha256:48aa4e59c70584009d53f77256878442ee867ccf174d2fb99ede8ce56a9895e1",
+  "resolutionHash": "sha256:244e3c393f8a8dbb07eee3b81fd8f1217626be4f6dfcc7deec929323d163eb49",
   "plugins": {
     "@qualy/plugin-account-assist": {
       "version": "0.0.0",
@@ -413,6 +413,10 @@
         }
       }
     },
+    "@qualy/plugin-organization-assist": {
+      "version": "0.0.0",
+      "state": "active"
+    },
     "@qualy/plugin-personal-space": {
       "version": "0.0.0",
       "state": "active"
@@ -618,6 +622,7 @@
       "@qualy/plugin-mail-resend",
       "@qualy/plugin-mail-smtp",
       "@qualy/plugin-org",
+      "@qualy/plugin-organization-assist",
       "@qualy/plugin-personal-space",
       "@qualy/plugin-rbac",
       "@qualy/plugin-rum",

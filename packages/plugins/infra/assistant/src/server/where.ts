@@ -76,12 +76,17 @@ export const openedPage = Effect.fn('Assistant.openedPage')(function* (
 })
 const placeOf = ({ type, id }: { readonly type: string; readonly id: string }) => ({ type, id })
 
-/** what is said of it to a model: names, and nothing of a person */
+/**
+ * What is said of it to a model: names, and of a person only which one. What
+ * is known of them comes from the tools, which ask who wants to know.
+ */
 export const whereabouts = ({ id, view, object, proposed, within, people, unsaved }: Opened) => ({
   id,
   // which of its parts is before their eyes, in the words that stand on it
   ...(view === undefined ? {} : { openPart: view }),
-  ...(object ? { object: people.has(object.type) ? { type: object.type } : object } : {}),
+  ...(object
+    ? { object: people.has(object.type) ? { type: object.type, id: object.id } : object }
+    : {}),
   ...(proposed
     ? {
         proposed: {
@@ -90,7 +95,9 @@ export const whereabouts = ({ id, view, object, proposed, within, people, unsave
         },
       }
     : {}),
-  ...(within ? { within: people.has(within.type) ? { type: within.type } : within } : {}),
+  ...(within
+    ? { within: people.has(within.type) ? { type: within.type, id: within.id } : within }
+    : {}),
   ...(unsaved
     ? { unsaved: 'There are changes on it that are not saved; tools read what is.' }
     : {}),

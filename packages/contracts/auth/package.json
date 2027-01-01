@@ -21,7 +21,8 @@
     "./sign-in-failure": "./src/sign-in-failure.ts",
     "./terms": "./src/terms.ts",
     "./user-agent": "./src/user-agent.ts",
-    "./changes": "./src/changes.ts"
+    "./changes": "./src/changes.ts",
+    "./people": "./src/people.ts"
   },
   "peerDependencies": {
     "effect": "catalog:"

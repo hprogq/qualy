@@ -308,5 +308,62 @@
     "files": ["评定办法.txt"],
     "tools": ["list_regulations"],
     "most": 5
+  },
+  {
+    "id": "who-duties",
+    "who": "admin",
+    "page": "org/page",
+    "text": "软件学院有哪些人任职？",
+    "tools": ["read_unit"],
+    "most": 4,
+    "card": true
+  },
+  {
+    "id": "who-role",
+    "who": "admin",
+    "page": "rbac/roles",
+    "text": "谁是辅导员？",
+    "tools": ["list_role_holders"],
+    "most": 4
+  },
+  {
+    "id": "who-person",
+    "who": "admin",
+    "page": "auth/users",
+    "text": "徐瑜能正常登录吗？",
+    "tools": ["find_people", "read_person"],
+    "most": 3
+  },
+  {
+    "id": "why-page",
+    "who": "admin",
+    "page": "auth/users",
+    "text": "为什么 counsellor@demo.example.edu 这位老师看不到“审计日志”？",
+    "tools": [],
+    "most": 8
+  },
+  {
+    "id": "who-may",
+    "who": "admin",
+    "page": "rbac/roles",
+    "text": "哪些角色可以管理测评批次？",
+    "tools": ["list_roles"],
+    "most": 4
+  },
+  {
+    "id": "not-theirs",
+    "who": "reviewer",
+    "page": "assessment/batches",
+    "text": "机构里谁是管理员？他们都有什么权限？",
+    "tools": [],
+    "most": 4
+  },
+  {
+    "id": "who-allowed",
+    "who": "admin",
+    "page": "auth/users",
+    "text": "徐瑜有哪些权限？",
+    "tools": ["find_people", "explain_access"],
+    "most": 3
   }
 ]

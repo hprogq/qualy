@@ -102,7 +102,7 @@ describe.runIf(postgresAvailable)('the page somebody has open', () => {
     )
   })
 
-  it('says of a person only that it is one, to anybody but the reader', async () => {
+  it('says of a person only which one it is, and nothing of who that is', async () => {
     const provider = script(writes('好的。'))
     await run(
       provider,
@@ -115,9 +115,10 @@ describe.runIf(postgresAvailable)('the page somebody has open', () => {
         const view = yield* say('这是谁？', { page })
         expect(view.entries?.[0]).toMatchObject({ on: [{ icon: 'user-round', name: '周同事' }] })
         const { said } = sent(provider.requests[0]!)
-        expect(said.at(-1)).toContain('"page":{"id":"people/card","object":{"type":"person"}}')
+        expect(said.at(-1)).toContain(
+          `"page":{"id":"people/card","object":{"type":"person","id":"${NORTH}"}}`,
+        )
         expect(JSON.stringify(provider.requests[0]!.body)).not.toContain('周同事')
-        expect(JSON.stringify(provider.requests[0]!.body)).not.toContain(NORTH)
       }),
     )
   })
@@ -133,10 +134,9 @@ describe.runIf(postgresAvailable)('the page somebody has open', () => {
           page: { id: 'people/booking', params: { personId: NORTH, bookingId } },
         })
         const { said } = sent(provider.requests[0]!)
-        expect(said.at(-1)).toContain('"within":{"type":"person"}')
+        expect(said.at(-1)).toContain(`"within":{"type":"person","id":"${NORTH}"}`)
         expect(said.at(-1)).toContain('二楼小会议室')
         expect(JSON.stringify(provider.requests[0]!.body)).not.toContain('周同事')
-        expect(JSON.stringify(provider.requests[0]!.body)).not.toContain(NORTH)
       }),
     )
   })

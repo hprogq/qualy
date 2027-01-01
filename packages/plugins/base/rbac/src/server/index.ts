@@ -1,3 +1,5 @@
+import { AccessReading } from '@qualy/rbac-contract/reading'
+import { accessReadingOf } from './access-reading.ts'
 import { Context, Effect, Layer } from 'effect'
 import { Assembled } from '@qualy/api-kit/assembled'
 import type { Audit } from '@qualy/audit-contract/effect'
@@ -615,7 +617,7 @@ const MANAGE_IMPLIES_READ = [
  */
 /** the service alone; the entry composes it with the screen it registers */
 export const serviceLayer: Layer.Layer<
-  Rbac | Access | UiAuthorizer,
+  Rbac | Access | AccessReading | UiAuthorizer,
   never,
   Orm | PermissionCatalog | Assembled | Audit
 > = Layer.effectContext(
@@ -629,6 +631,11 @@ export const serviceLayer: Layer.Layer<
     return Context.empty().pipe(
       Context.add(Rbac, shape),
       Context.add(Access, { grants, roles, diagnostics, grantScopeFor }),
+      // the same read by whoever tells of it in words
+      Context.add(
+        AccessReading,
+        accessReadingOf({ grants, roles, diagnostics, grantScopeFor }, shape, yield* withDatabase),
+      ),
       // The one live registration the shell needs: which codes a viewer holds
       // anywhere in their tenant. It is published from here because rbac is
       // the only thing that can answer it, and it is a required service, so an

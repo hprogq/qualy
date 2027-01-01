@@ -174,6 +174,7 @@ const assemble = async (withoutAI = false) => {
     '@qualy/plugin-assessment-check',
     '@qualy/plugin-assistant',
     '@qualy/plugin-llm',
+    '@qualy/plugin-organization-assist',
   ]
   if (withoutAI) for (const plugin of omitted) if (draft.has(plugin)) draft.remove(plugin)
   fs.writeFileSync(scratch, withoutAI ? draft.toString() : withPing)
@@ -406,6 +407,7 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
               { code: 'assessment.setup', state: 'off' },
               { code: 'assessment.items', state: 'off' },
               { code: 'assessment.formula', state: 'off' },
+              { code: 'organization.directory', state: 'off' },
             ],
             needsAttention: false,
           })

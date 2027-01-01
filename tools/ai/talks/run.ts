@@ -20,6 +20,7 @@ import { parseArgs } from 'node:util'
 import { AbilityDeclarations } from '@qualy/plugin-assistant/plugin'
 import accountAssist from '@qualy/plugin-account-assist'
 import assessmentAssist from '@qualy/plugin-assessment-assist'
+import organizationAssist from '@qualy/plugin-organization-assist'
 import { Plugin } from '@qualy/plugin-kit'
 import { render } from '@qualy/text'
 import { type Case, judge, type Talk } from './judge.ts'
@@ -54,7 +55,7 @@ const labels = new Map<string, string>([
   ['阅读文件', 'read_file'],
   ['查找文件内容', 'search_file'],
   ['查看页面', 'look_at_page'],
-  ...[accountAssist, assessmentAssist].flatMap((plugin) =>
+  ...[accountAssist, assessmentAssist, organizationAssist].flatMap((plugin) =>
     Plugin.contributionsOf(plugin, AbilityDeclarations).flatMap(({ ability, tools }) =>
       Object.values(tools).flatMap((definition) => {
         const { name } = definition.tool
@@ -62,7 +63,14 @@ const labels = new Map<string, string>([
         if (definition.kind === 'operation')
           return [[render(ability.operations[definition.operation]!.label, ZH), name] as const]
         try {
-          const { label } = definition.say({ batchId: '', itemIds: [], question: '' })
+          const { label } = definition.say({
+            batchId: '',
+            itemIds: [],
+            question: '',
+            unitId: '',
+            personId: '',
+            roleId: '',
+          })
           return [[render(label, ZH), name] as const]
         } catch {
           return []

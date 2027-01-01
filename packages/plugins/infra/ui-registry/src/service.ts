@@ -1,7 +1,13 @@
 import { Context, Effect, Scope } from 'effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { Principal } from '@qualy/rbac-contract'
-import type { CollectionDeclaration, HelpText, PageObject, PagePlace } from '@qualy/ui-contract'
+import type {
+  CollectionDeclaration,
+  HelpText,
+  PageObject,
+  PagePlace,
+  UiVisibility,
+} from '@qualy/ui-contract'
 import type { UiAuthorizer } from './server/authorizer.ts'
 
 // The UI capability, as a contributor consumes it at RUN TIME.
@@ -85,6 +91,11 @@ export class UiManifest extends Context.Service<
       asked: string | undefined,
       locale: SupportedLocale,
     ) => Effect.Effect<string | undefined>
+    /**
+     * What somebody has to have to be shown a page, for a neighbour that says
+     * why they are not; it is for the server and goes on no wire.
+     */
+    readonly gateOf: (page: string) => Effect.Effect<UiVisibility | undefined>
     /** what other plugins have put on a page for this reader, as each says what it is for */
     readonly parts: (
       principal: Principal,

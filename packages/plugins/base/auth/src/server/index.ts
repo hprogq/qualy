@@ -1,6 +1,7 @@
 import { Context, Effect, Layer } from 'effect'
 import { Audit } from '@qualy/audit-contract/effect'
 import { Headcounts, OwnAccount, Placement, UserPlacement } from '@qualy/auth-contract'
+import { PeopleReading } from '@qualy/auth-contract/people'
 import { LoginDrivers, LoginSessions } from '@qualy/auth-contract/login'
 import { AuthOutbound } from '@qualy/auth-contract/outbound'
 import { UserProvisioning } from '@qualy/auth-contract/provisioning'
@@ -14,6 +15,7 @@ import { emailFlowsLayer } from './email-flows.ts'
 import { loginIconsLayer } from './icons.ts'
 import { makeOutbound } from './outbound.ts'
 import { ownAccountOf } from './own-account.ts'
+import { peopleReadingOf } from './people-reading.ts'
 import { placementViolations, primaryNode, usersBlockingOrgType } from './placement.ts'
 import { makeProviders } from './providers.ts'
 import { publicOriginBootCheck, PublicOriginResolver, singleOriginLayer } from './public-origin.ts'
@@ -94,7 +96,7 @@ export const make = Effect.fn('Auth.make')(function* () {
  * auth's own handlers use come from the same state rather than two.
  */
 const tags: Layer.Layer<
-  Placement | UserPlacement | Headcounts | OwnAccount | UserProvisioning | Iam,
+  Placement | UserPlacement | Headcounts | OwnAccount | PeopleReading | UserProvisioning | Iam,
   never,
   Orm | Rbac | Audit | LoginDrivers | Secrets | PublicOriginResolver | AuthConfig
 > = Layer.effectContext(
@@ -106,6 +108,8 @@ const tags: Layer.Layer<
       Context.add(Headcounts, { atUnits: iam.users.headcounts }),
       // somebody's own account, for whoever tells it to them elsewhere than here
       Context.add(OwnAccount, ownAccountOf(iam)),
+      // and the people somebody may read, for whoever tells of them
+      Context.add(PeopleReading, peopleReadingOf(iam)),
       // the bulk door a directory import provisions through
       Context.add(UserProvisioning, iam.users.provisioning),
       Context.add(Iam, iam),
@@ -144,6 +148,7 @@ export const serviceLayer: Layer.Layer<
   | UserPlacement
   | Headcounts
   | OwnAccount
+  | PeopleReading
   | UserProvisioning
   | Iam
   | Authenticated
