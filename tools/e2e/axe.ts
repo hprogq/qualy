@@ -22,14 +22,17 @@ interface Violation {
 }
 
 const audit = async (page: Page): Promise<Violation[]> => {
-  // as it stands: what is still fading in is fainter than anybody reads it
+  // as it stands: what is still fading in is fainter than anybody reads it.
+  // What goes by how far a list is scrolled has no end to wait for.
   await page.evaluate(() =>
     Promise.allSettled(
       document
         .getAnimations()
         .filter(
           (one) =>
-            one.playState === 'running' && one.effect?.getComputedTiming().endTime !== Infinity,
+            one.playState === 'running' &&
+            one.timeline === document.timeline &&
+            one.effect?.getComputedTiming().endTime !== Infinity,
         )
         .map((one) => one.finished),
     ).then(() => undefined),
