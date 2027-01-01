@@ -152,7 +152,7 @@
   "renameThis": "重命名“{title}”",
   "eraseThis": "删除“{title}”",
   "eraseAsk": "删除对话？",
-  "confirmDelete": "删除后将从列表中移除，系统仍会保存 3 年。",
+  "confirmDelete": "删除后无法恢复，其中的文件也会一并删除。",
   "workGoal": "目标",
   "workResults": "成果",
   "workGrants": "本次对话中始终允许",

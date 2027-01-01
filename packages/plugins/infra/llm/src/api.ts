@@ -128,8 +128,6 @@ const state = Schema.Struct({
       undo: Schema.NullOr(Schema.String),
     }),
   ),
-  /** how long what it leaves is kept, where that is not as long as the conversation */
-  retention: names,
   /** present on one that runs with nobody asking, and what has to hold each time */
   unattended: ListedCapability.fields.unattended,
   enabled: Schema.Boolean,

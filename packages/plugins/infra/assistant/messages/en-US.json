@@ -152,7 +152,7 @@
   "renameThis": "Rename “{title}”",
   "eraseThis": "Delete “{title}”",
   "eraseAsk": "Delete this conversation?",
-  "confirmDelete": "It leaves the list, and the system keeps it for 3 years.",
+  "confirmDelete": "This cannot be undone. Its files are deleted as well.",
   "workGoal": "Goal",
   "workResults": "Results",
   "workGrants": "Always allowed in this conversation",

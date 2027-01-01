@@ -49,7 +49,6 @@ const state = (over: Partial<CapabilityState> = {}): CapabilityState => ({
       undo: null,
     },
   ],
-  retention: [],
   state: 'on',
   enabled: true,
   available: true,
@@ -689,13 +688,11 @@ describe('one ability by itself', () => {
       confirmed: null,
       operations: [],
       data: [{ key: 'data:people', label: '到会人员', personal: true }],
-      retention: ['会后保存九十天'],
       unattended: { basis: '到会人员均已同意' },
     })
     await show(view({ capabilities: [alone] }), {}, '/organization/ai?view=test.alone')
     const sheet = page.getByTestId('ai-ability')
     await expect.element(sheet.getByText('到会人员均已同意')).toBeVisible()
-    await expect.element(sheet.getByText('会后保存九十天')).toBeVisible()
     await expect.element(sheet.getByText('个人信息')).toBeVisible()
     await expect.element(page.getByText('个人信息保护影响评估')).toBeVisible()
     await expect.element(page.getByTestId('ai-operations')).not.toBeInTheDocument()

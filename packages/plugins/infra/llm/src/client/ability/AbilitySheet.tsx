@@ -209,7 +209,7 @@ export function AbilitySheet({
   onTerms: () => void
 }) {
   const when = useWhen()
-  const { code, enabled, available, confirmed, operations, data, unattended, retention } = ability
+  const { code, enabled, available, confirmed, operations, data, unattended } = ability
   const waits = stage === 'on' ? waitsFor(ability) : null
   const paused = stage === 'on' && ability.state === 'paused'
   const own = use?.capabilities.find((one) => one.code === code)
@@ -276,7 +276,6 @@ export function AbilitySheet({
                 [m.runs_when(), m.runs_background()],
                 unattended.basis !== null && [m.runs_basis(), unattended.basis],
                 [m.ability_does(), m.ability_doesNothing()],
-                retention.length > 0 && [m.runs_kept(), retention.join(m.list_and())],
               ]}
             />
           </FolioPart>

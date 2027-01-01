@@ -11,7 +11,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { entities } from '../db/entities.ts'
 import { ChangeKind, FieldChange, ListedCapability } from '../api.ts'
-import { alwaysAsked, capabilitiesIn, retentionOf, serviceIn, type AiFeature } from '../plugin.ts'
+import { alwaysAsked, capabilitiesIn, serviceIn, type AiFeature } from '../plugin.ts'
 import { MANAGE } from '../permissions.ts'
 import { LlmTenantConfirmationNotFound, LlmTenantUnavailable } from '../tenant-errors.ts'
 import {
@@ -120,7 +120,6 @@ const explained = (item: AiFeature, locale: SupportedLocale) => {
             undo: operation.undo === null ? null : say(operation.undo),
           }))
         : [],
-    retention: retentionOf(item).map(({ label }) => say(label)),
     ...(item.kind === 'background'
       ? { unattended: { basis: item.basis ? say(item.basis.label) : null } }
       : {}),
