@@ -112,7 +112,8 @@ export function SetupList({
       params: { batchId: batch.id },
       ...(part.search === undefined ? {} : { search: part.search }),
     })
-  const begin = { page: 'assessment/batch-settings', search: { section: 'state' } } as const
+  // a batch starts by its first stage having a time
+  const begin = { page: 'assessment/batch-phases' } as const
   return (
     <section
       aria-label={m.setup_title()}

@@ -92,7 +92,7 @@ describe('a round that has not begun', () => {
     await until(() => expect(steps().filter(([, done]) => done === 'true')).toHaveLength(3))
     await expect.element(page.getByTestId('desk-setup')).toHaveAttribute('data-done', '3')
     await task('begin').getByRole('button').last().click()
-    await until(() => expect(addressNow()).toContain('/settings?section=state'))
+    await until(() => expect(addressNow()).toContain('/phases'))
   })
 })
 
