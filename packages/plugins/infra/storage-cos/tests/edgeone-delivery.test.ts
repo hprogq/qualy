@@ -300,8 +300,37 @@ describe('a delivery the link grants', () => {
         headers: { 'cache-control': 'no-cache', pragma: 'no-cache' },
       }),
     )
-    expect(navigation.headers.get('access-control-allow-origin')).toBe(APP)
+    // who reads it is not known, and the page of any institution may be it
+    expect(navigation.headers.get('access-control-allow-origin')).toBe('*')
     expect(navigation.headers.get('cache-control')).toBe('private, no-store')
+  })
+
+  // every institution has an address of its own, one name beneath the
+  // application's, and its pages read their files from there
+  it('lets the page of an institution read it, and no address that only looks like one', async () => {
+    const { deliver } = harness(() => object())
+    const allowed = async (origin: string, method = 'GET') => {
+      const answer = await deliver(new Request(await linkFor(), { method, headers: { origin } }))
+      return [answer.status, answer.headers.get('access-control-allow-origin')]
+    }
+    for (const origin of ['https://law.qualy.example.cn', 'https://arts-2.qualy.example.cn']) {
+      expect(await allowed(origin), origin).toEqual([200, origin])
+      expect(await allowed(origin, 'OPTIONS'), origin).toEqual([204, origin])
+    }
+    for (const origin of [
+      'null',
+      'http://law.qualy.example.cn',
+      'https://law.qualy.example.cn:8443',
+      'https://a.law.qualy.example.cn',
+      'https://.qualy.example.cn',
+      'https://-law.qualy.example.cn',
+      'https://lawqualy.example.cn',
+      'https://law.qualy.example.cn.evil.example',
+      'https://evil.example/.qualy.example.cn',
+    ]) {
+      expect(await allowed(origin), origin).toEqual([200, APP])
+      expect(await allowed(origin, 'OPTIONS'), origin).toEqual([403, APP])
+    }
   })
 
   it('answers the application’s preflight without reading anything', async () => {

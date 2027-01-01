@@ -29,7 +29,10 @@ import { THUMBNAIL_IMAGE, THUMBNAIL_TYPES } from './thumbnail.ts'
 export interface DeliveryEnvironment {
   /** this file host's origin; a request addressed anywhere else is refused */
   readonly FILES_ORIGIN?: unknown
-  /** the application origin a script may read a delivery from */
+  /**
+   * the application's own origin: a script may read a delivery from there, and
+   * from the address of any institution, which is one name beneath it
+   */
   readonly APP_ORIGIN?: unknown
   /** the issuer a credential must name */
   readonly ISSUER?: unknown
@@ -182,6 +185,21 @@ const setting = (env: DeliveryEnvironment, name: keyof DeliveryEnvironment): str
   return typeof value === 'string' && value !== '' ? value : null
 }
 
+/** the name of an institution, as its address begins with it */
+const INSTITUTION = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/** a page of the application: on the deployment's own address, or on an institution's beneath it */
+const ofApplication = (app: string, origin: string): boolean => {
+  if (origin === app) return true
+  const scheme = app.slice(0, app.indexOf('//') + 2)
+  const beneath = `.${app.slice(scheme.length)}`
+  return (
+    origin.startsWith(scheme) &&
+    origin.endsWith(beneath) &&
+    INSTITUTION.test(origin.slice(scheme.length, -beneath.length))
+  )
+}
+
 /** a response body nobody will read, let go of rather than left to the platform */
 const discard = async (response: Response) => {
   try {
@@ -233,15 +251,22 @@ export const createDelivery = (dependencies: DeliveryDependencies) => {
 
   /** what a request is answered with when it gets no file, and with what cross-origin headers */
   const responderFor = (request: Request, env: DeliveryEnvironment) => {
-    // the application origin, when this request is a script on it
     const app = setting(env, 'APP_ORIGIN')
-    const reader = app !== null && request.headers.get('origin') === app ? app : null
-    // Redirected reads and native downloads can arrive without Origin.
-    // Their response must still permit the configured application to read it.
+    const origin = request.headers.get('origin')
+    // where the script is, when this request is one of the application's
+    const reader = app !== null && origin !== null && ofApplication(app, origin) ? origin : null
+    // Redirected reads and native downloads can arrive without Origin, and
+    // nothing says then which institution's page will read the answer: any may,
+    // for the link itself is the permission. Anybody else's page is answered
+    // with an origin that is not its own, and its browser keeps the answer
+    // from it.
     const cors: Record<string, string> =
       app === null
         ? {}
-        : { 'access-control-allow-origin': app, 'access-control-expose-headers': EXPOSED }
+        : {
+            'access-control-allow-origin': origin === null ? '*' : (reader ?? app),
+            'access-control-expose-headers': EXPOSED,
+          }
 
     /** no file: a status, a reason a person or a script can read, and nothing of any object */
     const refuse = (reason: Reason, extra: Record<string, string> = {}) => {
