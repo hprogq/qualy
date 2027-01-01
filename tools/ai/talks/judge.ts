@@ -8,6 +8,8 @@ export interface Case {
   readonly who: 'admin' | 'reviewer'
   readonly page: string
   readonly text: string
+  /** what goes along with it, from `files`, all of it made up */
+  readonly files?: readonly string[]
   /** where it has to look; whatever else it looks at counts as steps alone */
   readonly tools: readonly string[]
   /** more than this is looking about */

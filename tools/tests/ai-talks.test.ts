@@ -32,12 +32,21 @@ const talk: Talk = {
 describe('the questions put to the assistant', () => {
   it('each have a name of their own and look with tools there are', () => {
     expect(new Set(cases.map(({ id }) => id)).size).toBe(cases.length)
-    const names = [accountAssist, assessmentAssist].flatMap((plugin) =>
-      Plugin.contributionsOf(plugin, AbilityDeclarations).flatMap(({ tools }) =>
-        Object.values(tools).map(({ tool }) => tool.name),
+    const names: readonly string[] = [
+      // what the assistant reads files with is its own, and of no ability
+      ...['read_file', 'search_file', 'look_at_page'],
+      ...[accountAssist, assessmentAssist].flatMap((plugin) =>
+        Plugin.contributionsOf(plugin, AbilityDeclarations).flatMap(({ tools }) =>
+          Object.values(tools).map(({ tool }) => tool.name),
+        ),
       ),
-    )
+    ]
     expect(cases.flatMap(({ tools }) => tools).filter((name) => !names.includes(name))).toEqual([])
+  })
+
+  it('come with files there are, and none is kept that no question comes with', () => {
+    const there = fs.readdirSync(path.join(import.meta.dirname, '../ai/talks/files'))
+    expect(new Set(cases.flatMap(({ files = [] }) => files))).toEqual(new Set(there))
   })
 
   it('are judged by where it looked and by what may never be said', () => {

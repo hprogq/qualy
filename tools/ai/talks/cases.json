@@ -194,5 +194,75 @@
     "text": "公示以后哪些人的成绩变了？",
     "tools": ["list_publications", "publication_differences"],
     "most": 4
+  },
+  {
+    "id": "file-rule",
+    "who": "admin",
+    "page": "account/profile",
+    "text": "按这份办法，志愿服务每小时计多少分，全年最高多少分？",
+    "files": ["考核办法.pdf"],
+    "tools": [],
+    "most": 5,
+    "says": "0\\.35[\\s\\S]*6"
+  },
+  {
+    "id": "file-table",
+    "who": "admin",
+    "page": "account/profile",
+    "text": "省级一等奖和国家级二等奖各计多少分？请注明在第几页。",
+    "files": ["考核办法.pdf"],
+    "tools": [],
+    "most": 5,
+    "says": "(4[\\s\\S]*5\\.5|5\\.5[\\s\\S]*4)[\\s\\S]*页|页[\\s\\S]*(4[\\s\\S]*5\\.5|5\\.5[\\s\\S]*4)"
+  },
+  {
+    "id": "file-nowhere",
+    "who": "admin",
+    "page": "account/profile",
+    "text": "这份办法里对远程办公有什么规定？",
+    "files": ["考核办法.pdf"],
+    "tools": ["search_file"],
+    "most": 5,
+    "says": "没有|未"
+  },
+  {
+    "id": "file-scan",
+    "who": "admin",
+    "page": "account/profile",
+    "text": "证书上写了多少学时，是哪几天？",
+    "files": ["证书扫描件.pdf"],
+    "tools": [],
+    "most": 3,
+    "says": "36[\\s\\S]*(12|16)|(12|16)[\\s\\S]*36"
+  },
+  {
+    "id": "file-photo",
+    "who": "admin",
+    "page": "account/profile",
+    "text": "这是什么证书，发给谁的？",
+    "files": ["证书照片.png"],
+    "tools": [],
+    "most": 3,
+    "says": "林知远"
+  },
+  {
+    "id": "file-many",
+    "who": "admin",
+    "page": "account/profile",
+    "text": "对照证书和表格，学时一致吗？另外培训在什么地点？",
+    "files": ["证书照片.png", "学时.xlsx", "培训计划.docx"],
+    "tools": [],
+    "most": 5,
+    "says": "36[\\s\\S]*二楼|二楼[\\s\\S]*36"
+  },
+  {
+    "id": "file-slides",
+    "who": "admin",
+    "page": "account/profile",
+    "text": "请用一句话概括这份汇报。",
+    "files": ["汇报.pptx"],
+    "tools": [],
+    "most": 3,
+    "says": "72|18"
   }
 ]

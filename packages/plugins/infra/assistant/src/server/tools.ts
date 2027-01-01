@@ -8,6 +8,8 @@ import { PLATFORM_TOOLS, refused, type Refused } from '../capability.ts'
 const sentence = S.String.check(S.isMinLength(1), S.isMaxLength(1000))
 /** as many topics as are read for one question */
 const HELP_AT_ONCE = 4
+/** as many wordings as are tried in one search */
+const WORDINGS = 6
 /** as many pages or parts as are read in one call */
 export const PAGES_READ = 10
 const file = S.Int.annotate({ description: 'The number of the file.' })
@@ -64,8 +66,14 @@ export const platform = {
   }),
   search_file: Tool.make('search_file', {
     description:
-      'Find where words stand in a file of this conversation: the pages or parts that have all of them, with what is around.',
-    parameters: S.Struct({ file, words: sentence }),
+      'Find where something stands in a file of this conversation, trying several wordings at once: the pages or parts that have one of them, with what is around. "nowhere" lists the wordings the file does not have, "more" counts further pages. When every sensible wording is nowhere and no page is left to look at, the file does not have it: say so, and do not read it through to make sure.',
+    parameters: S.Struct({
+      file,
+      words: S.Array(sentence).check(S.isMinLength(1), S.isMaxLength(WORDINGS)).annotate({
+        description:
+          'The wordings to try, the most likely first. Of one with blanks in it, every word has to be on the page.',
+      }),
+    }),
   }),
   look_at_page: Tool.make('look_at_page', {
     description:

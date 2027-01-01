@@ -121,7 +121,7 @@ export const runFiling = Effect.fn('Assistant.filing')(function* (
     readonly file: number
     readonly from?: number
     readonly count?: number
-    readonly words?: string
+    readonly words?: readonly string[]
     readonly page?: number
   },
 ) {
@@ -135,14 +135,18 @@ export const runFiling = Effect.fn('Assistant.filing')(function* (
       total,
       searched,
       found,
+      more,
+      nowhere,
       unread: blank,
     } = yield* reader
-      .search(as, attachmentId, given.words ?? '', HITS)
+      .search(as, attachmentId, given.words ?? [], HITS)
       .pipe(Effect.mapError(unread))
     return {
       ...about,
       of: total,
       found: found.map(({ at, around }) => ({ page: at, around })),
+      ...(more ? { more } : {}),
+      ...(nowhere.length ? { nowhere } : {}),
       ...(searched < total ? { searchedUpTo: searched } : {}),
       // a search finds nothing in a scan: a model has to know which those are
       ...(blank.length ? { onlyToLookAt: blank.slice(0, 50) } : {}),

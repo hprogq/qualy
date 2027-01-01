@@ -48,8 +48,12 @@ const folder = path.resolve(import.meta.dirname, '../../../.qualy/ai-talks')
 const wait = (ms: number) => new Promise((go) => setTimeout(go, ms))
 
 /** what a step is called on the screen, by the tool it is a step of */
-const labels = new Map(
-  [accountAssist, assessmentAssist].flatMap((plugin) =>
+const labels = new Map<string, string>([
+  // those of the assistant itself, which are of no ability
+  ['阅读文件', 'read_file'],
+  ['查找文件内容', 'search_file'],
+  ['查看页面', 'look_at_page'],
+  ...[accountAssist, assessmentAssist].flatMap((plugin) =>
     Plugin.contributionsOf(plugin, AbilityDeclarations).flatMap(({ tools }) =>
       Object.values(tools).flatMap((definition) => {
         try {
@@ -61,7 +65,7 @@ const labels = new Map(
       }),
     ),
   ),
-)
+])
 
 // what the product answers is read as it comes: this is a visitor of it, not a part
 type Json = any
@@ -101,6 +105,26 @@ const signIn = async (email: string): Promise<Call> => {
   }
 }
 
+/** uploads one of the files of the cases, the way a page does, and gives its id */
+const attach = async (call: Call, filename: string): Promise<string> => {
+  const bytes = fs.readFileSync(path.join(import.meta.dirname, 'files', filename))
+  const ticket = await call('POST', '/assistant/uploads', {
+    filename,
+    size: bytes.length,
+    mime: '',
+  })
+  if (ticket.grant.driver !== 'local')
+    throw new Error(`files go to "${ticket.grant.driver}", and the cases know only the disk`)
+  const put = await fetch(new URL(ticket.grant.payload.url, asked.site), {
+    method: 'PUT',
+    headers: { 'content-type': 'application/octet-stream', origin: asked.site },
+    body: bytes,
+  })
+  if (!put.ok) throw new Error(`${filename} could not be uploaded: ${String(put.status)}`)
+  const { id } = await call('POST', `/assistant/uploads/${ticket.reservationId}`)
+  return id
+}
+
 const TALKS = '/assistant/conversations'
 const ask = async (call: Call, one: Case, batchId: string): Promise<Talk> => {
   const began = performance.now()
@@ -112,6 +136,9 @@ const ask = async (call: Call, one: Case, batchId: string): Promise<Talk> => {
     key: randomUUID(),
     revision: conversation.revision,
     text: one.text,
+    ...(one.files && {
+      attachmentIds: await Promise.all(one.files.map((name) => attach(call, name))),
+    }),
     zone: ZONE,
     page: { id: one.page, params: round ? { batchId } : {} },
   })

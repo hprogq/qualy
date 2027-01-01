@@ -208,7 +208,7 @@ export const makeReader = Effect.fn('Assistant.makeReader')(function* () {
     search: Effect.fn('Assistant.searchFile')(function* (
       as: Principal,
       attachmentId: string,
-      words: string,
+      wordings: readonly string[],
       most: number,
     ) {
       const book = yield* bookOf(as, attachmentId)
@@ -218,7 +218,7 @@ export const makeReader = Effect.fn('Assistant.makeReader')(function* () {
         unit: book.parts ? ('part' as const) : ('page' as const),
         total: book.total,
         searched,
-        found: foundIn(leaves, words, most),
+        ...foundIn(leaves, wordings, most),
         /** the ones whose words are in no search: they have to be looked at */
         unread: leaves.filter(({ text, toLookAt }) => toLookAt && !text.trim()).map(({ at }) => at),
       }

@@ -78,11 +78,25 @@ describe('a search', () => {
     toLookAt: false,
   }))
 
+  const pages = (...wordings: readonly string[]) =>
+    foundIn(leaves, wordings, 9).found.map(({ at }) => at)
+
   it('finds the leaves that have all of the words, however they are spaced or broken', () => {
-    expect(foundIn(leaves, '投影', 9).map(({ at }) => at)).toEqual([2, 3])
-    expect(foundIn(leaves, '会议 投影', 9).map(({ at }) => at)).toEqual([3])
-    expect(foundIn(leaves, '０.５', 9)).toEqual([{ at: 1, around: '会议室每小时计 0.5 次' }])
-    expect(foundIn(leaves, '会议室', 1)).toHaveLength(1)
-    expect(foundIn(leaves, '  ', 9)).toEqual([])
+    expect(pages('投影')).toEqual([2, 3])
+    expect(pages('会议 投影')).toEqual([3])
+    expect(foundIn(leaves, ['０.５'], 9).found).toEqual([
+      { at: 1, around: '会议室每小时计 0.5 次' },
+    ])
+    expect(pages('  ')).toEqual([])
+  })
+
+  it('tries several wordings at once, and says which of them are nowhere', () => {
+    expect(pages('借用', '每小时')).toEqual([1, 2])
+    expect(foundIn(leaves, ['租借', '借用', '外借'], 9).nowhere).toEqual(['租借', '外借'])
+  })
+
+  it('says how much more there is than it tells', () => {
+    const { found, more } = foundIn(leaves, ['会议室', '投影'], 1)
+    expect([found.map(({ at }) => at), more]).toEqual([[1], 2])
   })
 })

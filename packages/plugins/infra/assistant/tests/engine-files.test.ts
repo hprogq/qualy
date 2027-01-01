@@ -76,7 +76,7 @@ describe.runIf(postgresAvailable)('a file that is sent', () => {
     const provider = script(
       calls(
         call('read_file', { file: 1, from: 12, count: 2 }),
-        call('search_file', { file: 1, words: '第 7 页' }),
+        call('search_file', { file: 1, words: ['第 7 页', '第 70 页'] }),
       ),
       calls(call('look_at_page', { file: 1, page: 5 })),
       calls(call('read_file', { file: 9, from: 1 }), call('read_file', { file: 1, from: 99 })),
@@ -98,6 +98,7 @@ describe.runIf(postgresAvailable)('a file that is sent', () => {
         expect(text).toContain('"next":14')
         // 7, 17 and 27
         expect(text).toContain('"found":[{"page":7')
+        expect(text).toContain('"nowhere":["第 70 页"]')
         // a scan has no words to be found
         expect(text).toContain('"onlyToLookAt":[5]')
         // what it asked to see comes right after it was told that it would

@@ -150,35 +150,54 @@ const plain = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s
 /** so many letters on either side of what was found are told with it */
 const AROUND = 90
 
-/** where all of these words stand on one leaf, with what is around the first of them */
+/** what is around that word, in the text as it is written, blanks and all */
+const aroundOf = (text: string, flat: string, word: string): string => {
+  let seen = 0
+  const from = flat.indexOf(word)
+  let start = 0
+  for (const sign of text) {
+    if (seen >= from && plain(sign) !== '') break
+    seen += plain(sign).length
+    start += sign.length
+  }
+  return text
+    .slice(Math.max(0, start - AROUND), start + word.length + AROUND)
+    .replace(/\s+/gu, ' ')
+    .trim()
+}
+
+/**
+ * The leaves that have all the words of one of these wordings, with what is
+ * around the first of them, and the wordings that stand on no leaf. Of more
+ * than `most` leaves the first are told, and how many there are besides.
+ */
 export const foundIn = (
   leaves: readonly Leaf[],
-  words: string,
+  wordings: readonly string[],
   most: number,
-): readonly { readonly at: number; readonly around: string }[] => {
-  const wanted = words.split(/\s+/u).map(plain).filter(Boolean)
-  if (wanted.length === 0) return []
+): {
+  readonly found: readonly { readonly at: number; readonly around: string }[]
+  readonly more: number
+  readonly nowhere: readonly string[]
+} => {
+  const ways = wordings.map((said) => ({
+    said,
+    wanted: said.split(/\s+/u).map(plain).filter(Boolean),
+  }))
+  const met = new Set<string>()
   const found: { at: number; around: string }[] = []
   for (const { at, text } of leaves) {
-    if (found.length >= most) break
     const flat = plain(text)
-    if (!wanted.every((one) => flat.includes(one))) continue
-    // where it stands in the text as it is written, blanks and all
-    let seen = 0
-    const from = flat.indexOf(wanted[0]!)
-    let start = 0
-    for (const sign of text) {
-      if (seen >= from && plain(sign) !== '') break
-      seen += plain(sign).length
-      start += sign.length
-    }
-    found.push({
-      at,
-      around: text
-        .slice(Math.max(0, start - AROUND), start + wanted[0]!.length + AROUND)
-        .replace(/\s+/gu, ' ')
-        .trim(),
-    })
+    const here = ways.filter(
+      ({ wanted }) => wanted.length > 0 && wanted.every((one) => flat.includes(one)),
+    )
+    if (here.length === 0) continue
+    for (const { said } of here) met.add(said)
+    found.push({ at, around: found.length < most ? aroundOf(text, flat, here[0]!.wanted[0]!) : '' })
   }
-  return found
+  return {
+    found: found.slice(0, most),
+    more: Math.max(0, found.length - most),
+    nowhere: wordings.filter((said) => !met.has(said)),
+  }
 }
