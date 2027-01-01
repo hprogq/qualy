@@ -52,6 +52,24 @@ export const asks = ask({
     label: text(m.ask_close),
     hint: text(m.ask_closeHint),
   },
+  // ---- what somebody filed themselves
+  ownWhy: {
+    icon: 'search-check',
+    label: text(m.ask_ownWhy),
+    says: text(m.ask_ownWhySays),
+    hint: text(m.ask_ownWhyHint),
+  },
+  ownTotal: {
+    icon: 'chart-line',
+    label: text(m.ask_ownTotal),
+    hint: text(m.ask_ownTotalHint),
+  },
+  ownFile: {
+    icon: 'list-plus',
+    label: text(m.ask_ownFile),
+    says: text(m.ask_ownFileSays),
+    hint: text(m.ask_ownFileHint),
+  },
   // ---- a round that is being set up
   build: {
     icon: 'list-plus',

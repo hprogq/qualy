@@ -125,6 +125,12 @@ const REGISTER: Record<string, unknown> = {
       'assessment.items.change': 'every time',
     },
   },
+  'assessment.own': {
+    kind: 'conversation',
+    permission: 'assistant.use',
+    data: { 'assistant.own': 'personal' },
+    operations: {},
+  },
   'assessment.rounds': {
     kind: 'conversation',
     permission: 'assistant.use',
@@ -168,6 +174,7 @@ const REGISTER: Record<string, unknown> = {
 const RULINGS: Record<string, string> = {
   // whoever asks is told what the pages show them, and of no claim whose owner said no
   'assistant.account': '§32.141 ②',
+  'assistant.own': '§32.145',
   // only for whoever may read people, and of those alone
   'assistant.directory': '§32.144',
   'assistant.people': '§32.141 ①②',

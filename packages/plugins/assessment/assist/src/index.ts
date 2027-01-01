@@ -10,12 +10,14 @@ import { items, itemTools } from './server/item-ability.ts'
 import {
   formulaPlaces,
   itemPlaces,
+  ownPlaces,
   publicationPlaces,
   regulationPlaces,
   roundPlaces,
   setupPlaces,
 } from './server/places.ts'
 import { regulations, regulationTools } from './server/regulation-ability.ts'
+import { own, ownTools } from './server/own-ability.ts'
 import { publications, publicationTools } from './server/publication-ability.ts'
 import { rounds, roundTools } from './server/rounds-ability.ts'
 import { setup, setupTools } from './server/setup-ability.ts'
@@ -42,6 +44,8 @@ const plugin = Plugin.define(
   },
   // in the order they are offered in: what the rules say, what is made of them,
   // and how it is worked out
+  own,
+  ownTools,
   rounds,
   roundTools,
   publications,
@@ -54,6 +58,7 @@ const plugin = Plugin.define(
   itemTools,
   formulas,
   formulaTools,
+  ownPlaces,
   roundPlaces,
   setupPlaces,
   publicationPlaces,

@@ -5,7 +5,7 @@
 /** a question, who asks it and on which page */
 export interface Case {
   readonly id: string
-  readonly who: 'admin' | 'reviewer'
+  readonly who: 'admin' | 'reviewer' | 'participant'
   readonly page: string
   readonly text: string
   /** what goes along with it, from `files`, all of it made up */
@@ -53,6 +53,7 @@ export const judge = (
   const words = text.replace(LINK, ']')
   return [
     ...(stands === 'completed' || stands === 'waiting' ? [] : [`ended ${stands}`]),
+    ...(text.trim() === '' && !submitted ? ['says nothing'] : []),
     ...one.tools.filter((name) => !steps.includes(name)).map((name) => `did not use ${name}`),
     ...(steps.length > one.most
       ? [`took ${String(steps.length)} steps, and ${String(one.most)} are enough`]

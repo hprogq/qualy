@@ -8,6 +8,7 @@ import { formulas } from './formula-ability.ts'
 import { items } from './item-ability.ts'
 import { regulations } from './regulation-ability.ts'
 import { publications } from './publication-ability.ts'
+import { own } from './own-ability.ts'
 import { rounds } from './rounds-ability.ts'
 import { setup } from './setup-ability.ts'
 
@@ -33,6 +34,18 @@ export const roundPlaces = Assistant.here(rounds, {
   'assessment/batch-statistics': {
     offers: () => text(m.here_statistics),
     asks: [asks.sumUp, asks.close, asks.report],
+  },
+})
+
+/** what somebody filed themselves, and what it came to */
+export const ownPlaces = Assistant.here(own, {
+  'assessment/batch-my-entries': {
+    offers: () => text(m.here_own),
+    asks: [asks.ownWhy, asks.ownFile],
+  },
+  'assessment/batch-my-result': {
+    offers: () => text(m.here_own),
+    asks: [asks.ownTotal, asks.ownWhy],
   },
 })
 

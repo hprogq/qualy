@@ -3,7 +3,7 @@
 // how many steps, and whether it said anything it never should.
 //
 //   pnpm ai:talks --site http://localhost:5173 --batch <words of its name>
-//                 --admin <email> --reviewer <email>
+//                 --admin <email> --reviewer <email> [--participant <email>]
 //                 [--only <regex>] [--times 1] [--against <file>] [--show]
 //
 // The password of both is read from QUALY_TALKS_PASSWORD. To be run before
@@ -31,6 +31,7 @@ const { values: asked } = parseArgs({
     batch: { type: 'string', default: '' },
     admin: { type: 'string' },
     reviewer: { type: 'string' },
+    participant: { type: 'string', default: '' },
     only: { type: 'string', default: '' },
     times: { type: 'string', default: '1' },
     against: { type: 'string' },
@@ -40,7 +41,12 @@ const { values: asked } = parseArgs({
 const password = process.env['QUALY_TALKS_PASSWORD']
 if (!password || !asked.admin || !asked.reviewer)
   throw new Error('say who asks with --admin and --reviewer, and QUALY_TALKS_PASSWORD')
-const PEOPLE = { admin: asked.admin, reviewer: asked.reviewer }
+const PEOPLE = {
+  admin: asked.admin,
+  reviewer: asked.reviewer,
+  // somebody who filed in the round; without one, what only they can ask is left out
+  participant: asked.participant,
+}
 const ZONE = new Intl.DateTimeFormat().resolvedOptions().timeZone
 /** a person has one conversation under way at a time for each window; this many ask at once */
 const AT_ONCE = 4
@@ -70,6 +76,8 @@ const labels = new Map<string, string>([
             unitId: '',
             personId: '',
             roleId: '',
+            claimId: '',
+            itemId: '',
           })
           return [[render(label, ZH), name] as const]
         } catch {
@@ -173,10 +181,14 @@ const ask = async (call: Call, one: Case, batchId: string): Promise<Talk> => {
         .map(({ label, operation }: Json) => labels.get(label ?? operation) ?? label ?? operation),
       submitted: view.entries.some(({ kind }: Json) => kind === 'change'),
       cards: view.entries.flatMap(({ shows }: Json) => (shows ? [shows.number] : [])),
-      text: view.entries
-        .filter(({ kind }: Json) => kind === 'text')
-        .map(({ text }: Json) => text)
-        .join('\n\n'),
+      text: [
+        ...view.entries.filter(({ kind }: Json) => kind === 'text').map(({ text }: Json) => text),
+        ...(view.waiting?.kind === 'questions'
+          ? view.waiting.questions.map(({ question, options = [] }: Json) =>
+              [`? ${question}`, ...options.map((option: string) => `- ${option}`)].join('\n'),
+            )
+          : []),
+      ].join('\n\n'),
       seconds: (performance.now() - began) / 1000,
     }
     // nothing is left behind in the history of whoever's account this is
@@ -189,9 +201,13 @@ const only = new RegExp(asked.only)
 const cases = (
   JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'cases.json'), 'utf8')) as Case[]
 )
-  .filter(({ id }) => only.test(id))
+  .filter(({ id, who }) => only.test(id) && PEOPLE[who] !== '')
   .flatMap((one) => Array.from({ length: Number(asked.times) }, () => one))
-const calls = { admin: await signIn(PEOPLE.admin), reviewer: await signIn(PEOPLE.reviewer) }
+const calls = {
+  admin: await signIn(PEOPLE.admin),
+  reviewer: await signIn(PEOPLE.reviewer),
+  participant: PEOPLE.participant === '' ? undefined : await signIn(PEOPLE.participant),
+}
 const { items } = await calls.admin(
   'GET',
   `/assessment/batches?${new URLSearchParams({ q: asked.batch, search: asked.batch }).toString()}`,
@@ -204,7 +220,7 @@ const left = [...cases]
 await Promise.all(
   Array.from({ length: AT_ONCE }, async () => {
     for (let one = left.shift(); one !== undefined; one = left.shift()) {
-      const talk = await ask(calls[one.who], one, batch.id)
+      const talk = await ask(calls[one.who]!, one, batch.id)
       const faults = judge(one, talk)
       results.push({ id: one.id, faults, talk })
       const head = `${faults.length ? 'x' : 'ok'} ${one.id}`.padEnd(20)

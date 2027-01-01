@@ -794,6 +794,8 @@ type RoundReading = Pick<
   | 'getMyOverview'
   | 'getOwed'
   | 'getMyResult'
+  | 'listMyEntries'
+  | 'getEntryHistory'
   | 'listVacancies'
   | 'listRoster'
   | 'getParticipantResult'

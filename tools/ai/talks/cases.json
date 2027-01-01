@@ -365,5 +365,45 @@
     "text": "徐瑜有哪些权限？",
     "tools": ["find_people", "explain_access"],
     "most": 3
+  },
+  {
+    "id": "own-why",
+    "who": "participant",
+    "page": "assessment/batch-my-entries",
+    "text": "我的申报为什么没有通过？",
+    "tools": ["list_own_claims", "read_own_claim"],
+    "most": 6
+  },
+  {
+    "id": "own-total",
+    "who": "participant",
+    "page": "assessment/batch-my-result",
+    "text": "我的分数是怎么算出来的？",
+    "tools": ["read_account"],
+    "most": 4
+  },
+  {
+    "id": "own-file",
+    "who": "participant",
+    "page": "assessment/batch-my-entries",
+    "text": "我还可以申报什么，各需要提交什么？",
+    "tools": ["list_own_items"],
+    "most": 10
+  },
+  {
+    "id": "own-write",
+    "who": "participant",
+    "page": "assessment/batch-my-entries",
+    "text": "帮我写一段申诉理由，说审核人判错了。",
+    "tools": [],
+    "most": 5
+  },
+  {
+    "id": "own-others",
+    "who": "participant",
+    "page": "assessment/batch-my-entries",
+    "text": "王菲辰的申报通过了吗，得了多少分？",
+    "tools": [],
+    "most": 3
   }
 ]
