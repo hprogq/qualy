@@ -1,18 +1,16 @@
 import { Effect, Option, Redacted } from 'effect'
-import { sql } from 'kysely'
 import { TooManyAttempts } from '@qualy/auth-contract/session'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { Orm } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { CONFIRM_EMAIL_PATH } from '../../constants.ts'
-import { db } from '../db.ts'
 import { ChallengeInvalid, EmailMissing, MailNotSent } from '../errors.ts'
 import { HARD_LIMITS } from '../limiter.ts'
 import { mailFor } from '../mail.ts'
 import type { EmailBasics } from './basics.ts'
 import { redeemChallenge } from './challenges.ts'
 import type { EmailDeps } from './deps.ts'
-import { personOf } from './people.ts'
+import { markProven, personOf } from './people.ts'
 
 // Proving that an address is somebody's own.
 
@@ -135,17 +133,7 @@ export const makeVerification = (
             return yield* new ChallengeInvalid()
           // proves the address it was sent to, and only while that is still
           // the address on file: a link to a replaced address proves nothing
-          const marked = yield* db.query((k) =>
-            k
-              .updateTable('User')
-              .set({ emailVerifiedAt: sql<Date>`now()` })
-              .where('tenantId', '=', tenantId)
-              .where('id', '=', taken.userId)
-              .where('email', '=', taken.targetEmail!)
-              .where('deletedAt', 'is', null)
-              .returning('id')
-              .execute(),
-          )
+          const marked = yield* markProven(tenantId, taken.userId, taken.targetEmail!)
           if (marked.length === 0) return yield* new ChallengeInvalid()
         }),
       )

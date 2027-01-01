@@ -1,6 +1,7 @@
 import { Context, Effect, Layer } from 'effect'
 import type { Audit } from '@qualy/audit-contract/effect'
 import type { LoginDrivers } from '@qualy/auth-contract/login'
+import { SystemAccounts } from '@qualy/auth-contract/system-account'
 import type { Captcha } from '@qualy/plugin-captcha/server'
 import type { Orm } from '@qualy/plugin-database/server'
 import type { Mailer } from '@qualy/plugin-mail/plugin'
@@ -13,6 +14,7 @@ import { makeOwnPassword, type OwnPassword } from './email-flows/password.ts'
 import { makePasswordReset, type PasswordReset } from './email-flows/reset.ts'
 import { makeVerification, type Verification } from './email-flows/verification.ts'
 import type { PublicOriginResolver } from './public-origin.ts'
+import { makeSystemAccounts } from './system-account.ts'
 import type { AnonymousTenantResolver } from './tenancy.ts'
 
 // The flows that go through somebody's inbox: proving an address, setting a
@@ -36,7 +38,7 @@ export class EmailFlows extends Context.Service<
 >()('@qualy/plugin-auth/EmailFlows') {}
 
 export const emailFlowsLayer: Layer.Layer<
-  EmailFlows,
+  EmailFlows | SystemAccounts,
   never,
   | Orm
   | Mailer
@@ -47,16 +49,19 @@ export const emailFlowsLayer: Layer.Layer<
   | AnonymousTenantResolver
   | Captcha
   | AuthConfig
-> = Layer.effect(
-  EmailFlows,
+> = Layer.effectContext(
   Effect.gen(function* () {
     const deps = yield* emailDeps
     const basics = emailBasics(deps)
-    return EmailFlows.of({
-      ...makePasswordReset(deps, basics),
-      ...makeVerification(deps, basics),
-      ...makeEmailChange(deps, basics),
-      ...makeOwnPassword(deps, basics),
-    })
+    return Context.empty().pipe(
+      Context.add(EmailFlows, {
+        ...makePasswordReset(deps, basics),
+        ...makeVerification(deps, basics),
+        ...makeEmailChange(deps, basics),
+        ...makeOwnPassword(deps, basics),
+      }),
+      // the account an institution begins with is let in by a link as well
+      Context.add(SystemAccounts, makeSystemAccounts(deps, basics)),
+    )
   }),
 )

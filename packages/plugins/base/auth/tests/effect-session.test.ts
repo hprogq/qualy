@@ -1,9 +1,11 @@
+import { requestContext } from '@qualy/api-kit/request'
+import { servedAt } from '@qualy/api-kit/testkit'
 import { NodeHttpServer } from '@effect/platform-node'
 import { sql } from 'kysely'
 import { Effect, Exit, Layer, Schema, Scope } from 'effect'
 import { HttpRouter } from 'effect/http'
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup, OpenApi } from 'effect/http-api'
-import { createServer } from 'node:http'
+import { createServer, get } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   createTestContext,
@@ -126,7 +128,6 @@ beforeAll(async () => {
   const authConfig = Layer.succeed(
     AuthConfig,
     AuthConfig.of({
-      defaultTenantSlug: 'default',
       sessionTtlSeconds: 3600,
       secureCookies: false,
       sessionCookieName: 'qualy_session',
@@ -140,6 +141,7 @@ beforeAll(async () => {
         ),
       ),
     ),
+    { middleware: requestContext({ addresses: servedAt('t') }) },
   ).pipe(Layer.provide(NodeHttpServer.layer(createServer, { port })), Layer.provide(infra))
 
   scope = await Effect.runPromise(Scope.make())
@@ -180,6 +182,27 @@ describe.runIf(postgresAvailable)('the session middleware', () => {
     const response = await withCookie('never-issued')
     expect(response.status).toBe(401)
     expect(await response.json()).toMatchObject({ _tag: 'AUTH_REQUIRED' })
+  })
+
+  it('is a session at its own institution’s address and nobody’s at another, where it is left alone', async () => {
+    // fetch sends a host of its own, whatever it is given
+    const at = (host: string) =>
+      new Promise<number>((resolve, reject) => {
+        get(
+          `${base}/probe/me`,
+          { headers: { host, cookie: `${sessionCookieName}=${validToken}` } },
+          (answer) => {
+            answer.resume()
+            answer.on('end', () => resolve(answer.statusCode!))
+          },
+        ).on('error', reject)
+      })
+    expect(await at('t.localhost')).toBe(200)
+    // another institution, the way in to all of them, and no address of ours
+    expect(await at('arts.localhost')).toBe(401)
+    expect(await at('localhost')).toBe(401)
+    expect(await at('example.com')).toBe(401)
+    expect((await withCookie(validToken)).status).toBe(200)
   })
 
   it('tells an expired session apart, and deletes it', async () => {

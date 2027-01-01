@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { ComponentType, ReactNode } from 'react'
 import {
+  data,
   Outlet,
   redirect,
   type unstable_RSCRouteConfig as RSCRouteConfig,
@@ -93,6 +94,8 @@ export interface RouteFrames {
   readonly Missing: ComponentType<{ readonly surface: BrowserSurface }>
   /** an address that leads nowhere for a viewer the server recognised */
   readonly NotFound: ComponentType<{ readonly homePath?: string; readonly standalone: boolean }>
+  /** an address no institution is at, and where the way in to them is */
+  readonly Nowhere: ComponentType<{ readonly entrance?: string }>
   /** a viewer with no page at all */
   readonly Empty: ComponentType
 }
@@ -193,35 +196,56 @@ export const serverRoutes = ({
       return <Failure homePath={home?.path} />
     }
 
-  const index: RSCRouteConfigEntry = home
-    ? { id: 'qualy:home', index: true, loader: () => redirect(home.path) }
-    : { id: 'qualy:home', index: true, Component: frames.Empty }
+  // no institution's address: what is not there is not found, by its status too
+  const { elsewhere } = manifest
+  const nowhere =
+    elsewhere?.kind === 'nowhere'
+      ? {
+          loader: () => data(null, { status: 404 }),
+          Component: function Nowhere() {
+            return (
+              <frames.Nowhere
+                {...(elsewhere.entrance === undefined ? {} : { entrance: elsewhere.entrance })}
+              />
+            )
+          },
+        }
+      : undefined
+  const index: RSCRouteConfigEntry =
+    nowhere !== undefined
+      ? { id: 'qualy:home', index: true, ...nowhere }
+      : home
+        ? { id: 'qualy:home', index: true, loader: () => redirect(home.path) }
+        : { id: 'qualy:home', index: true, Component: frames.Empty }
   const signIn =
     manifest.viewer === 'anonymous' && signInPage !== undefined
       ? routable.find((page) => page.id === signInPage)
       : undefined
   const catchAll: RSCRouteConfigEntry =
-    signIn !== undefined
-      ? {
-          id: 'qualy:unplaced',
-          path: '*',
-          loader: ({ request }) => {
-            const url = new URL(request.url)
-            return redirect(pageHref(signIn, `${url.pathname}${url.search}${url.hash}`))
-          },
-        }
-      : {
-          id: 'qualy:unplaced',
-          path: '*',
-          Component: function Unplaced() {
-            return (
-              <frames.NotFound
-                {...(home === undefined ? {} : { homePath: home.path })}
-                standalone={shell === undefined}
-              />
-            )
-          },
-        }
+    nowhere !== undefined
+      ? { id: 'qualy:unplaced', path: '*', ...nowhere }
+      : signIn !== undefined
+        ? {
+            id: 'qualy:unplaced',
+            path: '*',
+            loader: ({ request }) => {
+              const url = new URL(request.url)
+              return redirect(pageHref(signIn, `${url.pathname}${url.search}${url.hash}`))
+            },
+          }
+        : {
+            id: 'qualy:unplaced',
+            path: '*',
+            ...(elsewhere !== undefined && { loader: () => data(null, { status: 404 }) }),
+            Component: function Unplaced() {
+              return (
+                <frames.NotFound
+                  {...(home === undefined ? {} : { homePath: home.path })}
+                  standalone={shell === undefined}
+                />
+              )
+            },
+          }
 
   // which page a matched route draws, by the route's id
   const pageOfRoute = new Map(
@@ -363,7 +387,8 @@ export const serverRoutes = ({
         loader: () => null,
         clientLoader: revisiting,
       })),
-      ...(layout.contract === shell ? [index, catchAll] : []),
+      // a page at the origin is where the origin leads, and is not sent there
+      ...(layout.contract === shell ? (home?.path === '/' ? [catchAll] : [index, catchAll]) : []),
     ],
   }))
 

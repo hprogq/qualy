@@ -114,5 +114,8 @@
   "span_hoursMinutes": "{hours, plural, one {# hour} other {# hours}} {minutes, plural, one {# minute} other {# minutes}}",
   "span_hours": "{hours, plural, one {# hour} other {# hours}}",
   "span_minutes": "{minutes, plural, one {# minute} other {# minutes}}",
-  "span_moment": "Less than a minute"
+  "span_moment": "Less than a minute",
+  "page_nowhereTitle": "This institution cannot be reached",
+  "page_nowhereHint": "It does not exist or is not open at the moment. Check the address, or choose your institution",
+  "page_nowhereChoose": "Choose an institution"
 }

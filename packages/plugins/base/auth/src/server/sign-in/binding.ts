@@ -53,7 +53,8 @@ export const makeBindSubject = (
           }
           const person = yield* bindablePerson(provider.tenantId, userId, provider.providerId)
           if (!person || !person.usable) return yield* refuse('user-unavailable')
-          if (isDemoAccount(config.demoAccounts, yield* emailOf(provider.tenantId, userId))) {
+          const email = yield* emailOf(provider.tenantId, userId)
+          if (isDemoAccount(config.demoAccounts, provider.tenantSlug, email)) {
             return yield* refuse('demo-account')
           }
           if (!person.admits) return yield* refuse('audience-excluded')

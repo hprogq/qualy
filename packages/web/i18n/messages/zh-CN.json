@@ -114,5 +114,8 @@
   "span_hoursMinutes": "{hours} 小时 {minutes} 分",
   "span_hours": "{hours} 小时",
   "span_minutes": "{minutes} 分钟",
-  "span_moment": "不足 1 分钟"
+  "span_moment": "不足 1 分钟",
+  "page_nowhereTitle": "无法访问该机构",
+  "page_nowhereHint": "该机构不存在，或暂未开放。请核对网址，或重新选择机构",
+  "page_nowhereChoose": "选择机构"
 }

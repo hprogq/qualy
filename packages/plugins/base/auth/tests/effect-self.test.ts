@@ -87,7 +87,6 @@ const stack = (url: string) =>
           Layer.succeed(
             AuthConfig,
             AuthConfig.of({
-              defaultTenantSlug: 'default',
               sessionTtlSeconds: 3600,
               secureCookies: false,
               sessionCookieName: 'qualy_session',
@@ -121,7 +120,7 @@ const seed = (url: string) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const tenant = one<{ id: string }>(
-        yield* runSql(sql`insert into tenants (slug, name) values ('default','D') returning id`),
+        yield* runSql(sql`insert into tenants (slug, name) values ('law','D') returning id`),
       ).id
       const orgType = one<{ id: string }>(
         yield* runSql(

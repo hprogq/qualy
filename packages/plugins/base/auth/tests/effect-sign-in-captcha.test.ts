@@ -1,3 +1,4 @@
+import { requestAt } from '@qualy/api-kit/testkit'
 import { sql } from 'kysely'
 import { Effect } from 'effect'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -174,19 +175,14 @@ describe.runIf(postgresAvailable)('admitting an attempt', () => {
     (clientIp: string) =>
     <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
-        Effect.provideService(RequestContext, {
-          // an id as the request pipeline mints one: a failure's record keeps it
-          requestId: '00000000-0000-7000-8000-000000000000',
-          clientIp,
-          userAgent: undefined,
-          traceId: undefined,
-          sessionId: undefined,
-          bindSession: () => Effect.void,
-          publicHost: undefined,
-          publicOrigin: undefined,
-          endpoint: undefined,
-          bindEndpoint: () => Effect.void,
-        }),
+        Effect.provideService(
+          RequestContext,
+          requestAt('law', {
+            // an id as the request pipeline mints one: a failure's record keeps it
+            requestId: '00000000-0000-7000-8000-000000000000',
+            clientIp,
+          }),
+        ),
       )
 
   /**
@@ -206,7 +202,11 @@ describe.runIf(postgresAvailable)('admitting an attempt', () => {
       })
       return yield* body(sessions, provider!)
     })
-    const addressed = clientIp === undefined ? program : program.pipe(from(clientIp))
+    const addressed = program.pipe(
+      clientIp === undefined
+        ? Effect.provideService(RequestContext, requestAt('law'))
+        : from(clientIp),
+    )
     return Effect.runPromise(addressed.pipe(Effect.provide(server.signInService)))
   }
 

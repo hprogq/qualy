@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from 'effect'
+import { Context, Effect, Layer, Option } from 'effect'
 import { HttpServerRequest } from 'effect/http'
 import { QUALY_ACTIVITY_HEADER, QUALY_IDENTITY_HEADER } from '@qualy/api-kit'
 import { QUALY_CLIENT_PROTOCOL_HEADER } from '@qualy/release-contract'
@@ -7,7 +7,7 @@ import {
   type IdentityVerdict,
   type PresentedSession,
 } from '@qualy/auth-contract/identity-key'
-import { bindSessionId } from '@qualy/api-kit/request'
+import { bindSessionId, currentRequestContext } from '@qualy/api-kit/request'
 import { liveClientOf } from '@qualy/api-kit/live-socket-server'
 import { withDatabase } from '@qualy/plugin-database/server'
 import { db } from './db.ts'
@@ -84,6 +84,7 @@ const sessionWhere = (
         's.id',
         's.tenantId',
         's.userId',
+        'n.slug',
         'u.displayName',
         's.lastUsedAt',
         sql<boolean>`${eb.ref('s.expiresAt')} <= now()`.as('expired'),
@@ -166,6 +167,24 @@ const presentedToken = (name: string) =>
   Effect.map(HttpServerRequest.HttpServerRequest, (request) => request.cookies[name] ?? '')
 
 /**
+ * Whether a session is presented at the address of its own institution.
+ *
+ * A browser keeps a session for the host that gave it, so one that turns up
+ * anywhere else was carried there - a page of one institution must not be
+ * answered as somebody of another, whatever token it sends. It is no session
+ * there and stays as it is: where it belongs it is still good.
+ */
+const atHome = ({ slug }: { readonly slug: string }) =>
+  Effect.map(
+    currentRequestContext,
+    Option.match({
+      // no request, and so no address: a stack that asks the service directly
+      onNone: () => true,
+      onSome: ({ addressed }) => addressed.kind === 'institution' && addressed.slug === slug,
+    }),
+  )
+
+/**
  * The session behind a presented token, if there is one.
  *
  * One lookup for both middlewares, so "what makes a session usable" is decided
@@ -177,7 +196,7 @@ const resolve = Effect.fn('Auth.resolveSession')(function* (
   idleSeconds: number | undefined,
 ) {
   const session = yield* sessionByToken(hashSessionToken(token), idleSeconds).pipe(Effect.orDie)
-  if (!session) return { state: 'absent' as const }
+  if (!session || !(yield* atHome(session))) return { state: 'absent' as const }
   // gone unused for longer than the deployment allows is the same end as
   // running out: the row goes and the token cannot authenticate again
   if (session.expired || session.idle) {
@@ -262,7 +281,7 @@ export const pageMaySignOut = Effect.fn('Auth.pageMaySignOut')(function* (
   let session: PresentedSession = { state: 'absent' }
   if (token !== '') {
     const found = yield* sessionByToken(hashSessionToken(token), idleSeconds).pipe(Effect.orDie)
-    if (found && !found.expired && !found.idle && found.usable) {
+    if (found && (yield* atHome(found)) && !found.expired && !found.idle && found.usable) {
       session = { state: 'valid', principal: found }
     }
   }
@@ -349,8 +368,8 @@ export const layer = Layer.effect(
             hashSessionToken(token),
             config.sessionIdleSeconds,
           ).pipe(Effect.orDie)
-          // an unknown token is the same answer
-          if (!session) return yield* new AuthRequired()
+          // an unknown token is the same answer, and so is another institution's
+          if (!session || !(yield* atHome(session))) return yield* new AuthRequired()
           if (session.expired || session.idle) {
             yield* deleteSession(session.id).pipe(Effect.orDie)
             return yield* new SessionExpired()

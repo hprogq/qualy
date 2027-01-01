@@ -35,7 +35,7 @@ const withLimiter = async <A>(
     return await Effect.runPromise(
       Effect.gen(function* () {
         const tenant = (yield* runSql<{ id: string }>(
-          sql`insert into tenants (slug, name) values ('default', 'D') returning id`,
+          sql`insert into tenants (slug, name) values ('law', 'D') returning id`,
         )).rows[0]!.id
         const limiter = yield* makeLimiter
         return yield* body(limiter, tenant)

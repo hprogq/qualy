@@ -2,6 +2,7 @@ import { ByteSize, Effect as Eff } from 'effect'
 import type { Effect } from 'effect'
 import { HttpServerRequest as Incoming } from 'effect/http'
 import type { HttpServerRequest, HttpServerResponse } from 'effect/http'
+import type { Addresses } from '@qualy/api-kit/address'
 import { askingOnce } from '@qualy/api-kit/asked-once'
 import { requestOriginGuard } from '@qualy/api-kit/origin'
 import { storableTextGuard } from '@qualy/api-kit/storable-text'
@@ -13,6 +14,7 @@ import {
   type RequestContext,
 } from '@qualy/api-kit/request'
 import { accessLog } from './access-log.ts'
+import { knownAddress } from './known-address.ts'
 import { clientCompatibility, type ProtocolWindow } from './client-compatibility.ts'
 import type { LoggingSettings } from './logging.ts'
 import { responseHeaders } from './response-headers.ts'
@@ -30,7 +32,9 @@ import { responseHeaders } from './response-headers.ts'
 // both of which read the route template that routeSpanNames writes onto
 // the span from innermost - which is why that one sits last but one. The
 // response headers sit just outside the origin guard, so a refusal carries
-// them like any other api answer. The origin guard sits inside them: a
+// them like any other api answer. Within them an address that is none of
+// this deployment's is answered, before anything is asked about the request.
+// The origin guard sits inside them: a
 // refusal is still a request line in the log and a 403 in the histogram,
 // and it needs no route to decide. Innermost of all is the web client's
 // protocol check, inside the origin guard so that a request from elsewhere
@@ -64,6 +68,8 @@ const MAX_BODY = ByteSize.mebibytes(2)
 
 export const serveMiddleware = (options: {
   readonly trustedProxies: readonly string[]
+  /** how the deployment is reached; an address that is none of it is not found */
+  readonly addresses: Addresses
   readonly access: LoggingSettings['access']
   /** the generations of web client this api speaks; the contract's unless a test says otherwise */
   readonly clientProtocol?: ProtocolWindow
@@ -73,12 +79,14 @@ export const serveMiddleware = (options: {
   const withServerSpan = serverSpans({ trustedProxies: options.trustedProxies })
   const withRequestContext = requestContext({
     trustedProxies: options.trustedProxies,
+    addresses: options.addresses,
     warnUntrustedProxy: options.warnUntrustedProxy,
   })
   const withMetrics = httpMetrics({ trustedProxies: options.trustedProxies })
   const withAccessLog = accessLog(options.access)
   const guard = requestOriginGuard({ trustedProxies: options.trustedProxies })
   const compatible = clientCompatibility(options.clientProtocol)
+  const known = knownAddress()
   return <E, R>(
     httpApp: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
   ): Effect.Effect<
@@ -92,12 +100,14 @@ export const serveMiddleware = (options: {
           withMetrics(
             routeSpanNames(
               responseHeaders(
-                guard(
-                  compatible(
-                    Eff.provideService(
-                      storableTextGuard(askingOnce(httpApp)),
-                      Incoming.MaxBodySize,
-                      MAX_BODY,
+                known(
+                  guard(
+                    compatible(
+                      Eff.provideService(
+                        storableTextGuard(askingOnce(httpApp)),
+                        Incoming.MaxBodySize,
+                        MAX_BODY,
+                      ),
                     ),
                   ),
                 ),

@@ -1,3 +1,4 @@
+import { servedAt } from '@qualy/api-kit/testkit'
 import { NodeHttpServer } from '@effect/platform-node'
 import { sql } from 'kysely'
 import { Effect, Exit, Layer, Scope } from 'effect'
@@ -34,8 +35,8 @@ import { secretsLayer } from '@qualy/plugin-secrets/testkit'
 import { captchaLayer } from '@qualy/plugin-captcha/testkit'
 import { authAuditLayer } from './support/audit.ts'
 import { unusedEmailFlows } from './support/email-flows.ts'
-import { singleTenantLayer } from '../src/server/tenancy.ts'
-import { singleOriginLayer } from '../src/server/public-origin.ts'
+import { addressedTenantLayer } from '../src/server/tenancy.ts'
+import { tenantOriginLayer } from '../src/server/public-origin.ts'
 import { SEEDED_EMAILS, seedSignIn } from './support/sign-in-seed.ts'
 
 // The session cookie of a secure deployment: named with the `__Host-`
@@ -64,7 +65,6 @@ beforeAll(async () => {
   const authConfig = Layer.succeed(
     AuthConfig,
     AuthConfig.of({
-      defaultTenantSlug: 'default',
       sessionTtlSeconds: 3600,
       secureCookies: true,
       sessionCookieName: secureName,
@@ -75,7 +75,7 @@ beforeAll(async () => {
     Layer.provide(secretsLayer),
     // the deployment's one tenant and its one public address, as the host
     // provides them
-    Layer.provide(Layer.mergeAll(singleTenantLayer, singleOriginLayer)),
+    Layer.provide(Layer.mergeAll(addressedTenantLayer, tenantOriginLayer)),
     Layer.provide(authAuditLayer),
     Layer.provide(
       Layer.mergeAll(
@@ -95,7 +95,7 @@ beforeAll(async () => {
     ),
   )
   const application = HttpRouter.serve(HttpApiBuilder.layer(api).pipe(Layer.provide(handlers)), {
-    middleware: requestContext(),
+    middleware: requestContext({ addresses: servedAt('law') }),
   }).pipe(
     Layer.provide(signIn),
     Layer.provide(unusedEmailFlows),

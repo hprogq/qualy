@@ -7,24 +7,36 @@ import { isDemoAccount, parseDemoAccounts } from '../src/server/demo-accounts.ts
 describe('the demo accounts a deployment names', () => {
   it('are read from a JSON list, addresses normalised', () => {
     expect(
-      parseDemoAccounts('[{"email":" Student@Demo.example.edu ","password":"p","label":"学生"}]'),
-    ).toEqual([{ email: 'student@demo.example.edu', password: 'p', label: '学生' }])
+      parseDemoAccounts(
+        '[{"tenant":"law","email":" Student@Demo.example.edu ","password":"p","label":"学生"}]',
+      ),
+    ).toEqual([{ tenant: 'law', email: 'student@demo.example.edu', password: 'p', label: '学生' }])
     expect(parseDemoAccounts('')).toEqual([])
   })
 
   it('refuse anything that is not that list', () => {
-    for (const raw of ['{}', '[1]', '[{"email":"a@b.cn","password":"","label":"x"}]', 'not json']) {
+    for (const raw of [
+      '{}',
+      '[1]',
+      '[{"tenant":"law","email":"a@b.cn","password":"","label":"x"}]',
+      // whose account it is has to be said
+      '[{"email":"a@b.cn","password":"p","label":"x"}]',
+      '[{"tenant":"Law","email":"a@b.cn","password":"p","label":"x"}]',
+      'not json',
+    ]) {
       expect(parseDemoAccounts(raw), raw).toBeUndefined()
     }
   })
 
   it('match an address however it is written, and nothing when none are named', () => {
     const accounts = parseDemoAccounts(
-      '[{"email":"a@demo.example.edu","password":"p","label":"x"}]',
+      '[{"tenant":"law","email":"a@demo.example.edu","password":"p","label":"x"}]',
     )!
-    expect(isDemoAccount(accounts, 'A@Demo.Example.edu')).toBe(true)
-    expect(isDemoAccount(accounts, 'b@demo.example.edu')).toBe(false)
-    expect(isDemoAccount(undefined, 'a@demo.example.edu')).toBe(false)
-    expect(isDemoAccount(accounts, null)).toBe(false)
+    expect(isDemoAccount(accounts, 'law', 'A@Demo.Example.edu')).toBe(true)
+    expect(isDemoAccount(accounts, 'law', 'b@demo.example.edu')).toBe(false)
+    expect(isDemoAccount(undefined, 'law', 'a@demo.example.edu')).toBe(false)
+    expect(isDemoAccount(accounts, 'law', null)).toBe(false)
+    // the same address at another institution is somebody else's
+    expect(isDemoAccount(accounts, 'arts', 'a@demo.example.edu')).toBe(false)
   })
 })

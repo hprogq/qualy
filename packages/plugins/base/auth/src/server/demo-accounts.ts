@@ -1,3 +1,4 @@
+import { isSlug } from '@qualy/api-kit/address'
 import { normalizeEmail } from '@qualy/auth-contract/email'
 
 // Accounts a demonstration deployment hands out to anybody who asks.
@@ -11,6 +12,8 @@ import { normalizeEmail } from '@qualy/auth-contract/email'
 // neither behaviour.
 
 export interface DemoAccount {
+  /** the institution it is an account of, by its slug */
+  readonly tenant: string
   readonly email: string
   readonly password: string
   /** what the sign-in page calls it: 学生, 班级综测负责人, … */
@@ -18,7 +21,7 @@ export interface DemoAccount {
 }
 
 export const DEMO_ACCOUNTS_MALFORMED =
-  'QUALY_DEMO_ACCOUNTS must be a JSON array of objects with a string email, password and label'
+  'QUALY_DEMO_ACCOUNTS must be a JSON array of objects with a string tenant, email, password and label; the tenant is the slug of the institution the account is in'
 
 /** the accounts named in the environment, or undefined when the value is not that shape */
 export const parseDemoAccounts = (raw: string): readonly DemoAccount[] | undefined => {
@@ -33,25 +36,35 @@ export const parseDemoAccounts = (raw: string): readonly DemoAccount[] | undefin
   const accounts: DemoAccount[] = []
   for (const entry of value) {
     if (typeof entry !== 'object' || entry === null) return undefined
-    const { email, password, label } = entry as Record<string, unknown>
-    if (typeof email !== 'string' || typeof password !== 'string' || typeof label !== 'string') {
+    const { tenant, email, password, label } = entry as Record<string, unknown>
+    if (
+      typeof tenant !== 'string' ||
+      typeof email !== 'string' ||
+      typeof password !== 'string' ||
+      typeof label !== 'string'
+    ) {
       return undefined
     }
     const normalized = normalizeEmail(email)
-    if (normalized === null || password === '' || label.trim() === '') return undefined
-    accounts.push({ email: normalized, password, label: label.trim() })
+    if (!isSlug(tenant) || normalized === null || password === '' || label.trim() === '')
+      return undefined
+    accounts.push({ tenant, email: normalized, password, label: label.trim() })
   }
   return accounts
 }
 
-/** whether this address belongs to one of the frozen accounts */
+/** the ones an institution hands out */
+export const demoAccountsOf = (accounts: readonly DemoAccount[] | undefined, tenant: string) =>
+  (accounts ?? []).filter((account) => account.tenant === tenant)
+
+/** whether this address is one of the frozen accounts of this institution */
 export const isDemoAccount = (
   accounts: readonly DemoAccount[] | undefined,
+  tenant: string,
   email: string | null | undefined,
 ): boolean => {
-  if (email === null || email === undefined || accounts === undefined || accounts.length === 0) {
-    return false
-  }
+  const here = demoAccountsOf(accounts, tenant)
+  if (email === null || email === undefined || here.length === 0) return false
   const normalized = normalizeEmail(email)
-  return normalized !== null && accounts.some((account) => account.email === normalized)
+  return normalized !== null && here.some((account) => account.email === normalized)
 }

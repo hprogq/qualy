@@ -49,7 +49,6 @@ const serve = (url: string) => {
               Layer.succeed(
                 AuthConfig,
                 AuthConfig.of({
-                  defaultTenantSlug: SLUG,
                   sessionTtlSeconds: 3600,
                   secureCookies: false,
                   sessionCookieName: COOKIE,

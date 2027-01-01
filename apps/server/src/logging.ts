@@ -214,6 +214,8 @@ interface Line {
     readonly requestId?: string
     readonly traceId?: string
     readonly spanId?: string
+    /** the institution it was said for, by its slug */
+    readonly tenant?: string
   }
   readonly fiberId?: number
   readonly failure?: string
@@ -232,6 +234,7 @@ const render = (settings: LoggingSettings, line: Line): string => {
         : { request_id: line.correlation.requestId }),
       ...(line.correlation?.traceId === undefined ? {} : { trace_id: line.correlation.traceId }),
       ...(line.correlation?.spanId === undefined ? {} : { span_id: line.correlation.spanId }),
+      ...(line.correlation?.tenant === undefined ? {} : { tenant: line.correlation.tenant }),
       message: line.message,
       ...(line.failure === undefined ? {} : { cause: line.failure }),
       annotations: line.annotations ?? {},
@@ -276,10 +279,18 @@ export const qualyLogger = (settings: LoggingSettings): Logger.Logger<unknown, v
     // what the speaking fiber was doing: the request it served, and the span
     // it was inside at this very line ('noop' is the disabled tracer's
     // sentinel, not an id)
+    const request = Option.getOrUndefined(Context.getOption(options.fiber.context, RequestContext))
     const requestId =
-      Option.getOrUndefined(
-        Option.map(Context.getOption(options.fiber.context, RequestContext), (c) => c.requestId),
-      ) ?? (typeof annotations.request_id === 'string' ? annotations.request_id : undefined)
+      request?.requestId ??
+      (typeof annotations.request_id === 'string' ? annotations.request_id : undefined)
+    // which institution's address it came to; work nobody is waiting for
+    // says it in an annotation of its own
+    const tenant =
+      request?.addressed.kind === 'institution'
+        ? request.addressed.slug
+        : typeof annotations.tenant === 'string'
+          ? annotations.tenant
+          : undefined
     // the fiber's span moved onto its cache; the narrowing to `Span` is
     // upstream's own (`internal/effect.ts`, `currentSpanLocal`) - a linked
     // external span is somebody else's work, not this line's
@@ -305,6 +316,7 @@ export const qualyLogger = (settings: LoggingSettings): Logger.Logger<unknown, v
           ...(requestId === undefined ? {} : { requestId }),
           ...(traceId === undefined ? {} : { traceId }),
           ...(traced ? { spanId: span.spanId } : {}),
+          ...(tenant === undefined ? {} : { tenant }),
         },
         fiberId: options.fiber.id,
         ...(failure === undefined ? {} : { failure }),

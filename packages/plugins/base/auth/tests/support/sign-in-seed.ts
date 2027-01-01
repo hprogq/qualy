@@ -22,7 +22,7 @@ export const seedSignIn = Effect.fn('seedSignIn')(function* (
 ) {
   const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
   const tenant = one<{ id: string }>(
-    yield* runSql(sql`insert into tenants (slug, name) values ('default','Default') returning id`),
+    yield* runSql(sql`insert into tenants (slug, name) values ('law','Law School') returning id`),
   ).id
   const orgType = one<{ id: string }>(
     yield* runSql(

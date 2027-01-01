@@ -1,4 +1,5 @@
-import { Config, Context, Effect, Layer, Option, Schema } from 'effect'
+import { Config, Context, Effect, Layer, Schema } from 'effect'
+import { addressesFromEnvironment, type Addresses } from '@qualy/api-kit/address'
 import { sessionCookieNameFor } from './session-cookie.ts'
 import { allowlistEntryValid, type OutboundPolicy } from './outbound.ts'
 import { decodePluginConfig } from '@qualy/plugin-kit/config'
@@ -18,8 +19,6 @@ import { DEMO_ACCOUNTS_MALFORMED, parseDemoAccounts, type DemoAccount } from './
 export class AuthConfig extends Context.Service<
   AuthConfig,
   {
-    /** the tenant an anonymous visitor is offered a way into */
-    readonly defaultTenantSlug: string
     readonly sessionTtlSeconds: number
     /**
      * How long a session may go unused before it ends, however long it had
@@ -37,12 +36,12 @@ export class AuthConfig extends Context.Service<
      */
     readonly strictBoot?: boolean
     /**
-     * The address the outside world reaches this deployment at, as an origin
-     * with nothing after it. A production process does not start without
-     * one and development falls back to its own; undefined only in a stack
+     * The address the outside world reaches this deployment at, and beneath
+     * it every institution. A production process does not start without one
+     * and development falls back to its own; undefined only in a stack
      * composed without one, which then mails no links.
      */
-    readonly publicUrl?: string
+    readonly addresses?: Addresses
     /**
      * What a login entrance's upstream may be. Absent means what the
      * deployment's kind implies: https and public addresses only in
@@ -103,39 +102,6 @@ export const sessionIdleFrom = (raw: string): number | undefined | 'malformed' =
   return seconds < 600 ? 'malformed' : seconds
 }
 
-export const PUBLIC_URL_MALFORMED =
-  'QUALY_PUBLIC_URL must be an absolute http(s) origin with no path, such as https://qualy.example.edu'
-
-export const PUBLIC_URL_INSECURE =
-  'QUALY_PUBLIC_URL must be https in production: a sign-in redirected back over http is one anybody on the path can take'
-
-export const PUBLIC_URL_REQUIRED =
-  'QUALY_PUBLIC_URL must be set in production: every link the product mails (setting a forgotten password, proving or changing an address) and every sign-in sent back from another server is addressed with it'
-
-/** where a development machine is reached, which is where the browser is served */
-export const DEVELOPMENT_PUBLIC_URL = 'http://localhost:5180'
-
-/**
- * An origin and nothing else: no path, no query, no fragment, no credentials.
- *
- * Everything built from it is built by appending, so a trailing path would
- * quietly move every callback; a query or a credential in it would be carried
- * into addresses handed to somebody else's server.
- */
-export const publicOriginFrom = (raw: string): string | undefined => {
-  let url: URL
-  try {
-    url = new URL(raw.trim())
-  } catch {
-    return undefined
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined
-  if (url.username !== '' || url.password !== '') return undefined
-  if (url.search !== '' || url.hash !== '') return undefined
-  if (url.pathname !== '/' && url.pathname !== '') return undefined
-  return url.origin
-}
-
 export const AuthManifestConfig = Schema.Struct({})
 export type AuthManifestConfig = typeof AuthManifestConfig.Type
 
@@ -160,26 +126,9 @@ export const config = (
       // makes a failed boot check fatal
       const secureCookies =
         (yield* Config.String('NODE_ENV').pipe(Config.withDefault('development'))) === 'production'
-      const declaredUrl = yield* Config.option(Config.String('QUALY_PUBLIC_URL'))
-      const askedFor = Option.map(declaredUrl, (value) => value.trim()).pipe(
-        Option.filter((value) => value !== ''),
-      )
-      // a development machine is reached at the vite server, which is where
-      // the browser is served from; production says so or does not start -
-      // a process without one would answer every reset request as though it
-      // had mailed a link it could never write
-      if (secureCookies && Option.isNone(askedFor)) {
-        return yield* Effect.die(new Error(PUBLIC_URL_REQUIRED))
-      }
-      const publicUrl = Option.isNone(askedFor)
-        ? DEVELOPMENT_PUBLIC_URL
-        : publicOriginFrom(askedFor.value)
-      if (Option.isSome(askedFor) && publicUrl === undefined) {
-        return yield* Effect.die(new Error(PUBLIC_URL_MALFORMED))
-      }
-      if (secureCookies && publicUrl !== undefined && !publicUrl.startsWith('https:')) {
-        return yield* Effect.die(new Error(PUBLIC_URL_INSECURE))
-      }
+      // refused in the same words by the host, which reads the same settings
+      // to tell which institution a request is for
+      const addresses = yield* addressesFromEnvironment
       // the private networks an entrance's upstream may live on, which is the
       // deployment's decision and never a tenant's
       const allowlisted = (yield* Config.String('QUALY_AUTH_PRIVATE_PROVIDER_ALLOWLIST').pipe(
@@ -212,10 +161,7 @@ export const config = (
           allowLoopback: !secureCookies,
           privateAllowlist: allowlisted,
         },
-        defaultTenantSlug: yield* Config.String('QUALY_DEFAULT_TENANT').pipe(
-          Config.withDefault('default'),
-        ),
-        ...(publicUrl === undefined ? {} : { publicUrl }),
+        addresses,
         sessionTtlSeconds: sessionTtl,
         ...(sessionIdle === undefined ? {} : { sessionIdleSeconds: sessionIdle }),
         secureCookies,

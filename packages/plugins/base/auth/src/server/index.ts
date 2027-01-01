@@ -2,6 +2,7 @@ import { Context, Effect, Layer } from 'effect'
 import { Audit } from '@qualy/audit-contract/effect'
 import { Headcounts, OwnAccount, Placement, UserPlacement } from '@qualy/auth-contract'
 import { PeopleReading } from '@qualy/auth-contract/people'
+import { Places } from '@qualy/auth-contract/place'
 import { LoginDrivers, LoginSessions } from '@qualy/auth-contract/login'
 import { AuthOutbound } from '@qualy/auth-contract/outbound'
 import { UserProvisioning } from '@qualy/auth-contract/provisioning'
@@ -18,14 +19,14 @@ import { ownAccountOf } from './own-account.ts'
 import { peopleReadingOf } from './people-reading.ts'
 import { placementViolations, primaryNode, usersBlockingOrgType } from './placement.ts'
 import { makeProviders } from './providers.ts'
-import { publicOriginBootCheck, PublicOriginResolver, singleOriginLayer } from './public-origin.ts'
+import { publicOriginBootCheck, PublicOriginResolver, tenantOriginLayer } from './public-origin.ts'
 import { recoveryBootCheck } from './recovery.ts'
 import { secretHealthBootCheck } from './secret-health.ts'
 import { make as makeSelfSecurity } from './self-security.ts'
 import { make as makeSelf } from './self.ts'
 import { presenceLayer, layer as sessionLayer, viewerLayer } from './session.ts'
 import { SignIn, layer as signInLayer } from './sign-in.ts'
-import { AnonymousTenantResolver, singleTenantLayer } from './tenancy.ts'
+import { addressedTenantLayer, AnonymousTenantResolver } from './tenancy.ts'
 import { make as makeUserTypes } from './user-types.ts'
 import { make as makeUsers } from './users.ts'
 
@@ -157,17 +158,17 @@ export const serviceLayer: Layer.Layer<
   | SignIn
   | LoginSessions
   | AnonymousTenantResolver
+  | Places
   | PublicOriginResolver
   | AuthOutbound,
   never,
   Orm | Rbac | Audit | AuthConfig | LoginDrivers | Secrets | Captcha
   // The two resolvers are part of what this plugin provides, not of what it
-  // asks for: one deployment, one tenant and one public address. A host that
-  // one day tells tenants apart by their name replaces these two layers and
-  // nothing else here changes. The outbound port rides with them: every
-  // driver reaches its upstream through the policy this deployment set.
+  // asks for: which institution an address is one of, and the address of
+  // each. The outbound port rides with them: every driver reaches its
+  // upstream through the policy this deployment set.
 > = Layer.mergeAll(tags, sessionLayer, viewerLayer, presenceLayer, signInLayer).pipe(
-  Layer.provideMerge(Layer.mergeAll(singleTenantLayer, singleOriginLayer, outboundLayer)),
+  Layer.provideMerge(Layer.mergeAll(addressedTenantLayer, tenantOriginLayer, outboundLayer)),
 )
 
 /**

@@ -107,8 +107,8 @@ describe.runIf(postgresAvailable)('a password set for one sign-in', () => {
     const ticket = await ticketOf()
     const judged = await post('/auth/credential-renewals/assessments', {
       ticket,
-      // the workspace is called Default
-      secret: 'my Default words of choice',
+      // the workspace is called Law School
+      secret: 'my Law School words',
     })
     expect(judged).toMatchObject({ status: 200, body: { checks: { impersonal: false } } })
     const refused = await renew(ticket, 'short')

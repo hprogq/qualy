@@ -1,3 +1,4 @@
+import { Places, type Place } from '@qualy/auth-contract/place'
 import { NodeHttpServer } from '@effect/platform-node'
 import { Cause, Effect, Exit, Layer, Scope } from 'effect'
 import { HttpRouter } from 'effect/http'
@@ -18,6 +19,7 @@ import {
   primaryNavigation,
   type UiSurfaces,
   reactComponent,
+  ENTRANCE,
 } from '@qualy/ui-contract'
 import { literal } from '@qualy/text'
 import type { Principal } from '@qualy/rbac-contract'
@@ -146,11 +148,11 @@ const viewer: Principal = { tenantId: 't', userId: 'u', sessionId: 's' }
  */
 const OWNER = '@fixture/qualy-public-surface-probe'
 
-const build = (principal: Principal | undefined, held: readonly string[]) =>
+const build = (principal: Principal | undefined, held: readonly string[], place?: Place) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const manifest = yield* UiManifest
-      return yield* manifest.build(principal, 'en-US')
+      return yield* manifest.build(principal, 'en-US', place)
     }).pipe(
       Effect.provide(
         manifestLayer.pipe(
@@ -222,6 +224,12 @@ beforeAll(async () => {
             Effect.provideService(httpEffect, CurrentViewer, { principal: viewer }),
           ),
         ),
+        // asked only of somebody who has not signed in
+        Layer.succeed(Places, {
+          here: Effect.die(new Error('asked where a session is')),
+          addressOf: () => undefined,
+          institutions: Effect.succeed([]),
+        }),
       ),
     ),
     Layer.provide(NodeHttpServer.layer(createServer, { port })),
@@ -277,6 +285,52 @@ describe('what an institution opens to everybody', () => {
     expect(await pages(viewer, ['test.thing.read'], false)).toBe(true)
     expect(await pages(undefined, [], true)).toBe(false)
     expect(asks).toEqual([viewer.userId, 'true', viewer.userId, 'false', 'true', 'false'])
+  })
+})
+
+describe('an address that is no institution’s', () => {
+  const doorway = defineSurfaces({
+    pages: [
+      {
+        page: definePage({ id: 'test/doorway', path: '/' }),
+        component: reactComponent('./client/Doorway'),
+        layout: BLANK_SHELL,
+        visibility: ENTRANCE,
+      },
+    ],
+  })
+  beforeAll(() => void surfaces.push(doorway))
+  afterAll(() => void surfaces.pop())
+  const shown = async (...asked: Parameters<typeof build>) => {
+    const { pages, elsewhere, viewer: who } = await build(...asked)
+    return { who, elsewhere, pages: pages.map(({ id }) => id) }
+  }
+
+  it('shows the way in and nothing of any institution, and an institution shows no way in', async () => {
+    expect(await shown(undefined, [], { kind: 'entrance' })).toEqual({
+      who: 'anonymous',
+      elsewhere: { kind: 'entrance' },
+      pages: ['test/doorway'],
+    })
+    const law = { kind: 'institution', id: 't', slug: 'law', name: 'Law' } as const
+    expect(await shown(undefined, [], law)).toEqual({
+      who: 'anonymous',
+      elsewhere: undefined,
+      pages: ['test/public'],
+    })
+    expect((await shown(viewer, ['test.thing.read'])).pages).not.toContain('test/doorway')
+  })
+
+  it('shows nothing at all where there is none, and says where the way in is', async () => {
+    const place = { kind: 'nowhere', entrance: 'https://qualy.example.edu' } as const
+    expect(await build(undefined, [], place)).toEqual({
+      viewer: 'anonymous',
+      elsewhere: place,
+      layouts: [],
+      pages: [],
+      collections: {},
+      slots: {},
+    })
   })
 })
 

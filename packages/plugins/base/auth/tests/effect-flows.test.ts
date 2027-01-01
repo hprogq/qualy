@@ -1,3 +1,5 @@
+import { Places } from '@qualy/auth-contract/place'
+import { SignIn } from '../src/server/sign-in.ts'
 import { booted } from '@qualy/rbac-contract/testkit'
 import { compileCatalog } from '@qualy/rbac-contract/plugin'
 import { permissions as authPermissions } from '@qualy/plugin-auth/permissions'
@@ -34,13 +36,17 @@ import { userActions } from '../src/actions.ts'
 import {
   AuthConfig,
   config as authConfigLayer,
+  SESSION_TTL_TOO_SHORT,
+} from '../src/server/auth-config.ts'
+import {
   DEVELOPMENT_PUBLIC_URL,
   publicOriginFrom,
   PUBLIC_URL_INSECURE,
   PUBLIC_URL_MALFORMED,
   PUBLIC_URL_REQUIRED,
-  SESSION_TTL_TOO_SHORT,
-} from '../src/server/auth-config.ts'
+  type Addressed,
+} from '@qualy/api-kit/address'
+import { askedAt } from '@qualy/api-kit/testkit'
 import { serviceLayer as authLayer, Iam } from '../src/server/index.ts'
 import { AnonymousTenantResolver } from '../src/server/tenancy.ts'
 import { safeReturnPath } from '../src/server/flows.ts'
@@ -80,10 +86,13 @@ const { reauthenticate: _explicitReauthentication, ...campusWithoutReauthenticat
 const legacyCampus: LoginDriver = { ...campusWithoutReauthentication, type: 'legacy-campus' }
 
 const PUBLIC_URL = 'https://qualy.example.edu'
+/** and the institution everything here is asked at */
+const LAW_URL = 'https://law.qualy.example.edu'
 
-const stack = (url: string, publicUrl: string | null) =>
+const stack = (url: string, publicUrl: string | null, at: Parameters<typeof askedAt>[0] = 'law') =>
   booted(
     authLayer.pipe(
+      Layer.provideMerge(askedAt(at)),
       Layer.provideMerge(rbacLayer),
       Layer.provideMerge(
         auditLayer.pipe(
@@ -109,11 +118,10 @@ const stack = (url: string, publicUrl: string | null) =>
           Layer.succeed(
             AuthConfig,
             AuthConfig.of({
-              defaultTenantSlug: 'default',
               sessionTtlSeconds: 3600,
               secureCookies: false,
               sessionCookieName: 'qualy_session',
-              ...(publicUrl === null ? {} : { publicUrl }),
+              ...(publicUrl === null ? {} : { addresses: { base: new URL(publicUrl) } }),
             }),
           ),
         ),
@@ -124,9 +132,14 @@ const stack = (url: string, publicUrl: string | null) =>
 
 const run = <A, E>(
   url: string,
-  effect: Effect.Effect<A, E, Iam | LoginSessions | AnonymousTenantResolver | Orm | Secrets>,
+  effect: Effect.Effect<
+    A,
+    E,
+    Iam | SignIn | LoginSessions | AnonymousTenantResolver | Places | Orm | Secrets
+  >,
   publicUrl: string | null = PUBLIC_URL,
-) => Effect.runPromiseExit(Effect.provide(effect, stack(url, publicUrl)))
+  at?: string | Addressed,
+) => Effect.runPromiseExit(Effect.provide(effect, stack(url, publicUrl, at)))
 
 const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
   if (Exit.isSuccess(exit)) return exit.value
@@ -146,7 +159,7 @@ const seed = (url: string) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const tenant = one<{ id: string }>(
-        yield* runSql(sql`insert into tenants (slug, name) values ('default','D') returning id`),
+        yield* runSql(sql`insert into tenants (slug, name) values ('law','D') returning id`),
       ).id
       const orgType = one<{ id: string }>(
         yield* runSql(
@@ -283,7 +296,9 @@ describe('the address this deployment is reached at', () => {
 
   const configured = (env: Record<string, string>) =>
     Effect.runPromiseExit(
-      Effect.flatMap(AuthConfig, (settings) => Effect.succeed(settings.publicUrl)).pipe(
+      Effect.flatMap(AuthConfig, (settings) =>
+        Effect.succeed(settings.addresses?.base.origin),
+      ).pipe(
         Effect.provide(
           authConfigLayer({}, { manifestDir: '/somewhere' }).pipe(
             Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
@@ -373,30 +388,85 @@ describe('where somebody asked to be returned to', () => {
   })
 })
 
-describe.runIf(postgresAvailable)('the tenant an anonymous visitor belongs to', () => {
-  it('is the deployment’s own, and is nobody when it has lapsed', async () => {
+describe.runIf(postgresAvailable)('where an anonymous visitor is', () => {
+  it('is what the address says, and nowhere when nobody can sign in there', async () => {
     const db = await createTestContext('flows-tenancy')
-    try {
-      const f = await seed(db.url)
-      const found = ok(
-        await run(
-          db.url,
-          Effect.flatMap(AnonymousTenantResolver, (tenants) => tenants.resolve),
-        ),
-      )
-      expect(found).toMatchObject({ id: f.tenant, slug: 'default' })
-      await Effect.runPromise(
-        runSql(sql`update tenants set enabled = false where id = ${f.tenant}`).pipe(
+    const write = (statement: ReturnType<typeof sql>) =>
+      Effect.runPromise(
+        runSql(statement).pipe(
           Effect.provide(databaseFor(db.url, { migrations: 'off', entities: authClosure })),
         ),
       )
-      const gone = await run(
+    /** where an address leads, and whose ways in are offered there */
+    const at = async (asked: string | Addressed) => {
+      const exit = await run(
         db.url,
-        Effect.flatMap(AnonymousTenantResolver, (tenants) => tenants.resolve),
+        Effect.gen(function* () {
+          const place = yield* (yield* Places).here
+          const tenant = yield* Effect.result((yield* AnonymousTenantResolver).resolve)
+          return [place, tenant._tag === 'Success' ? tenant.success.slug : tagOf(tenant)]
+        }),
+        PUBLIC_URL,
+        asked,
       )
-      expect(Cause.pretty((gone as Exit.Failure<unknown, unknown>).cause)).toContain(
-        'TenantUnavailable',
+      return ok(exit)
+    }
+    const nowhere = [{ kind: 'nowhere', entrance: PUBLIC_URL }, 'TenantUnavailable']
+    try {
+      const f = await seed(db.url)
+      await write(sql`insert into tenants (slug, name) values ('arts', 'A')`)
+      expect(await at('law')).toEqual([
+        { kind: 'institution', id: f.tenant, slug: 'law', name: 'D' },
+        'law',
+      ])
+      expect((await at('arts'))[1]).toBe('arts')
+      expect(await at({ kind: 'entrance' })).toEqual([{ kind: 'entrance' }, 'TenantUnavailable'])
+      expect(await at({ kind: 'nowhere' })).toEqual(nowhere)
+      // never there, switched off and lapsed are one answer
+      expect(await at('medicine')).toEqual(nowhere)
+      await write(sql`update tenants set enabled = false where slug = 'law'`)
+      expect(await at('law')).toEqual(nowhere)
+      await write(
+        sql`update tenants set expires_at = now() - interval '1 second' where slug = 'arts'`,
       )
+      expect(await at('arts')).toEqual(nowhere)
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('is asked of the ones that are open and listed, by name and address', async () => {
+    const db = await createTestContext('flows-institutions')
+    try {
+      const listed = await run(
+        db.url,
+        Effect.gen(function* () {
+          yield* runSql(sql`
+            insert into tenants (slug, name, enabled, listed, expires_at) values
+              ('law', '法学院', true, true, null),
+              ('arts', '艺术学院', true, true, now() + interval '1 day'),
+              ('math-10', '数学 10 系', true, true, null),
+              ('math-9', '数学 9 系', true, true, null),
+              ('closed', '已停用', false, true, null),
+              ('quiet', '不列出', true, false, null),
+              ('lapsed', '已到期', true, true, now() - interval '1 day')`)
+          const signIn = yield* SignIn
+          return {
+            zh: yield* signIn.institutions('zh-CN'),
+            en: (yield* signIn.institutions('en-US')).length,
+          }
+        }),
+        PUBLIC_URL,
+        { kind: 'entrance' },
+      )
+      const { zh, en } = ok(listed)
+      expect(zh).toEqual([
+        { name: '法学院', address: 'https://law.qualy.example.edu' },
+        { name: '数学 9 系', address: 'https://math-9.qualy.example.edu' },
+        { name: '数学 10 系', address: 'https://math-10.qualy.example.edu' },
+        { name: '艺术学院', address: 'https://arts.qualy.example.edu' },
+      ])
+      expect(en).toBe(4)
     } finally {
       await db.dispose()
     }
@@ -450,8 +520,8 @@ describe.runIf(postgresAvailable)('an entrance that sends people away', () => {
         ),
       )
       expect(with_.detail.provider.setup).toBe('complete')
-      expect(with_.detail.callbackUrl).toBe(`${PUBLIC_URL}/api/auth/campus/campus/callback`)
-      expect(with_.callback).toBe(`${PUBLIC_URL}/api/auth/campus/campus/callback`)
+      expect(with_.detail.callbackUrl).toBe(`${LAW_URL}/api/auth/campus/campus/callback`)
+      expect(with_.callback).toBe(`${LAW_URL}/api/auth/campus/campus/callback`)
     } finally {
       await db.dispose()
     }

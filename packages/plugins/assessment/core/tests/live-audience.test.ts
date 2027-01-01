@@ -138,7 +138,6 @@ describe.runIf(postgresAvailable)('who hears what moves a total', () => {
     const authConfig = Layer.succeed(
       AuthConfig,
       AuthConfig.of({
-        defaultTenantSlug: 'live-audience',
         sessionTtlSeconds: 3600,
         secureCookies: false,
         sessionCookieName: COOKIE,

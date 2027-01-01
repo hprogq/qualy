@@ -1,3 +1,4 @@
+import { servedAt } from '@qualy/api-kit/testkit'
 import fs from 'node:fs'
 import { chromium } from 'playwright'
 import { NodeHttpServer } from '@effect/platform-node'
@@ -37,8 +38,8 @@ import { secretsLayer } from '@qualy/plugin-secrets/testkit'
 import { captchaLayer } from '@qualy/plugin-captcha/testkit'
 import { authAuditLayer } from './support/audit.ts'
 import { unusedEmailFlows } from './support/email-flows.ts'
-import { singleTenantLayer } from '../src/server/tenancy.ts'
-import { singleOriginLayer } from '../src/server/public-origin.ts'
+import { addressedTenantLayer } from '../src/server/tenancy.ts'
+import { tenantOriginLayer } from '../src/server/public-origin.ts'
 
 // The whole sign-in cycle, over a real server: no method, an email and a
 // password, the session it creates, and signing out again.
@@ -70,7 +71,6 @@ beforeAll(async () => {
   const authConfig = Layer.succeed(
     AuthConfig,
     AuthConfig.of({
-      defaultTenantSlug: 'default',
       sessionTtlSeconds: 3600,
       secureCookies: false,
       sessionCookieName,
@@ -83,7 +83,7 @@ beforeAll(async () => {
     Layer.provide(secretsLayer),
     // the deployment's one tenant and its one public address, as the host
     // provides them
-    Layer.provide(Layer.mergeAll(singleTenantLayer, singleOriginLayer)),
+    Layer.provide(Layer.mergeAll(addressedTenantLayer, tenantOriginLayer)),
     Layer.provide(authAuditLayer),
     Layer.provide(
       Layer.mergeAll(
@@ -108,7 +108,7 @@ beforeAll(async () => {
   const application = HttpRouter.serve(HttpApiBuilder.layer(api).pipe(Layer.provide(handlers)), {
     // the host always serves behind this middleware; without it a session
     // records no address at all, which is the regression asserted below
-    middleware: requestContext(),
+    middleware: requestContext({ addresses: servedAt('law') }),
   }).pipe(
     Layer.provide(signIn),
     Layer.provide(unusedEmailFlows),
@@ -299,7 +299,7 @@ describe.runIf(postgresAvailable)('signing in', () => {
     // nothing else, and a door with no icon chosen is drawn by its kind's own.
     expect(body).toEqual({
       failureMessages: {},
-      tenant: { name: 'Default' },
+      tenant: { name: 'Law School' },
       methods: [
         {
           code: 'password',
@@ -319,7 +319,7 @@ describe.runIf(postgresAvailable)('signing in', () => {
     const response = await login({ email: SEEDED_EMAILS.ada, password })
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({
-      user: { id: userId, displayName: 'Ada', tenant: { slug: 'default' } },
+      user: { id: userId, displayName: 'Ada', tenant: { slug: 'law' } },
     })
     const cookie = cookieFrom(response)
     expect(cookie.startsWith(`${sessionCookieName}=`)).toBe(true)

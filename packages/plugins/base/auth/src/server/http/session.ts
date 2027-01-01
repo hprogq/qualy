@@ -23,6 +23,13 @@ export const sessionApiHandlers = HttpApiBuilder.group(local, 'auth', (handlers)
       }),
     )
     .handle(
+      'listInstitutions',
+      Effect.fn('auth.listInstitutions.handler')(function* () {
+        const signIn = yield* SignIn
+        return { institutions: yield* signIn.institutions(yield* requestLocale) }
+      }),
+    )
+    .handle(
       'listLoginMethods',
       Effect.fn('auth.listLoginMethods.handler')(function* () {
         const signIn = yield* SignIn
@@ -76,8 +83,7 @@ export const sessionApiHandlers = HttpApiBuilder.group(local, 'auth', (handlers)
       'createPasswordResetInspection',
       Effect.fn('auth.createPasswordResetInspection.handler')(function* ({ payload }) {
         const flows = yield* EmailFlows
-        yield* flows.inspectReset(payload)
-        return { ok: true as const }
+        return { ok: true as const, ...(yield* flows.inspectReset(payload)) }
       }),
     )
     .handle(

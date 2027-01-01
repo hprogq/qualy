@@ -287,9 +287,10 @@ default-src 'self'; script-src 'self' 'sha256-pKAg+of2SxxrkLJX27pRnCgcyN5Ud1dmuO
 ## 租户寻址、公开地址与一次性 flow(2026-09-23 定案)
 
 - **匿名租户是解析器**(`AnonymousTenantResolver`):登录页列哪些入口、一个 provider code 指向哪一行、一次证明说的是谁,都问它。
-  当前实现是单租户(`QUALY_DEFAULT_TENANT`,停用或过期即 `TenantUnavailable`);将来按域名区分租户时只换这一层,驱动与 sign-in 都不碰租户概念。
-  按域名的实现读请求上下文里**已解析**的 host,不读原始 Host 头——代理层没算进去之前,Host 不是证据。
-- **公开地址也是解析器**(`PublicOriginResolver`,`QUALY_PUBLIC_URL`):**必须是纯 origin**(绝对 http(s),无路径/查询/片段/凭据;生产必须 https),
+  最初的实现是单租户;2027-01-01 起按地址区分机构(`addressedTenantLayer`,停用、过期或不存在即 `TenantUnavailable`),只换了这一层,
+  驱动与 sign-in 都没有改。它读请求上下文里**已解析**的地址(`RequestContext.addressed`),不读原始 Host 头——代理层没算进去之前,Host 不是证据。
+  见[机构](../architecture/tenancy.md)。
+- **公开地址也是解析器**(`PublicOriginResolver`,`QUALY_PUBLIC_URL`,机构的地址由它加上标识得出):**必须是纯 origin**(绝对 http(s),无路径/查询/片段/凭据;生产必须 https),
   格式错即拒启。开发环境使用[本地前端的默认地址](../deployment.md)。**生产必填,缺失即拒启**(2026-09-25 裁决 #15):
   找回密码、验证邮箱、改邮箱的邮件链接与第三方登录(CAS / GitHub / OIDC)的回跳都用它,所以不设或为空时生产进程在配置阶段就拒绝启动
   (`PUBLIC_URL_REQUIRED`),不再「启动后只告警」。`deploy/.env.example` 把它写成必填项;冒烟与镜像检查给一个不解析的
@@ -566,8 +567,8 @@ smtp 后端对着 Mailpit 跑同一套,CI 设 `QUALY_REQUIRE_MAILPIT_TESTS=1`,�
   (`recoveryChannelIntact`,auth 内唯一实现)。
 - Provider 停用 / 改受众在写后同事务复核,不满足即 `RECOVERY_CHANNEL_REQUIRED`;系统账户的绑定撤销、邮箱修改、停用、删除本就 `SYSTEM_ACCOUNT_PROTECTED`。
 - rbac 的 `LAST_ADMINISTRATOR` 只数「有效授予 + 用户启用 + 类型启用」的持有人,不再推断能否登录(那取决于各驱动)。
-- **部署顺序 migrate → seed → boot**:绑定迁移后,旧的系统账户还没有邮箱;`pnpm seed` 以 `QUALY_ADMIN_EMAIL` 补上(已有不同邮箱视为漂移报错)。
-  auth 在 Assembled 屏障注册启动检查:任一存活租户恢复通道不完整,生产拒启并点名租户与要跑的命令,开发只告警。
+- auth 在 Assembled 屏障注册启动检查:存活租户的恢复通道不完整时告警,点名租户与要跑的命令(`qualy tenant admin <标识>`)。
+  原来是生产拒启;有多个机构以后,一个机构不能自救不应当让其他机构也停止服务(2027-01-01,§32.148)。
 - 系统账户的管理员授予目前可被撤销(rbac 对它没有特殊保护);恢复通道只保证能登录,是否再保护其权限待裁决。
 
 ## 用户删除是终态；邮箱归 User（2026-09-22）

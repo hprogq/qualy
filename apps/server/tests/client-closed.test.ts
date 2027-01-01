@@ -1,3 +1,4 @@
+import { servedAt } from '@qualy/api-kit/testkit'
 import { NodeHttpServer } from '@effect/platform-node'
 import { Effect, Exit, Layer, Logger, Metric, References, Scope } from 'effect'
 import { FetchHttpClient, HttpRouter, HttpServerResponse } from 'effect/http'
@@ -81,6 +82,7 @@ beforeAll(async () => {
         disableLogger: true,
         middleware: serveMiddleware({
           trustedProxies: [],
+          addresses: servedAt('law'),
           access: { mode: 'api', level: 'Info', exclude: [] },
         }),
       }).pipe(

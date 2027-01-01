@@ -45,6 +45,10 @@ export function NotFound({ homePath, standalone }: { homePath?: string; standalo
   return <>{useSlots().notFound({ ...(homePath === undefined ? {} : { homePath }), standalone })}</>
 }
 
+export function Nowhere({ entrance }: { entrance?: string }) {
+  return <>{useSlots().nowhere(entrance)}</>
+}
+
 export function Empty() {
   return <>{useSlots().empty}</>
 }

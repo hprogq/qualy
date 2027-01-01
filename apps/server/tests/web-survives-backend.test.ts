@@ -133,6 +133,8 @@ const startBackend = async () => {
       NODE_ENV: 'development',
       PORT: String(port),
       DATABASE_URL: db!.url,
+      // it is asked by this machine's address, which is nobody's unless it is said whose
+      QUALY_TENANT: 'law',
       QUALY_MIGRATIONS: 'off',
       // the manifest sends mail through resend; nothing here sends any
       QUALY_MAIL_RESEND_API_KEY: 're_test_only',

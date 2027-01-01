@@ -34,7 +34,10 @@ import { clock, PAUSE_MS, useHold } from '../sign-in/hold.ts'
 import { pageStyles } from '../sign-in/page-styles.ts'
 import * as m from '#messages'
 
-// A forgotten password, in two visits. Without a token the page asks for the
+// A password set from a link: a forgotten one, and the first one of an account
+// nobody has signed in to yet, whose link was handed over by whoever made it.
+//
+// A forgotten password takes two visits. Without a token the page asks for the
 // email and says the same thing whatever comes of it; the mail's link brings
 // the person back with the token in the fragment, where the new password is
 // set - the fragment is not sent anywhere, so the token stays in the browser.
@@ -155,17 +158,29 @@ function Badge({ tone, children }: { tone?: 'danger'; children: ReactNode }) {
   )
 }
 
+interface PasswordLink {
+  readonly token: string
+  /** it sets an account's first password, and was not asked for on this page */
+  readonly first: boolean
+}
+
+const linkIn = (hash: string): PasswordLink | null => {
+  const said = new URLSearchParams(hash.slice(1))
+  const token = said.get('token')
+  return token === null ? null : { token, first: said.has('first') }
+}
+
 export default function ResetPasswordPage() {
   const hash = useLocation().hash
   const hydrating = useHydrating()
   // read once and kept: the address bar lets go of it below, so asking for
   // a new link is this page forgetting it rather than a navigation
-  const [token, setToken] = useState<string | null | undefined>(() =>
-    hydrating ? undefined : new URLSearchParams(hash.slice(1)).get('token'),
+  const [link, setLink] = useState<PasswordLink | null | undefined>(() =>
+    hydrating ? undefined : linkIn(hash),
   )
   useEffect(() => {
-    const inspected = token === undefined ? new URLSearchParams(hash.slice(1)).get('token') : token
-    if (token === undefined) setToken(inspected)
+    const inspected = link === undefined ? linkIn(hash) : link
+    if (link === undefined) setLink(inspected)
     // out of the history and out of a screenshot; the router is not told,
     // since nothing it renders depends on the fragment any more
     if (inspected !== null && window.location.hash !== '') {
@@ -175,19 +190,19 @@ export default function ResetPasswordPage() {
         window.location.pathname + window.location.search,
       )
     }
-  }, [hash, token])
+  }, [hash, link])
   return (
     <AuthShell>
-      {token === undefined ? (
+      {link === undefined ? (
         <div {...stylex.props(doorstep.panel)}>
           <BackToSignIn />
           <h1 {...stylex.props(pageStyles.title, pageStyles.underBack)}>{m.reset_title()}</h1>
           <Spinner />
         </div>
-      ) : token === null ? (
+      ) : link === null ? (
         <Ask />
       ) : (
-        <SetNew token={token} onAskAgain={() => setToken(null)} />
+        <SetNew {...link} onAskAgain={() => setLink(null)} />
       )}
     </AuthShell>
   )
@@ -380,7 +395,7 @@ function Ask() {
   )
 }
 
-function SetNew({ token, onAskAgain }: { token: string; onAskAgain: () => void }) {
+function SetNew({ token, first, onAskAgain }: PasswordLink & { onAskAgain: () => void }) {
   const api = useApi(authApi)
   const query = useApiQuery(authApi)
   const run = useRunApi()
@@ -395,6 +410,7 @@ function SetNew({ token, onAskAgain }: { token: string; onAskAgain: () => void }
     retry: false,
     staleTime: Infinity,
   })
+  const email = inspection.data?.first?.email
   const sending = useRef(false)
   const { held, hold } = useHold()
   const fresh = useNewPassword({
@@ -442,8 +458,12 @@ function SetNew({ token, onAskAgain }: { token: string; onAskAgain: () => void }
           <Badge>
             <CheckIcon size={22} strokeWidth={2.2} />
           </Badge>
-          <h1 {...stylex.props(pageStyles.title)}>{m.reset_doneTitle()}</h1>
-          <p {...stylex.props(doorstep.hint)}>{m.reset_doneBody()}</p>
+          <h1 {...stylex.props(pageStyles.title)}>
+            {(first ? m.reset_firstDoneTitle : m.reset_doneTitle)()}
+          </h1>
+          <p {...stylex.props(doorstep.hint)}>
+            {email === undefined ? m.reset_doneBody() : m.reset_firstDoneBody({ email })}
+          </p>
           <PageLink
             page="auth/login"
             className={stylex.props(doorstep.primary).className}
@@ -463,16 +483,21 @@ function SetNew({ token, onAskAgain }: { token: string; onAskAgain: () => void }
             <CircleAlertIcon size={22} strokeWidth={1.9} />
           </Badge>
           <h1 {...stylex.props(pageStyles.title)}>{m.reset_expiredTitle()}</h1>
-          <p {...stylex.props(doorstep.hint)}>{m.error_challengeInvalid()}</p>
+          <p {...stylex.props(doorstep.hint)}>
+            {(first ? m.reset_firstExpired : m.error_challengeInvalid)()}
+          </p>
           <div {...stylex.props(styles.pair)}>
-            <button
-              type="button"
-              {...stylex.props(doorstep.primary)}
-              style={{ flex: 1, marginTop: 0 }}
-              onClick={onAskAgain}
-            >
-              {m.reset_again()}
-            </button>
+            {/* nobody can ask this page for the link of a first password */}
+            {!first && (
+              <button
+                type="button"
+                {...stylex.props(doorstep.primary)}
+                style={{ flex: 1, marginTop: 0 }}
+                onClick={onAskAgain}
+              >
+                {m.reset_again()}
+              </button>
+            )}
             <PageLink
               page="auth/login"
               className={stylex.props(styles.secondary, styles.plain).className}
@@ -488,8 +513,13 @@ function SetNew({ token, onAskAgain }: { token: string; onAskAgain: () => void }
   return (
     <Slide id="set">
       <div {...stylex.props(doorstep.panel)}>
-        <h1 {...stylex.props(pageStyles.title)}>{m.reset_setTitle()}</h1>
-        <p {...stylex.props(doorstep.hint)}>{m.reset_setHint()}</p>
+        <h1 {...stylex.props(pageStyles.title)}>
+          {(first ? m.reset_firstTitle : m.reset_setTitle)()}
+        </h1>
+        <p {...stylex.props(doorstep.hint)}>
+          {/* its room is there before its words are */}
+          {!first ? m.reset_setHint() : email === undefined ? ' ' : m.reset_firstHint({ email })}
+        </p>
         <form
           {...stylex.props(doorstep.form)}
           noValidate

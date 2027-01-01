@@ -1,3 +1,4 @@
+import { servedAt } from '@qualy/api-kit/testkit'
 import { assembledBarrier, assembledLayer } from '@qualy/api-kit/assembled'
 import { requestContext } from '@qualy/api-kit/request'
 import { readinessLayer } from '@qualy/api-kit/readiness'
@@ -237,7 +238,7 @@ const shell = (url: string, assembled = normal) => {
   )
   return HttpRouter.serve(
     routes.pipe(Layer.provide(runtimeGraph), Layer.provide(services), Layer.provide(prepared)),
-    { middleware: requestContext() },
+    { middleware: requestContext({ addresses: servedAt('law') }) },
   ).pipe(
     Layer.provide(booted),
     Layer.provide(services),
@@ -258,7 +259,6 @@ const shell = (url: string, assembled = normal) => {
         Layer.succeed(
           AuthConfig,
           AuthConfig.of({
-            defaultTenantSlug: 'default',
             sessionTtlSeconds: 604_800,
             secureCookies: false,
             sessionCookieName: 'qualy_session',
@@ -338,7 +338,7 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
           resolvePluginModuleUrl('@qualy/plugin-auth-local/password', manifestPath())
         )) as { hashPassword: (value: string) => Promise<string> }
         const { id: t } = await db.row<{ id: string }>(
-          "insert into tenants(slug,name) values ('default','Demo') returning id",
+          "insert into tenants(slug,name) values ('law','Law') returning id",
         )
         const insert = async (statement: string, values: unknown[] = []) =>
           (await db.row<{ id: string }>(statement + ' returning id', [t, ...values])).id
@@ -465,7 +465,7 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
       // a method is a provider row paired with the driver that presents it,
       // so the row has to exist before the pairing can be observed
       const tenant = await db.row<{ id: string }>(
-        `insert into tenants (slug, name) values ('default','Default') returning id`,
+        `insert into tenants (slug, name) values ('law','Law') returning id`,
       )
       await db.query(
         `insert into auth_providers (tenant_id, code, type, name) values ($1,'local','local','Password')`,
@@ -498,6 +498,8 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
     const db = await createTestContext('effect-api-manifest')
     const scope = await Effect.runPromise(Scope.make())
     try {
+      // whose screens they are: an address nobody has shows none
+      await db.query(`insert into tenants (slug, name) values ('law', 'Law')`)
       await Effect.runPromise(Layer.buildWithScope(shell(db.url), scope))
       const response = await fetch(`${base}${QUALY_API_PREFIX}/app/manifest`)
       expect(response.status).toBe(200)

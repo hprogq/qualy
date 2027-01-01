@@ -1,3 +1,5 @@
+import { askedAt } from '@qualy/api-kit/testkit'
+import type { DemoAccount } from '../../src/server/demo-accounts.ts'
 import { Cause, Deferred, Effect, Exit, Layer } from 'effect'
 import { sql } from 'kysely'
 import { expect, vi } from 'vitest'
@@ -85,12 +87,14 @@ export const countingDoor = (
   })
 
 export const PUBLIC_URL = 'https://qualy.example.edu'
+/** and the institution these accounts are of */
+export const LAW_URL = 'https://law.qualy.example.edu'
 
 export const stack = (
   url: string,
   backend: ReturnType<typeof memoryMailBackend>['backend'],
   captcha: typeof captchaLayer = captchaLayer,
-  demoAccounts: readonly { email: string; password: string; label: string }[] = [],
+  demoAccounts: readonly DemoAccount[] = [],
   publicUrl: string | null = PUBLIC_URL,
   door: typeof passwordDoor = passwordDoor,
 ) => {
@@ -117,11 +121,12 @@ export const stack = (
           Layer.succeed(
             AuthConfig,
             AuthConfig.of({
-              defaultTenantSlug: 'default',
               sessionTtlSeconds: 3600,
               secureCookies: false,
               sessionCookieName: 'qualy_session',
-              ...(publicUrl === null ? {} : { publicUrl }),
+              ...(publicUrl === null
+                ? {}
+                : { addresses: { base: new URL(publicUrl), atIp: 'law' } }),
               demoAccounts,
             }),
           ),
@@ -131,6 +136,7 @@ export const stack = (
     { catalog: compileCatalog([{ owner: 'auth', permissions: authPermissions }]) },
   )
   return emailFlowsLayer.pipe(
+    Layer.provideMerge(askedAt('law')),
     Layer.provideMerge(services),
     Layer.provideMerge(mailerLayerWith(backend)),
   )
@@ -154,7 +160,7 @@ export const seed = (url: string) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const tenant = one<{ id: string }>(
-        yield* runSql(sql`insert into tenants (slug, name) values ('default','D') returning id`),
+        yield* runSql(sql`insert into tenants (slug, name) values ('law','D') returning id`),
       ).id
       const orgType = one<{ id: string }>(
         yield* runSql(

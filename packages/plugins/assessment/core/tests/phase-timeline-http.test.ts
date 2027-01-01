@@ -102,7 +102,6 @@ describe.runIf(postgresAvailable)('a stage kept to some people, as served', () =
     const authConfig = Layer.succeed(
       AuthConfig,
       AuthConfig.of({
-        defaultTenantSlug: 'timeline-http',
         sessionTtlSeconds: 3600,
         secureCookies: false,
         sessionCookieName: COOKIE,

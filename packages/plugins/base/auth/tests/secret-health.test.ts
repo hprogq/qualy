@@ -18,7 +18,7 @@ const said = async (health: SecretHealth) => {
 }
 
 const door = (providerCode: string) => ({
-  tenantSlug: 'default',
+  tenantSlug: 'law',
   providerCode,
   key: 'clientSecret',
 })
@@ -28,7 +28,7 @@ describe('entrance secrets that do not decrypt', () => {
     expect(await said({ stored: 4, unreadable: [] })).toEqual([])
     const one = await said({ stored: 4, unreadable: [door('cas')] })
     expect(one.map((line) => line.level)).toEqual(['Warn'])
-    expect(one[0]!.message).toContain('default/cas')
+    expect(one[0]!.message).toContain('law/cas')
   })
 
   it('point at the master key when all of them, or several, fail at once', async () => {

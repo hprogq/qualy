@@ -1,3 +1,4 @@
+import { servedAt } from '@qualy/api-kit/testkit'
 import { webcrypto } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -205,7 +206,7 @@ beforeAll(async () => {
     HttpApiBuilder.layer(
       Api.local(identityApiGroup, authCasApiGroup, authGithubApiGroup, authOidcApiGroup),
     ).pipe(Layer.provide(handlers)),
-    { middleware: requestContext() },
+    { middleware: requestContext({ addresses: servedAt('law') }) },
   ).pipe(
     Layer.provide(Layer.succeed(PeopleChangeCatalog, { effectsOf: () => Effect.succeed([]) })),
     Layer.provide(

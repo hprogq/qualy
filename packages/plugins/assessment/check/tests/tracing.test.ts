@@ -1,15 +1,32 @@
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { Effect } from 'effect'
+import { Effect, Layer } from 'effect'
+import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
+import { placesOf } from '@qualy/auth-contract/testkit'
+import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { worker } from '@qualy/plugin-tasks/testkit'
-import { run as command } from '../src/cli/trace.ts'
+import { run as trace } from '../src/cli/trace.ts'
 import { traceOf } from '../src/server/tracing.ts'
 import { model, offered, ok, photo, run, world, type World } from './support/world.ts'
 
 // What an operator gets who has to account for the checks of one claim.
+
+/** the command over the institutions of this suite's database */
+const command = (typed: Parameters<typeof trace>[0]) =>
+  trace(typed).pipe(
+    Effect.provide(
+      Layer.unwrap(
+        Effect.map(
+          runSql<{ id: string; slug: string; name: string }>(
+            sql`select id, slug, name from tenants`,
+          ),
+          ({ rows }) => placesOf(rows),
+        ),
+      ),
+    ),
+  )
 
 const provider = () =>
   model({
@@ -95,6 +112,8 @@ describe.runIf(postgresAvailable)('everything on record of one claim', () => {
       expect(text).toContain(answered)
       expect(text).toContain(callId)
     }
+    // whose it is, by the name everybody knows the institution by
+    expect(text).toContain('- institution: ck-trace (')
     // whatever the material says ends no block of it
     expect(text).toContain('````json')
     // it holds what somebody filed, and is for its owner alone

@@ -1,4 +1,5 @@
 import { Context, Data, Effect, Layer } from 'effect'
+import { addressOf } from '@qualy/api-kit/address'
 import { Assembled } from '@qualy/api-kit/assembled'
 import { LoginDrivers, PublicOriginUnavailable } from '@qualy/auth-contract/login'
 import { withDatabase, type Orm } from '@qualy/plugin-database/server'
@@ -6,7 +7,7 @@ import { AuthConfig } from './auth-config.ts'
 import { db } from './db.ts'
 import type { AnonymousTenant } from './tenancy.ts'
 
-// The address the outside world reaches this deployment at.
+// The address the outside world reaches an institution at.
 //
 // An entrance that sends somebody to a school's login server has to tell it
 // where to send them back, and that address is not something the application
@@ -16,9 +17,10 @@ import type { AnonymousTenant } from './tenancy.ts'
 // production process does not start without; a stack composed without one
 // cannot put an entrance of that kind into service.
 //
-// A resolver rather than a string for the same reason tenancy is one: the day
-// tenants are told apart by their host, each has its own address, and only
-// this module changes.
+// Each institution has an address of its own beneath the deployment's
+// (@qualy/api-kit/address), and it is the slug that says which. A deployment
+// reached by nothing but an IP address has one for the institution it is named
+// for, and none for any other.
 
 export class PublicOriginResolver extends Context.Service<
   PublicOriginResolver,
@@ -31,18 +33,19 @@ export class PublicOriginResolver extends Context.Service<
   }
 >()('@qualy/plugin-auth/PublicOriginResolver') {}
 
-/** one deployment, one address, from QUALY_PUBLIC_URL */
-export const singleOriginLayer: Layer.Layer<PublicOriginResolver, never, AuthConfig> = Layer.effect(
+/** every institution beneath the one address of QUALY_PUBLIC_URL */
+export const tenantOriginLayer: Layer.Layer<PublicOriginResolver, never, AuthConfig> = Layer.effect(
   PublicOriginResolver,
   Effect.gen(function* () {
-    const config = yield* AuthConfig
-    const origin = config.publicUrl
+    const { addresses } = yield* AuthConfig
     return PublicOriginResolver.of({
-      configured: origin !== undefined,
-      resolve: (tenant) =>
-        origin === undefined
+      configured: addresses !== undefined,
+      resolve: (tenant) => {
+        const origin = addresses && addressOf(addresses, tenant.slug)
+        return origin === undefined
           ? Effect.fail(new PublicOriginUnavailable({ tenantSlug: tenant.slug }))
-          : Effect.succeed(new URL(origin)),
+          : Effect.succeed(origin)
+      },
     })
   }),
 )

@@ -68,7 +68,6 @@ const stack = (url: string) =>
           Layer.succeed(
             AuthConfig,
             AuthConfig.of({
-              defaultTenantSlug: 'default',
               sessionTtlSeconds: 604_800,
               secureCookies: false,
               sessionCookieName: 'qualy_session',
@@ -121,7 +120,7 @@ const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
 /** a tenant with a root, an administrator who reaches everything, and a plain type */
 const seed = Effect.fn('seed')(function* () {
   const tenant = one<{ id: string }>(
-    yield* runSql(sql`insert into tenants (slug, name) values ('default','T') returning id`),
+    yield* runSql(sql`insert into tenants (slug, name) values ('law','T') returning id`),
   ).id
 
   // the door the sign-in predicate looks for: without one enabled

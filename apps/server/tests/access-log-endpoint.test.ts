@@ -1,3 +1,4 @@
+import { servedAt } from '@qualy/api-kit/testkit'
 import {
   Cause,
   Context,
@@ -145,6 +146,7 @@ beforeAll(async () => {
         disableLogger: true,
         middleware: serveMiddleware({
           trustedProxies: [],
+          addresses: servedAt('law'),
           access: { mode: 'api', level: 'Info', exclude: [] },
         }),
       }).pipe(Layer.provide(NodeHttpServer.layer(createServer, { port })), Layer.provide(capture)),
@@ -161,6 +163,7 @@ beforeAll(async () => {
         disableLogger: true,
         middleware: serveMiddleware({
           trustedProxies: [],
+          addresses: servedAt('law'),
           access: { mode: 'api', level: 'Debug', exclude: [] },
         }),
       }).pipe(

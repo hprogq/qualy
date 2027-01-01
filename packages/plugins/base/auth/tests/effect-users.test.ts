@@ -107,7 +107,6 @@ const stack = (url: string, doors: { campus: boolean } = { campus: true }) =>
           Layer.succeed(
             AuthConfig,
             AuthConfig.of({
-              defaultTenantSlug: 'default',
               sessionTtlSeconds: 604_800,
               secureCookies: false,
               sessionCookieName: 'qualy_session',

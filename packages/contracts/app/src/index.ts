@@ -71,6 +71,17 @@ export const appApiGroup = HttpApiGroup.make('app').add(
       // this manifest cannot place is taken - to sign in first, or as a page
       // this identity cannot open - and nothing about what it may see
       viewer: Schema.Literals(['anonymous', 'authenticated']),
+      // Where the address leads, when that is not into an institution: to the
+      // way in to all of them, or nowhere, and then where the way in is.
+      elsewhere: Schema.optional(
+        Schema.Union([
+          Schema.Struct({ kind: Schema.Literal('entrance') }),
+          Schema.Struct({
+            kind: Schema.Literal('nowhere'),
+            entrance: Schema.optional(Schema.String),
+          }),
+        ]),
+      ),
       // who the session is, as a key that is the same for one person in every
       // session and tells two people apart, and nothing else: a page whose
       // session ran out asks for it again and carries on only if the person

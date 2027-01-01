@@ -13,7 +13,7 @@ type Finding = Pick<
 
 export const makeFinding = (
   { drivers, flows, readiness }: SignInDeps,
-  { bound, defaultTenant, resolved }: SignInBasics,
+  { bound, tenantHere, resolved }: SignInBasics,
 ): Finding => ({
   resolveProvider: bound(
     Effect.fn('Auth.signIn.resolveProvider')(function* (input: {
@@ -21,7 +21,7 @@ export const makeFinding = (
       expectedType: string
       returning?: string
     }) {
-      const tenant = yield* defaultTenant()
+      const tenant = yield* tenantHere()
       if (!tenant) return undefined
       // a driver nobody loaded proves nothing, so its rows are not routes
       if (!(yield* drivers.forType(input.expectedType))) return undefined

@@ -1,3 +1,4 @@
+import { askedAt } from '@qualy/api-kit/testkit'
 import { sql } from 'kysely'
 import { text, renderTexts } from '@qualy/text'
 import { Effect, Exit, Layer, Scope } from 'effect'
@@ -20,8 +21,8 @@ import { SignIn, layer as signInLayer } from '../src/server/sign-in.ts'
 import { secretsLayer } from '@qualy/plugin-secrets/testkit'
 import { captchaLayer } from '@qualy/plugin-captcha/testkit'
 import { authAuditLayer } from './support/audit.ts'
-import { singleTenantLayer } from '../src/server/tenancy.ts'
-import { singleOriginLayer } from '../src/server/public-origin.ts'
+import { addressedTenantLayer } from '../src/server/tenancy.ts'
+import { tenantOriginLayer } from '../src/server/public-origin.ts'
 
 // What a sign-in screen is offered.
 //
@@ -63,8 +64,9 @@ const stack = (url: string) =>
   signInLayer.pipe(
     Layer.provideMerge(captchaLayer),
     Layer.provideMerge(secretsLayer),
-    Layer.provideMerge(Layer.mergeAll(singleTenantLayer, singleOriginLayer)),
+    Layer.provideMerge(Layer.mergeAll(addressedTenantLayer, tenantOriginLayer)),
     Layer.provideMerge(authAuditLayer),
+    Layer.provideMerge(askedAt('law')),
     Layer.provideMerge(
       Layer.mergeAll(
         databaseFor(url, { entities: authClosure }),
@@ -80,7 +82,6 @@ const stack = (url: string) =>
         Layer.succeed(
           AuthConfig,
           AuthConfig.of({
-            defaultTenantSlug: 'default',
             sessionTtlSeconds: 3600,
             secureCookies: false,
             sessionCookieName: 'qualy_session',
@@ -99,7 +100,7 @@ describe.runIf(postgresAvailable).concurrent('the ways in a deployment offers', 
         Effect.gen(function* () {
           const tenant = (
             (yield* runSql(
-              sql`insert into tenants (slug, name) values ('default','T') returning id`,
+              sql`insert into tenants (slug, name) values ('law','T') returning id`,
             )) as unknown as { rows: { id: string }[] }
           ).rows[0]!.id
           for (const [index, code] of Object.keys(HREFS).entries()) {

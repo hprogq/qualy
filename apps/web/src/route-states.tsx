@@ -8,6 +8,7 @@ import {
 } from '@qualy/ui-contract'
 import { Failure, ProblemOf, UiSlot, useManifest } from '@qualy/web-runtime'
 
+import { Button } from '@qualy/ui/button'
 import { ResourceState } from '@qualy/ui/resource-state'
 import { webRelease } from './release.ts'
 import { HomeLink, useWayHome } from './way-home.tsx'
@@ -24,6 +25,7 @@ export interface RouteStates {
   layoutError: (retry: () => void, error: unknown) => React.ReactNode
   componentMissing: (surface: BrowserSurface) => React.ReactNode
   notFound: (context: { homePath?: string; standalone: boolean }) => React.ReactNode
+  nowhere: (entrance: string | undefined) => React.ReactNode
   empty: React.ReactNode
 }
 
@@ -78,6 +80,25 @@ export function useRouteSlots(homePath: string | undefined): RouteStates {
           description={commonMessages.page_notFoundHint()}
           actions={home === undefined ? signOut : [<HomeLink key="home" to={home} primary />]}
           {...(standalone ? { xstyle: styles.standalone } : {})}
+        />
+      ),
+      // No institution is at this address, or none that is open: which of the
+      // two is not said, and the way out is to the ones there are.
+      nowhere: (entrance) => (
+        <ResourceState
+          kind="missing"
+          title={commonMessages.page_nowhereTitle()}
+          description={commonMessages.page_nowhereHint()}
+          actions={
+            entrance === undefined
+              ? []
+              : [
+                  <Button key="entrance" asChild>
+                    <a href={entrance}>{commonMessages.page_nowhereChoose()}</a>
+                  </Button>,
+                ]
+          }
+          xstyle={styles.standalone}
         />
       ),
       // No page to open at all: there is no shell either, so this is the

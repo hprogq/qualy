@@ -94,7 +94,6 @@ beforeAll(async () => {
   const authConfig = Layer.succeed(
     AuthConfig,
     AuthConfig.of({
-      defaultTenantSlug: 'default',
       sessionTtlSeconds: 604_800,
       sessionIdleSeconds: DEFAULT_SESSION_IDLE_SECONDS,
       secureCookies: false,

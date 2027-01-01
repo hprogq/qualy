@@ -175,6 +175,7 @@ export async function makeApplication(
       ).pipe(Layer.provide(runtimeGraph), Layer.provide(services), Layer.provide(prepared))
       const middleware = serveMiddleware({
         trustedProxies: config.trustedProxies,
+        addresses: config.addresses,
         access: logging.access,
         warnUntrustedProxy: config.production,
       })
@@ -208,8 +209,10 @@ export async function makeApplication(
                     request.headers.has('upgrade')
                   )
                     return Promise.resolve(new Response(null, { status: 405 }))
-                  // Fetch normally supplies Host on the wire. Preserve the
-                  // logical origin, without inventing a socket peer or IP.
+                  // The render says which host its reader is at; fetch
+                  // supplies this one on the wire where it says none. No
+                  // socket peer or IP is invented either way.
+                  if (request.headers.has('host')) return handle(request)
                   const headers = new Headers(request.headers)
                   headers.set('host', url.host)
                   return handle(new Request(request, { headers }))

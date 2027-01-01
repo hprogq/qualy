@@ -27,8 +27,8 @@ export const signInBasics = (deps: SignInDeps) => {
     (...args: Args): Effect.Effect<A, E, Exclude<R, Orm>> =>
       withDb(fn(...args))
 
-  /** the tenant an anonymous caller belongs to, or nothing to sign in to */
-  const defaultTenant = Effect.fn('Auth.signIn.tenant')(function* () {
+  /** the tenant whose address an anonymous caller is at, or nothing to sign in to */
+  const tenantHere = Effect.fn('Auth.signIn.tenant')(function* () {
     return yield* tenants.resolve.pipe(
       Effect.catchTag('TenantUnavailable', () => Effect.succeed(undefined)),
     )
@@ -142,7 +142,7 @@ export const signInBasics = (deps: SignInDeps) => {
       ),
   })
 
-  return { bound, defaultTenant, loadUser, setCookie, fromHere, record, resolved }
+  return { bound, tenantHere, loadUser, setCookie, fromHere, record, resolved }
 }
 
 export type SignInBasics = ReturnType<typeof signInBasics>

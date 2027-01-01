@@ -15,7 +15,7 @@ import type * as M from '#messages'
 
 const m = messageRefs<typeof M>(import.meta.url)
 
-export type MailPurpose = 'verify' | 'reset' | 'change'
+export type MailPurpose = 'verify' | 'reset' | 'change' | 'activate'
 
 /**
  * What a link's mail says: one per purpose, and the proof of an address a
@@ -69,6 +69,15 @@ const LINKS = {
     action: m.mail_reset_action,
     note: m.mail_reset_note,
     footer: m.mail_reset_footer,
+  },
+  activate: {
+    subject: m.mail_activate_subject,
+    text: m.mail_activate_text,
+    title: m.mail_activate_title,
+    lead: m.mail_activate_lead,
+    action: m.mail_activate_action,
+    note: m.mail_activate_note,
+    footer: m.mail_activate_footer,
   },
   change: {
     subject: m.mail_change_subject,

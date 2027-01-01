@@ -349,6 +349,7 @@ type Draw = (
     readonly nonce?: string
     readonly apiOrigin?: string
     readonly dispatchApi?: ((request: Request) => Promise<Response>) | undefined
+    readonly publicHost?: string | undefined
     readonly requestId?: string | undefined
     readonly traceId?: string | undefined
     readonly onRoute?: ((route: string, kind: 'document' | 'rsc') => void) | undefined
@@ -438,6 +439,7 @@ const drawDocument = (
             nonce,
             apiOrigin,
             dispatchApi,
+            publicHost: correlation?.publicHost,
             requestId: correlation?.requestId,
             traceId: correlation?.traceId,
             onRoute: (matched, matchedKind) => {

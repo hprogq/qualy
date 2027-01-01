@@ -579,11 +579,13 @@ export const UserEmailChallenge = defineEntity({
   checks: [
     {
       name: 'chk_user_email_challenges_purpose',
-      expression: `purpose IN ('verify', 'reset', 'change')`,
+      expression: `purpose IN ('verify', 'reset', 'change', 'activate')`,
     },
     {
       name: 'chk_user_email_challenges_target',
-      expression: `(purpose = 'reset') = (target_email IS NULL)`,
+      // a first password's link carries the address only when it was mailed
+      // there, which is when following it proves the address
+      expression: `purpose = 'activate' OR (purpose = 'reset') = (target_email IS NULL)`,
     },
   ],
   indexes: [

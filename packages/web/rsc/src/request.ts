@@ -1,5 +1,7 @@
 /// <reference types="node" />
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { request as overHttp } from 'node:http'
+import { Readable } from 'node:stream'
 import type { ComponentType } from 'react'
 import { Cause, Context, Effect, Exit, Option, type Schema } from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest, type HttpClientError } from 'effect/http'
@@ -123,6 +125,8 @@ export interface RenderRequest {
   readonly apiOrigin: string
   /** The production host can dispatch the same request without a socket. */
   readonly dispatchApi?: ((request: Request) => Promise<Response>) | undefined
+  /** the host the viewer addressed, and every read with them: it says which institution they are at */
+  readonly host?: string | undefined
   readonly correlation?: RenderCorrelation
   /** the viewer's own credentials, exactly as they arrived */
   readonly cookie: string | undefined
@@ -201,6 +205,7 @@ const asTheViewer = HttpClient.mapRequestEffect((asked: HttpClientRequest.HttpCl
     return asked.pipe(
       HttpClientRequest.prependUrl(request.apiOrigin),
       HttpClientRequest.setHeaders({
+        ...(request.host === undefined ? {} : { host: request.host }),
         ...(request.cookie === undefined ? {} : { cookie: request.cookie }),
         ...(request.identity === undefined ? {} : { [QUALY_IDENTITY_HEADER]: request.identity }),
         [QUALY_LOCALE_HEADER]: request.locale,
@@ -227,10 +232,45 @@ const clientOf = <ApiId extends string, Groups extends HttpApiGroup.Constraint>(
   return client
 }
 
+/**
+ * The same request over a socket of its own. `fetch` puts the host of the
+ * address it connects to on every request, whatever it is given, and a read
+ * has to arrive addressed as its reader was.
+ */
+const addressed = (request: Request): Promise<Response> =>
+  new Promise((resolve, reject) => {
+    const asked = overHttp(
+      request.url,
+      {
+        method: request.method,
+        headers: Object.fromEntries(request.headers),
+        signal: request.signal,
+      },
+      (answer) => {
+        const headers = new Headers()
+        for (let at = 0; at < answer.rawHeaders.length; at += 2)
+          headers.append(answer.rawHeaders[at]!, answer.rawHeaders[at + 1]!)
+        const status = answer.statusCode!
+        // a status that has no body may not be given one, not even an empty one
+        const bodiless = status === 204 || status === 304
+        if (bodiless) answer.resume()
+        resolve(
+          new Response(bodiless ? null : (Readable.toWeb(answer) as ReadableStream), {
+            status,
+            headers,
+          }),
+        )
+      },
+    )
+    asked.on('error', reject)
+    // a render only reads: there is no body to send
+    asked.end()
+  })
+
 /** the network, telling the request's listener what cookies each response set */
 const listened = (request: RenderRequest): typeof globalThis.fetch => {
   const heard = request.onSetCookie
-  const dispatch = request.dispatchApi
+  const dispatch = request.dispatchApi ?? (request.host === undefined ? undefined : addressed)
   if (heard === undefined && dispatch === undefined) return globalThis.fetch
   return async (input, init) => {
     const response = await (dispatch === undefined

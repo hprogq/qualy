@@ -1,6 +1,7 @@
 import { Effect, Layer } from 'effect'
 import { HttpApiBuilder } from 'effect/http-api'
 import { Api } from '@qualy/api-kit/plugin'
+import { Places } from '@qualy/auth-contract/place'
 import { CurrentViewer } from '@qualy/auth-contract/session'
 import { appApiGroup } from '@qualy/app-contract'
 import { requestLocale } from '@qualy/api-kit/locale'
@@ -33,7 +34,10 @@ export const appApiHandlers = HttpApiBuilder.group(local, 'app', (handlers) =>
       // caller to refuse
       const viewer = yield* CurrentViewer
       const locale = yield* requestLocale
-      const built = yield* manifest.build(viewer.principal, locale)
+      // a session is one of the institution whose address this is, so only of
+      // somebody without one is it asked where they are
+      const place = viewer.principal === undefined ? yield* (yield* Places).here : undefined
+      const built = yield* manifest.build(viewer.principal, locale, place)
       const documentContext = yield* DocumentContext
       const first = yield* (yield* Entrances).of(viewer.principal)
       return {

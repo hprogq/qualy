@@ -61,7 +61,7 @@ import { sessionClearings, withCookies } from './session-clearing.ts'
 import { matchedPage } from './route-telemetry.ts'
 import { documentCookies } from './document-cookies.ts'
 import { codeOfSurfaces } from './surface-code.ts'
-import { Empty, Missing, NotFound, Surface } from './frames.tsx'
+import { Empty, Missing, NotFound, Nowhere, Surface } from './frames.tsx'
 
 // The server component half of a document request
 // (docs/adr/0012-rsc-data-mode.md): who is asking, in which language, and
@@ -96,6 +96,7 @@ const renderRequestOf = (request: Request, context: RenderContext): RenderReques
     release: { releaseId: webRelease.releaseId, clientProtocol: webRelease.clientProtocol },
     apiOrigin: context.apiOrigin ?? defaultApiOrigin,
     dispatchApi: context.dispatchApi,
+    host: context.publicHost ?? request.headers.get('host') ?? undefined,
     correlation: { requestId: context.requestId, traceId: context.traceId },
     cookie: request.headers.get('cookie') ?? undefined,
     signal: request.signal,
@@ -180,6 +181,7 @@ const routesOf = (manifest: Manifest) => {
       Surface,
       Missing,
       NotFound,
+      Nowhere,
       Empty,
     },
     ...(homePath === undefined ? {} : { homePath }),
@@ -344,6 +346,11 @@ export interface RenderContext extends RenderCorrelation {
    */
   readonly apiOrigin?: string | undefined
   readonly dispatchApi?: RenderRequest['dispatchApi']
+  /**
+   * The host the reader addressed, as the host serving this resolved it: every
+   * read goes out to the same one, for it says which institution they are at.
+   */
+  readonly publicHost?: string | undefined
   /** The matched manifest route template, never the request URL. */
   readonly onRoute?: ((route: string, kind: 'document' | 'rsc') => void) | undefined
 }

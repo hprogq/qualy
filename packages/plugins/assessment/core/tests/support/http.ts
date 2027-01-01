@@ -6,6 +6,8 @@ import { sql } from 'kysely'
 import { runSql } from '@qualy/plugin-database/testkit'
 import { Api } from '@qualy/api-kit/local'
 import { assembledLayer } from '@qualy/api-kit/assembled'
+import { requestContext } from '@qualy/api-kit/request'
+import { servedAt } from '@qualy/api-kit/testkit'
 import { QUALY_API_PREFIX } from '@qualy/api-kit'
 import {
   layer as sessionLayer,
@@ -40,12 +42,11 @@ export const signIn = (tenantId: string, tokens: Readonly<Record<string, string>
     }
   })
 
-/** the group over a test database, asked with a token `signIn` gave out */
+/** the group over a test database, at the address of one institution, asked with a token `signIn` gave out */
 export const serveAssessment = (url: string, tenantSlug: string) => {
   const authConfig = Layer.succeed(
     AuthConfig,
     AuthConfig.of({
-      defaultTenantSlug: tenantSlug,
       sessionTtlSeconds: 3600,
       secureCookies: false,
       sessionCookieName: COOKIE,
@@ -64,7 +65,7 @@ export const serveAssessment = (url: string, tenantSlug: string) => {
       ),
       Layer.provideMerge(stack(url)),
     ),
-    { disableLogger: true },
+    { disableLogger: true, middleware: requestContext({ addresses: servedAt(tenantSlug) }) },
   )
   const send = (
     token: string,
@@ -73,10 +74,12 @@ export const serveAssessment = (url: string, tenantSlug: string) => {
     method: string = payload === undefined ? 'GET' : 'POST',
   ) =>
     web.handler(
-      new Request(`http://qualy.test${QUALY_API_PREFIX}${path}`, {
+      new Request(`http://127.0.0.1${QUALY_API_PREFIX}${path}`, {
         method,
         ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
         headers: {
+          // a request made by hand says itself where it is sent
+          host: '127.0.0.1',
           cookie: `${COOKIE}=${token}`,
           ...(payload === undefined ? {} : { 'content-type': 'application/json' }),
         },

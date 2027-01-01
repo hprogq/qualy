@@ -16,6 +16,7 @@ import {
 } from '@qualy/ui-contract'
 import type { Principal } from '@qualy/rbac-contract'
 import { identityKeyOf } from '@qualy/auth-contract/identity-key'
+import type { Place } from '@qualy/auth-contract/place'
 import { UiManifest, type Manifest } from '../service.ts'
 import { UiAuthorizer } from './authorizer.ts'
 import { Ui } from './registry.ts'
@@ -91,8 +92,11 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
    * An org-scope permission held at any anchor makes its page discoverable,
    * and that page's own api still decides which nodes the viewer may touch.
    */
-  const viewerAccess = Effect.fn('Ui.manifest.viewer')(function* (principal?: Principal) {
-    if (!principal) return { authenticated: false, permissions: new Set<string>() }
+  const viewerAccess = Effect.fn('Ui.manifest.viewer')(function* (
+    principal?: Principal,
+    entrance = false,
+  ) {
+    if (!principal) return { authenticated: false, permissions: new Set<string>(), entrance }
     // Read per request rather than captured at construction. Capturing it
     // would make this layer need the authorizer built first, and a merged
     // layer graph does not wire that: whoever provides it would have to be
@@ -138,8 +142,20 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
     build: Effect.fn('Ui.manifest.build')(function* (
       principal: Principal | undefined,
       locale: SupportedLocale,
+      place?: Place,
     ) {
-      const viewer = yield* viewerAccess(principal)
+      // an address that leads nowhere shows nothing, whoever comes to it
+      const elsewhere = principal !== undefined || place?.kind === 'institution' ? undefined : place
+      if (elsewhere?.kind === 'nowhere')
+        return {
+          viewer: 'anonymous' as const,
+          elsewhere,
+          layouts: [],
+          pages: [],
+          collections: {},
+          slots: {},
+        } satisfies Manifest
+      const viewer = yield* viewerAccess(principal, elsewhere !== undefined)
       const { pages, layouts, slots, collections } = yield* collect()
       const byContract = new Map(layouts.map((layout) => [layout.declaration.contract, layout]))
 
@@ -260,6 +276,7 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
       const used = new Set(offered.map((page) => page.declaration.layout))
       return {
         viewer: viewer.authenticated ? ('authenticated' as const) : ('anonymous' as const),
+        ...(elsewhere === undefined ? {} : { elsewhere }),
         ...(principal === undefined ? {} : { identity: identityKeyOf(principal) }),
         layouts: layouts
           .filter((layout) => used.has(layout.declaration.contract))

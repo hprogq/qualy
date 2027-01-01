@@ -1,4 +1,5 @@
 import { Config, Context, Effect, Layer } from 'effect'
+import { addressesFromEnvironment, type Addresses } from '@qualy/api-kit/address'
 import { manifestPath } from './manifest.ts'
 
 // Everything the assembly needs from its environment, in one place.
@@ -14,6 +15,8 @@ export class ServerConfig extends Context.Service<
   {
     readonly port: number
     readonly trustedProxies: readonly string[]
+    /** how this deployment is reached, and every institution beneath it */
+    readonly addresses: Addresses
     /** whether this is a production process, which warns about an undeclared proxy */
     readonly production: boolean
   }
@@ -30,6 +33,7 @@ export class ServerConfig extends Context.Service<
           .split(',')
           .map((entry) => entry.trim())
           .filter((entry) => entry !== ''),
+        addresses: yield* addressesFromEnvironment,
         production:
           (yield* Config.String('NODE_ENV').pipe(Config.withDefault('development'))) ===
           'production',

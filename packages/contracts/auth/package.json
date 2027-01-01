@@ -11,6 +11,7 @@
     "./identity-key": "./src/identity-key.ts",
     "./device": "./src/device.ts",
     "./recent-method": "./src/recent-method.ts",
+    "./recent-institution": "./src/recent-institution.ts",
     "./live": "./src/live.ts",
     "./login": "./src/login.ts",
     "./login-icons": "./src/login-icons.ts",
@@ -22,7 +23,10 @@
     "./terms": "./src/terms.ts",
     "./user-agent": "./src/user-agent.ts",
     "./changes": "./src/changes.ts",
-    "./people": "./src/people.ts"
+    "./people": "./src/people.ts",
+    "./place": "./src/place.ts",
+    "./system-account": "./src/system-account.ts",
+    "./testkit": "./src/testkit.ts"
   },
   "peerDependencies": {
     "effect": "catalog:"

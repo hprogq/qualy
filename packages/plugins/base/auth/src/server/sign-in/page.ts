@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Effect, Option } from 'effect'
 import { HttpServerRequest } from 'effect/http'
 import type {
   LoginContext,
@@ -8,10 +8,12 @@ import type {
 } from '@qualy/auth-contract/login'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { hashSessionToken } from '../../session.ts'
+import { demoAccountsOf } from '../demo-accounts.ts'
 import { setLocaleCookie, writePreferredLocale } from '../locale.ts'
 import { iconOf } from '../login-icons.ts'
 import { sameOriginPath } from '../same-origin.ts'
 import { pageMaySignOut } from '../session.ts'
+import { listedTenants } from '../tenancy.ts'
 import type { SignInBasics } from './basics.ts'
 import type { SignInDeps } from './deps.ts'
 import { loginProviders } from './doors.ts'
@@ -20,8 +22,8 @@ import { revokeSessionByToken } from './sessions.ts'
 // What the sign-in page is told, and what a page asks of a session it has.
 
 export const makeSignInPage = (
-  { config, drivers, readiness }: SignInDeps,
-  { bound, defaultTenant, loadUser }: SignInBasics,
+  { config, drivers, publicOrigin, readiness }: SignInDeps,
+  { bound, tenantHere, loadUser }: SignInBasics,
 ) => {
   /**
    * The ways into one tenant: enabled rows whose driver is loaded and whose
@@ -66,6 +68,27 @@ export const makeSignInPage = (
 
   return {
     /**
+     * The institutions of this deployment, by name and address and nothing
+     * else: what somebody who has not said which is theirs chooses from. All
+     * of them that are open and not kept off the list, in the reader's order.
+     */
+    institutions: bound(
+      Effect.fn('Auth.signIn.institutions')(function* (locale: SupportedLocale) {
+        const offered: { readonly name: string; readonly address: string }[] = []
+        for (const tenant of yield* listedTenants().pipe(Effect.orDie)) {
+          const address = yield* publicOrigin.resolve(tenant).pipe(Effect.option)
+          // none where the deployment itself is only an IP address
+          if (Option.isSome(address))
+            offered.push({ name: tenant.name, address: address.value.origin })
+        }
+        const names = new Intl.Collator(locale, { numeric: true })
+        return offered.toSorted(
+          (a, b) => names.compare(a.name, b.name) || names.compare(a.address, b.address),
+        )
+      }),
+    ),
+
+    /**
      * The ways in this deployment offers.
      *
      * Enabled provider rows of the anonymous tenant whose driver is currently
@@ -74,7 +97,7 @@ export const makeSignInPage = (
      */
     loginMethods: bound(
       Effect.fn('Auth.signIn.loginMethods')(function* () {
-        const tenant = yield* defaultTenant()
+        const tenant = yield* tenantHere()
         if (!tenant) return [] as readonly LoginMethod[]
         return yield* methodsOf(tenant.id)
       }),
@@ -87,7 +110,7 @@ export const makeSignInPage = (
      */
     loginContext: bound(
       Effect.fn('Auth.signIn.loginContext')(function* () {
-        const tenant = yield* defaultTenant()
+        const tenant = yield* tenantHere()
         if (!tenant) return { tenant: null, methods: [], passwordRule: null }
         const methods = yield* methodsOf(tenant.id)
         const failureMessages: Record<string, import('@qualy/text').Text> = {}
@@ -106,7 +129,7 @@ export const makeSignInPage = (
             break
           }
         }
-        const demoAccounts = config.demoAccounts ?? []
+        const demoAccounts = demoAccountsOf(config.demoAccounts, tenant.slug)
         return {
           tenant: { name: tenant.name },
           methods,

@@ -1,3 +1,4 @@
+import { servedAt } from '@qualy/api-kit/testkit'
 import { NodeHttpServer } from '@effect/platform-node'
 import { Effect, Exit, Layer, Scope } from 'effect'
 import { HttpRouter } from 'effect/http'
@@ -29,8 +30,8 @@ import { sessionApiHandlers } from '../../src/server/http/session.ts'
 import { AuthConfig } from '../../src/server/auth-config.ts'
 import { layer as signInLayer } from '../../src/server/sign-in.ts'
 import { layer as sessionLayer, viewerLayer } from '../../src/server/session.ts'
-import { singleTenantLayer } from '../../src/server/tenancy.ts'
-import { singleOriginLayer } from '../../src/server/public-origin.ts'
+import { addressedTenantLayer } from '../../src/server/tenancy.ts'
+import { tenantOriginLayer } from '../../src/server/public-origin.ts'
 import { seedSignIn } from './sign-in-seed.ts'
 import { authClosure } from './closure.ts'
 import { authAuditLayer } from './audit.ts'
@@ -63,7 +64,6 @@ export const startSignInServer = async (input: {
   const authConfig = Layer.succeed(
     AuthConfig,
     AuthConfig.of({
-      defaultTenantSlug: 'default',
       sessionTtlSeconds: 3600,
       secureCookies: false,
       sessionCookieName,
@@ -72,7 +72,7 @@ export const startSignInServer = async (input: {
   const signIn = signInLayer.pipe(
     Layer.provide(input.captcha),
     Layer.provide(secretsLayer),
-    Layer.provide(Layer.mergeAll(singleTenantLayer, singleOriginLayer)),
+    Layer.provide(Layer.mergeAll(addressedTenantLayer, tenantOriginLayer)),
     Layer.provide(authAuditLayer),
     Layer.provide(
       Layer.mergeAll(
@@ -95,7 +95,7 @@ export const startSignInServer = async (input: {
     HttpApiBuilder.layer(Api.local(sessionApiGroup, authLocalApiGroup)).pipe(
       Layer.provide(handlers),
     ),
-    { middleware: requestContext() },
+    { middleware: requestContext({ addresses: servedAt('law') }) },
   ).pipe(
     Layer.provide(signIn),
     Layer.provide(unusedEmailFlows),

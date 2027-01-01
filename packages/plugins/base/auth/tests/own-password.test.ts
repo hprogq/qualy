@@ -598,7 +598,9 @@ describe.runIf(postgresAvailable)('a shared demo account', () => {
     const mail = memoryMailBackend()
     try {
       const f = await seed(db.url)
-      const demo = [{ email: 'ada@school.edu', password: 'ada-password', label: '学生' }]
+      const demo = [
+        { tenant: 'law', email: 'ada@school.edu', password: 'ada-password', label: '学生' },
+      ]
       const answer = ok(
         await Effect.runPromiseExit(
           Effect.gen(function* () {

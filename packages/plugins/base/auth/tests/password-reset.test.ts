@@ -1,3 +1,4 @@
+import { requestAt } from '@qualy/api-kit/testkit'
 import { Deferred, Effect, Fiber, Option } from 'effect'
 import { sql } from 'kysely'
 import { describe, expect, it, vi } from 'vitest'
@@ -23,6 +24,7 @@ import {
   MAILPIT,
   mailpitAvailable,
   ok,
+  LAW_URL,
   PUBLIC_URL,
   seed,
   stack,
@@ -75,7 +77,7 @@ describe.runIf(postgresAvailable)('a forgotten password', () => {
           }),
         ),
       )
-      expect(answer.link.url.origin + answer.link.url.pathname).toBe(`${PUBLIC_URL}/reset-password`)
+      expect(answer.link.url.origin + answer.link.url.pathname).toBe(`${LAW_URL}/reset-password`)
       expect(answer.link.subject).toBe('Reset your password')
       // one link, for Ada; only its digest is kept
       expect(answer.kept).toHaveLength(1)
@@ -514,18 +516,7 @@ describe.runIf(postgresAvailable)('asking for a reset where a challenge can be a
     (clientIp: string) =>
     <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
-        Effect.provideService(RequestContext, {
-          requestId: 'test',
-          clientIp,
-          userAgent: undefined,
-          traceId: undefined,
-          sessionId: undefined,
-          bindSession: () => Effect.void,
-          publicHost: undefined,
-          publicOrigin: undefined,
-          endpoint: undefined,
-          bindEndpoint: () => Effect.void,
-        }),
+        Effect.provideService(RequestContext, requestAt('law', { requestId: 'test', clientIp })),
       )
 
   it('asks from the second request on, takes a proof, and mails an address three times an hour', async () => {

@@ -3,7 +3,7 @@ import { compileCatalog } from '@qualy/rbac-contract/plugin'
 import { permissions as authPermissions } from '@qualy/plugin-auth/permissions'
 import { uiLayer } from '@qualy/plugin-ui-registry/server/registry'
 import { sql } from 'kysely'
-import { Cause, Effect, Exit, Layer } from 'effect'
+import { Cause, Effect, Exit, Layer, Logger } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
   createTestContext,
@@ -36,7 +36,7 @@ import { captchaLayer } from '@qualy/plugin-captcha/testkit'
 
 // How a tenant gets back in: its system account keeps a working password
 // door, provider administration cannot close it, and a process that finds a
-// tenant in that state before serving says so - refusing in production.
+// tenant in that state before serving says so, and serves all the others.
 
 const campus: LoginDriver = {
   type: 'campus',
@@ -48,7 +48,7 @@ const campus: LoginDriver = {
   resolution: { mode: 'user-field', field: 'businessNo' },
 }
 
-const stack = (url: string, strictBoot: boolean, defaultTenantSlug = 'rescue') =>
+const stack = (url: string, strictBoot: boolean) =>
   booted(
     recoveryBootCheck.pipe(
       // the check stands on the services, which provide the resolver it reads
@@ -76,8 +76,6 @@ const stack = (url: string, strictBoot: boolean, defaultTenantSlug = 'rescue') =
           Layer.succeed(
             AuthConfig,
             AuthConfig.of({
-              // the tenant the fixture seeds is the one a visitor is offered
-              defaultTenantSlug,
               sessionTtlSeconds: 3600,
               secureCookies: false,
               sessionCookieName: 'qualy_session',
@@ -90,12 +88,8 @@ const stack = (url: string, strictBoot: boolean, defaultTenantSlug = 'rescue') =
     { catalog: compileCatalog([{ owner: 'auth', permissions: authPermissions }]) },
   )
 
-const run = <A, E>(
-  url: string,
-  effect: Effect.Effect<A, E, Iam | Orm>,
-  strictBoot = false,
-  defaultTenantSlug = 'rescue',
-) => Effect.runPromiseExit(Effect.provide(effect, stack(url, strictBoot, defaultTenantSlug)))
+const run = <A, E>(url: string, effect: Effect.Effect<A, E, Iam | Orm>, strictBoot = false) =>
+  Effect.runPromiseExit(Effect.provide(effect, stack(url, strictBoot)))
 
 const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
   if (Exit.isSuccess(exit)) return exit.value
@@ -276,61 +270,51 @@ describe.runIf(postgresAvailable)('the way a tenant recovers itself', () => {
     }
   })
 
-  it('is checked before serving: a warning in development, a refusal in production', async () => {
-    const db = await createTestContext('recovery-boot')
-    try {
-      await seed(db.url)
-      // the account an upgrade leaves behind: no address to sign in by yet
-      await Effect.runPromise(
-        runSql(sql`update users set email = null where display_name = 'Admin'`).pipe(
-          Effect.provide(databaseFor(db.url, { migrations: 'off', entities: authClosure })),
+  /** what a production process says before it serves, and whether it does */
+  const served = async (url: string) => {
+    const said: string[] = []
+    const listening = Logger.layer([
+      Logger.make(({ logLevel, message }) => {
+        said.push(`${logLevel} ${[message].flat().join(' ')}`)
+      }),
+    ])
+    ok(
+      await Effect.runPromiseExit(
+        Effect.map(Iam, () => 'served').pipe(
+          Effect.provide(stack(url, true).pipe(Layer.provideMerge(listening))),
         ),
-      )
-      const probe = Effect.map(Iam, () => 'served')
-      const lenient = await run(db.url, probe)
-      const strict = await run(db.url, probe, true)
-      expect(ok(lenient)).toBe('served')
-      expect(Exit.isFailure(strict)).toBe(true)
-      expect(Cause.pretty((strict as Exit.Failure<unknown, unknown>).cause)).toMatch(
-        /tenant rescue cannot be recovered.*QUALY_ADMIN_EMAIL/s,
-      )
-      // once the seed has given it an address, production serves
-      await Effect.runPromise(
-        runSql(
-          sql`update users set email = 'root@rescue.example' where display_name = 'Admin'`,
-        ).pipe(Effect.provide(databaseFor(db.url, { migrations: 'off', entities: authClosure }))),
-      )
-      expect(ok(await run(db.url, probe, true))).toBe('served')
-    } finally {
-      await db.dispose()
-    }
-  })
+      ),
+    )
+    return said
+  }
 
-  it('refuses a production start whose default tenant is not there, and warns in development', async () => {
-    // never seeded, or the name mistyped: the sign-in page would offer
-    // nobody a way in, and a check over the tenants that exist passes
-    // vacuously on a database with none
-    const db = await createTestContext('recovery-default-tenant')
-    try {
-      const probe = Effect.map(Iam, () => 'served')
-      const unseeded = await run(db.url, probe, true)
-      expect(Exit.isFailure(unseeded)).toBe(true)
-      expect(Cause.pretty((unseeded as Exit.Failure<unknown, unknown>).cause)).toMatch(
-        /QUALY_DEFAULT_TENANT names tenant rescue.*pnpm seed/s,
-      )
-      expect(ok(await run(db.url, probe))).toBe('served')
-      await seed(db.url)
-      const mistyped = await run(db.url, probe, true, 'recsue')
-      expect(Cause.pretty((mistyped as Exit.Failure<unknown, unknown>).cause)).toMatch(
-        /QUALY_DEFAULT_TENANT names tenant recsue/,
-      )
-      // a tenant switched off offers nobody a way in either
-      await Effect.runPromise(
-        runSql(sql`update tenants set enabled = false where slug = 'rescue'`).pipe(
+  it('names before serving every institution whose own account cannot sign in, and serves', async () => {
+    const db = await createTestContext('recovery-boot')
+    const write = (statement: ReturnType<typeof sql>) =>
+      Effect.runPromise(
+        runSql(statement).pipe(
           Effect.provide(databaseFor(db.url, { migrations: 'off', entities: authClosure })),
         ),
       )
-      expect(Exit.isFailure(await run(db.url, probe, true))).toBe(true)
+    try {
+      // the first institution is made by a command beside a process that runs
+      expect(await served(db.url)).toEqual([
+        expect.stringMatching(/^Info no institution is open to anybody yet.*qualy tenant create/),
+      ])
+      await seed(db.url)
+      expect(await served(db.url)).toEqual([])
+      // an account that lost its address, or that never had a password
+      await write(sql`update users set email = null where display_name = 'Admin'`)
+      // and beside it an institution made a moment ago, with nobody in it yet
+      await write(sql`insert into tenants (slug, name) values ('arts', 'A')`)
+      expect(await served(db.url)).toEqual([
+        expect.stringMatching(/^Warn the system account of arts cannot sign in.*tenant admin arts/),
+        expect.stringMatching(/^Warn the system account of rescue cannot sign in/),
+      ])
+      // one that is switched off is nobody's to sign in to
+      await write(sql`update tenants set enabled = false where slug = 'arts'`)
+      await write(sql`update users set email = 'root@rescue.example' where display_name = 'Admin'`)
+      expect(await served(db.url)).toEqual([])
     } finally {
       await db.dispose()
     }

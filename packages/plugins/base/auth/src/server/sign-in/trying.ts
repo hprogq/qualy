@@ -52,7 +52,7 @@ type Trying = Pick<LoginSessionsShape, 'prepareTrial' | 'takePreparedTrial' | 'c
 
 export const makeTrying = (
   { drivers, flowCookie, flows, publicOrigin, readiness }: SignInDeps,
-  { bound, defaultTenant, resolved }: SignInBasics,
+  { bound, tenantHere, resolved }: SignInBasics,
   sessions: Pick<LoginSessionsShape, 'resolveProvider' | 'startFlow' | 'consumeFlow'>,
 ): Trying => {
   /** who that is here, and what would keep them out */
@@ -86,7 +86,7 @@ export const makeTrying = (
         sessionId: string
         providerId: string
       }) {
-        const tenant = yield* defaultTenant()
+        const tenant = yield* tenantHere()
         const row = yield* providerById(input.tenantId, input.providerId).pipe(Effect.orDie)
         const declared =
           row === undefined ? undefined : (yield* drivers.forType(row.type))?.driver.trial

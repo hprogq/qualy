@@ -1,7 +1,7 @@
 import { NodeHttpServer } from '@effect/platform-node'
 import { Effect, Exit, Layer, Scope } from 'effect'
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
-import { createServer } from 'node:http'
+import { createServer, get } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { QUALY_API_PREFIX } from '@qualy/api-kit'
 import {
@@ -10,6 +10,8 @@ import {
   QUALY_CLIENT_RELEASE_HEADER,
   QUALY_CLIENT_UNSUPPORTED_HEADER,
 } from '@qualy/release-contract'
+import type { Addresses } from '@qualy/api-kit/address'
+import { RequestContext } from '@qualy/api-kit/request'
 import { apiRouteFallback } from '@qualy/api-kit/route-fallback'
 import { clientAssemblyLayer, ClientAssembly } from '@qualy/api-kit/client-assembly'
 import {
@@ -31,6 +33,12 @@ const wider = `http://127.0.0.1:${widerPort}`
 /** a third, with something that can judge which assembly a release was built from */
 const judgedPort = 3218
 const judged = `http://127.0.0.1:${judgedPort}`
+
+/** reached by name, and by the machine's IP address at one institution */
+const SITE = { base: new URL('http://localhost'), atIp: 'law' }
+/** the same site with nobody named for the IP address */
+const namelessPort = 3204
+const nameless = `http://127.0.0.1:${namelessPort}`
 
 /** the release ids this suite's judgement knows about */
 const SAME_ASSEMBLY = 'r_sameAssembly'
@@ -64,12 +72,18 @@ beforeAll(async () => {
     const body = yield* request.text
     return HttpServerResponse.jsonUnsafe({ read: body.length })
   })
+  const whereabouts = Effect.map(RequestContext, ({ addressed }) =>
+    HttpServerResponse.jsonUnsafe(addressed),
+  )
   const routes = Layer.mergeAll(
     HttpRouter.add('GET', '/echo', echo),
     HttpRouter.add('POST', '/echo', echo),
     HttpRouter.add('GET', `${QUALY_API_PREFIX}/echo`, echo),
     HttpRouter.add('POST', `${QUALY_API_PREFIX}/echo`, echo),
     HttpRouter.add('POST', `${QUALY_API_PREFIX}/swallow`, swallow),
+    HttpRouter.add('GET', `${QUALY_API_PREFIX}/whereabouts`, whereabouts),
+    HttpRouter.add('GET', '/health/ready', echo),
+    HttpRouter.add('GET', '/__qualy/release', echo),
     // the mount's own not-found, as the host serves it
     apiRouteFallback,
   )
@@ -77,11 +91,13 @@ beforeAll(async () => {
     at: number,
     clientProtocol?: { min: number; max: number },
     assembly?: Layer.Layer<never>,
+    addresses: Addresses = SITE,
   ) =>
     HttpRouter.serve(routes, {
       disableLogger: true,
       middleware: serveMiddleware({
         trustedProxies: [],
+        addresses,
         access: { mode: 'off', level: 'Debug', exclude: [] },
         ...(clientProtocol === undefined ? {} : { clientProtocol }),
       }),
@@ -95,6 +111,7 @@ beforeAll(async () => {
         serve(port),
         serve(widerPort, { min: 1, max: 2 }),
         serve(judgedPort, undefined, judging),
+        serve(namelessPort, undefined, undefined, { base: SITE.base }),
       ),
       scope,
     ),
@@ -131,6 +148,40 @@ describe('what counts as being inside the api', () => {
       '//api/echo -> 200 id',
       '/api//echo -> 200 id',
     ])
+  })
+})
+
+describe('which institution an address is one of', () => {
+  /** fetch sends a host of its own, whatever it is given */
+  const at = (port: number, host: string, path: string) =>
+    new Promise<{ status: number; body: string }>((resolve, reject) => {
+      get({ host: '127.0.0.1', port, path, headers: { host } }, (answer) => {
+        let body = ''
+        answer.setEncoding('utf8').on('data', (part: string) => (body += part))
+        answer.on('end', () => resolve({ status: answer.statusCode!, body }))
+      }).on('error', reject)
+    })
+  const whereabouts = `${QUALY_API_PREFIX}/whereabouts`
+
+  it('is known to whatever answers it, and an IP address is the one named for it', async () => {
+    const seen = async (host: string) => JSON.parse((await at(port, host, whereabouts)).body)
+    expect(await seen('arts.localhost')).toEqual({ kind: 'institution', slug: 'arts' })
+    expect(await seen('localhost:3210')).toEqual({ kind: 'entrance' })
+    expect(await seen('127.0.0.1:3210')).toEqual({ kind: 'institution', slug: 'law' })
+  })
+
+  it('leads nowhere by any other name, or by an IP address nobody was named for', async () => {
+    for (const [on, host] of [
+      [port, 'example.com'],
+      [port, 'a.b.localhost'],
+      [namelessPort, '127.0.0.1:3204'],
+    ] as const) {
+      const answer = await at(on, host, whereabouts)
+      expect([host, answer.status, answer.body]).toEqual([host, 404, 'Not Found\n'])
+    }
+    // what a deployment is checked by is the host's own, and has no institution
+    for (const path of ['/health/ready', '/__qualy/release', '/health/ready?x=1'])
+      expect([path, (await fetch(`${nameless}${path}`)).status]).toEqual([path, 200])
   })
 })
 

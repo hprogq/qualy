@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { sql } from 'kysely'
 import { db } from '../db.ts'
 
 // Whoever a message is about: their address, their password, their sessions.
@@ -46,6 +47,20 @@ export const personByVerifiedEmail = (tenantId: string, email: string) =>
       .where('u.enabled', '=', true)
       .where('t.enabled', '=', true)
       .executeTakeFirst(),
+  )
+
+/** the address on file is theirs: they followed what was sent to it */
+export const markProven = (tenantId: string, userId: string, email: string) =>
+  db.query((k) =>
+    k
+      .updateTable('User')
+      .set({ emailVerifiedAt: sql<Date>`now()` })
+      .where('tenantId', '=', tenantId)
+      .where('id', '=', userId)
+      .where('email', '=', email)
+      .where('deletedAt', 'is', null)
+      .returning('id')
+      .execute(),
   )
 
 export const emailTaken = (tenantId: string, email: string, exceptUserId: string) =>

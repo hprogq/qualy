@@ -1,3 +1,4 @@
+import { askedAt } from '@qualy/api-kit/testkit'
 import { booted } from '@qualy/rbac-contract/testkit'
 import { compileCatalog } from '@qualy/rbac-contract/plugin'
 import { permissions as authPermissions } from '@qualy/plugin-auth/permissions'
@@ -158,6 +159,7 @@ const shaped: LoginDriver = {
 const stack = (url: string) =>
   booted(
     authLayer.pipe(
+      Layer.provideMerge(askedAt('law')),
       Layer.provideMerge(rbacLayer),
       Layer.provideMerge(
         auditLayer.pipe(
@@ -185,7 +187,6 @@ const stack = (url: string) =>
           Layer.succeed(
             AuthConfig,
             AuthConfig.of({
-              defaultTenantSlug: 'default',
               sessionTtlSeconds: 3600,
               secureCookies: false,
               sessionCookieName: 'qualy_session',
@@ -220,7 +221,7 @@ const seed = (url: string) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const tenant = one<{ id: string }>(
-        yield* runSql(sql`insert into tenants (slug, name) values ('default','D') returning id`),
+        yield* runSql(sql`insert into tenants (slug, name) values ('law','D') returning id`),
       ).id
       const orgType = one<{ id: string }>(
         yield* runSql(
@@ -1300,7 +1301,7 @@ describe.runIf(postgresAvailable)('an entrance a tenant adds', () => {
       expect(answer.during).toEqual(['local'])
       expect(answer.health).toEqual({
         stored: 1,
-        unreadable: [{ tenantSlug: 'default', providerCode: 'campus', key: 'clientSecret' }],
+        unreadable: [{ tenantSlug: 'law', providerCode: 'campus', key: 'clientSecret' }],
       })
       expect(answer.kept).toBe(1)
       expect(answer.mended).toEqual({

@@ -1,3 +1,4 @@
+import { servedAt } from '@qualy/api-kit/testkit'
 import { createServer } from 'node:http'
 import { NodeHttpServer } from '@effect/platform-node'
 import { Deferred, Effect, Exit, Fiber, Layer, Scope } from 'effect'
@@ -687,7 +688,7 @@ describe.runIf(postgresAvailable)('an email address', () => {
             identityApiHandlers.pipe(Layer.provide(sessionLayer.pipe(Layer.provide(services)))),
           ),
         ),
-        { middleware: requestContext() },
+        { middleware: requestContext({ addresses: servedAt('law') }) },
       ).pipe(
         Layer.provide(nobodyElse),
         Layer.provide(services),
@@ -780,7 +781,7 @@ describe.runIf(postgresAvailable)('an email address', () => {
             identityApiHandlers.pipe(Layer.provide(sessionLayer.pipe(Layer.provide(services)))),
           ),
         ),
-        { middleware: requestContext() },
+        { middleware: requestContext({ addresses: servedAt('law') }) },
       ).pipe(
         Layer.provide(nobodyElse),
         Layer.provide(services),
@@ -842,7 +843,7 @@ describe.runIf(postgresAvailable)('an email address', () => {
             identityApiHandlers.pipe(Layer.provide(sessionLayer.pipe(Layer.provide(services)))),
           ),
         ),
-        { middleware: requestContext() },
+        { middleware: requestContext({ addresses: servedAt('law') }) },
       ).pipe(
         Layer.provide(nobodyElse),
         Layer.provide(services),

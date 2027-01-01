@@ -9,6 +9,7 @@ import {
 } from 'effect/http'
 import { randomUUID } from 'node:crypto'
 import { BlockList, isIP } from 'node:net'
+import { addressedAt, type Addressed, type Addresses } from './address.ts'
 
 // The identity of one request, decided once at the edge.
 //
@@ -53,6 +54,12 @@ export interface RequestContextShape {
    * otherwise.
    */
   readonly publicHost: string | undefined
+  /**
+   * Which institution that address is one of (`./address.ts`), known before
+   * anybody is asked who they are, and whether or not there is one of that
+   * name.
+   */
+  readonly addressed: Addressed
   /**
    * The origin this request was addressed to, scheme included, through the
    * same policy. What an Origin header has to equal.
@@ -803,6 +810,8 @@ export const httpMetrics = (options?: {
  */
 export const requestContext = (options?: {
   readonly trustedProxies?: readonly string[] | undefined
+  /** how the deployment is reached; without it every address leads nowhere */
+  readonly addresses?: Addresses | undefined
   /**
    * Say once, at Warn, that a proxy the setting does not name is forwarding
    * requests. Production turns it on; in development the Vite proxy on this
@@ -821,6 +830,14 @@ export const requestContext = (options?: {
       const span = Context.getOption(fiber.context, Tracer.ParentSpan)
       let sessionId: string | undefined
       let endpoint: string | undefined
+      const publicHost = publicHostOf(request, trusted)
+      const addressed: Addressed =
+        options?.addresses === undefined
+          ? { kind: 'nowhere' }
+          : addressedAt(options.addresses, publicHost)
+      // on the trace, where a name nobody has costs nothing; never a metric's label
+      if (addressed.kind === 'institution' && Option.isSome(span) && span.value._tag === 'Span')
+        span.value.attribute('qualy.tenant', addressed.slug)
       const provided = Effect.provideService(httpApp, RequestContext, {
         requestId: randomUUID(),
         clientIp: clientAddressOf(
@@ -829,7 +846,8 @@ export const requestContext = (options?: {
           trusted,
         ),
         userAgent: userAgentOf(request.headers['user-agent']),
-        publicHost: publicHostOf(request, trusted),
+        publicHost,
+        addressed,
         publicOrigin: publicOriginOf(request, trusted),
         // 'noop' is the disabled tracer's sentinel span
         // (repos/effect/packages/effect/src/internal/effect.ts:5645-5648),

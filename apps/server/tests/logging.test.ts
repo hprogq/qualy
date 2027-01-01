@@ -110,6 +110,9 @@ describe('logging settings', () => {
                 trace_id: '4e2c82313a694f97bf17f7d24cf1b621',
               }),
             )
+            yield* Effect.log('of work in the background').pipe(
+              Effect.annotateLogs({ tenant: 'arts' }),
+            )
             return yield* Effect.gen(function* () {
               const child = yield* Effect.currentSpan
               yield* Effect.log('inside the request')
@@ -124,6 +127,7 @@ describe('logging settings', () => {
                 traceId: undefined,
                 sessionId: undefined,
                 publicHost: undefined,
+                addressed: { kind: 'institution', slug: 'law' },
                 publicOrigin: undefined,
                 bindSession: () => Effect.void,
                 endpoint: undefined,
@@ -139,7 +143,7 @@ describe('logging settings', () => {
     }
     const lines = written.map((line) => JSON.parse(line) as Record<string, unknown>)
     const outside = lines.find((line) => line.message === 'outside any request')!
-    expect(outside.request_id).toBeUndefined()
+    expect([outside.request_id, outside.tenant]).toEqual([undefined, undefined])
     const callback = lines.find((line) => line.message === 'from a render callback')
     expect(callback).toMatchObject({
       source: 'web:rsc',
@@ -149,6 +153,11 @@ describe('logging settings', () => {
     expect(callback?.span_id).toBeUndefined()
     const inside = lines.find((line) => line.message === 'inside the request')!
     expect(inside.request_id).toBe('req-under-test')
+    // and whose it was: by the address of a request, or as work says it
+    expect(inside.tenant).toBe('law')
+    expect(lines.find((line) => line.message === 'of work in the background')).toMatchObject({
+      tenant: 'arts',
+    })
     // the exact ids of the INNER span the line spoke under, at emission
     expect(inside.trace_id).toBe(spoke.traceId)
     expect(inside.span_id).toBe(spoke.spanId)

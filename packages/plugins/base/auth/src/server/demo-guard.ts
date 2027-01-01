@@ -21,16 +21,17 @@ export const makeDemoGuard = Effect.gen(function* () {
       : withDb(
           db.query((k) =>
             k
-              .selectFrom('User')
-              .select('email')
-              .where('tenantId', '=', tenantId)
-              .where('id', '=', userId)
+              .selectFrom('User as u')
+              .innerJoin('Tenant as n', 'n.id', 'u.tenantId')
+              .select(['n.slug', 'u.email'])
+              .where('u.tenantId', '=', tenantId)
+              .where('u.id', '=', userId)
               .executeTakeFirst(),
           ),
         ).pipe(
           Effect.orDie,
           Effect.flatMap((row) =>
-            isDemoAccount(accounts, row?.email)
+            row !== undefined && isDemoAccount(accounts, row.slug, row.email)
               ? Effect.fail(new DemoAccountLocked())
               : Effect.void,
           ),

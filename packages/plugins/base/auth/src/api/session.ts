@@ -90,6 +90,15 @@ export const sessionApiGroup = HttpApiGroup.make('auth')
     }).middleware(Authenticated),
   )
   .add(
+    // What somebody chooses from at the deployment's own address, which is no
+    // institution's: those that are open, by name and where each is.
+    HttpApiEndpoint.get('listInstitutions', '/auth/institutions', {
+      success: Schema.Struct({
+        institutions: Schema.Array(Schema.Struct({ name: Schema.String, address: Schema.String })),
+      }),
+    }),
+  )
+  .add(
     // The public login context: which workspace this is, by name only, and
     // its ways in. Null when there is no workspace to sign in to here.
     HttpApiEndpoint.get('listLoginMethods', '/auth/login-methods', {
@@ -165,7 +174,11 @@ export const sessionApiGroup = HttpApiGroup.make('auth')
       payload: Schema.Struct({
         token: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
       }),
-      success: Schema.Struct({ ok: Schema.Literal(true) }),
+      success: Schema.Struct({
+        ok: Schema.Literal(true),
+        // an account nobody has signed in to yet, and the address it will be
+        first: Schema.optional(Schema.Struct({ email: Schema.String })),
+      }),
       error: [ChallengeInvalid],
     }),
   )

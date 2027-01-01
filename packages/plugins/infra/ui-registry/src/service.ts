@@ -1,4 +1,5 @@
 import { Context, Effect, Scope } from 'effect'
+import type { Place } from '@qualy/auth-contract/place'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { Principal } from '@qualy/rbac-contract'
 import type {
@@ -79,6 +80,10 @@ export interface ManifestPage {
 export interface Manifest {
   /** whether a live session was recognised, and nothing about what it may see */
   readonly viewer: 'anonymous' | 'authenticated'
+  /** where the address leads, when that is not into an institution */
+  readonly elsewhere?:
+    | { readonly kind: 'entrance' }
+    | { readonly kind: 'nowhere'; readonly entrance?: string }
   /** the same for one person in every session, different for two; absent for nobody */
   readonly identity?: string
   readonly layouts: readonly ManifestLayout[]
@@ -93,6 +98,8 @@ export class UiManifest extends Context.Service<
     readonly build: (
       principal: Principal | undefined,
       locale: SupportedLocale,
+      /** where the address leads; into their institution, when it is not said */
+      place?: Place,
     ) => Effect.Effect<Manifest, never, UiAuthorizer>
     /** what the part of a page is called that its address asks for, where it has such parts */
     readonly viewOf: (

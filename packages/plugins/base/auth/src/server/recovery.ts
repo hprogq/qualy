@@ -1,14 +1,13 @@
-import { Data, Effect, Layer } from 'effect'
-import { sql } from 'kysely'
+import { Effect, Layer } from 'effect'
 import { Assembled } from '@qualy/api-kit/assembled'
 import { LoginDrivers, type LoginDriver } from '@qualy/auth-contract/login'
 import { withDatabase, type Orm } from '@qualy/plugin-database/server'
 import type { Secrets } from '@qualy/plugin-secrets/plugin'
 import { SYSTEM_ACCOUNT_USER_TYPE } from '../constants.ts'
-import { AuthConfig } from './auth-config.ts'
 import { db } from './db.ts'
 import { makeReadiness, type Readiness, type ReadinessSubject } from './readiness.ts'
 import type { PublicOriginResolver } from './public-origin.ts'
+import { liveTenants } from './tenancy.ts'
 
 // How a tenant gets back in when every other way has failed.
 //
@@ -100,89 +99,42 @@ export const recoveryChannelIntact = (
     return false
   })
 
-/** a tenant whose recovery account cannot sign in, found before serving */
-export class TenantsUnrecoverable extends Data.TaggedError('TenantsUnrecoverable')<{
-  readonly message: string
-}> {}
-
-/** the tenant an anonymous visitor is offered a way into is not there to be offered */
-export class DefaultTenantUnavailable extends Data.TaggedError('DefaultTenantUnavailable')<{
-  readonly message: string
-}> {}
-
-/** the tenants anybody can currently sign in to */
-const liveTenants = db.query((k) =>
-  k
-    .selectFrom('Tenant')
-    .select(['id', 'slug'])
-    .where('enabled', '=', true)
-    .where((eb) => eb.or([eb('expiresAt', 'is', null), eb('expiresAt', '>', sql<Date>`now()`)]))
-    .orderBy('slug')
-    .execute(),
-)
-
 /**
- * Checked once, before the port binds.
+ * Looked at once, before the port binds.
  *
- * A recovery account without an address (an upgraded database whose seed has
- * not run yet) or without a password leaves a tenant nobody can recover. The
- * order a deployment follows is migrate, then seed, then start; a production
- * process that finds the seed step skipped refuses to start and says which
- * tenant and what to run. Development warns and serves.
+ * An institution whose own account cannot sign in - it never set a password,
+ * lost its address, or its door is out of service - has nobody who could put
+ * anything right in it. That is one institution's trouble: it is named, with
+ * what to run, and the others are served. A deployment with no institution yet
+ * is served too, since that is how the first is made: by a command beside it.
  */
 export const recoveryBootCheck: Layer.Layer<
   never,
   never,
-  Orm | AuthConfig | LoginDrivers | Secrets | PublicOriginResolver | Assembled
+  Orm | LoginDrivers | Secrets | PublicOriginResolver | Assembled
 > = Layer.effectDiscard(
   Effect.gen(function* () {
     const assembled = yield* Assembled
-    const config = yield* AuthConfig
     const drivers = yield* LoginDrivers
     const readiness = yield* makeReadiness
     const withDb = yield* withDatabase
-    // A deployment whose default tenant is missing - never seeded, or the
-    // name mistyped - serves a sign-in page with no way in and says nothing.
-    // Checking only the tenants that exist passes vacuously on a database
-    // with none, which is exactly the one that was never seeded.
-    yield* assembled.register({
-      name: 'auth/default-tenant',
-      run: withDb(
-        Effect.gen(function* () {
-          const live = yield* liveTenants.pipe(Effect.orDie)
-          if (live.some((tenant) => tenant.slug === config.defaultTenantSlug)) return
-          const said =
-            `QUALY_DEFAULT_TENANT names tenant ${config.defaultTenantSlug}, which does not exist, ` +
-            'is disabled or has expired, so the sign-in page offers no way in; ' +
-            'create it with `pnpm seed` (deploy/README.md), or name a live tenant'
-          if (config.strictBoot === true) {
-            return yield* Effect.fail(new DefaultTenantUnavailable({ message: said }))
-          }
-          yield* Effect.logWarning(said)
-        }),
-      ),
-    })
     yield* assembled.register({
       name: 'auth/recovery-channel',
       run: withDb(
         Effect.gen(function* () {
           const doorTypes = recoveryDoorTypes(yield* drivers.all)
-          const stranded: string[] = []
-          for (const tenant of yield* liveTenants.pipe(Effect.orDie)) {
-            const intact = yield* recoveryChannelIntact(tenant.id, doorTypes, readiness).pipe(
-              Effect.orDie,
+          const live = yield* liveTenants().pipe(Effect.orDie)
+          if (live.length === 0)
+            return yield* Effect.logInfo(
+              'no institution is open to anybody yet; `qualy tenant create` makes one, and `qualy tenant enable` opens it',
             )
-            if (!intact) stranded.push(tenant.slug)
+          for (const { id, slug } of live) {
+            if (yield* recoveryChannelIntact(id, doorTypes, readiness).pipe(Effect.orDie)) continue
+            yield* Effect.logWarning(
+              `the system account of ${slug} cannot sign in: it has no password yet, or its way in ` +
+                `is out of service; \`qualy tenant admin ${slug}\` gives a link to set one`,
+            ).pipe(Effect.annotateLogs({ tenant: slug }))
           }
-          if (stranded.length === 0) return
-          const said =
-            `tenant ${stranded.join(', ')} cannot be recovered: its system account has no email, ` +
-            'no password at the password door, or the door is out of service; ' +
-            'set QUALY_ADMIN_EMAIL and QUALY_ADMIN_PASSWORD and run `pnpm seed`'
-          if (config.strictBoot === true) {
-            return yield* Effect.fail(new TenantsUnrecoverable({ message: said }))
-          }
-          yield* Effect.logWarning(said)
         }),
       ),
     })

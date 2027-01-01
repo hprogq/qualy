@@ -7,6 +7,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./address": "./src/address.ts",
     "./local": "./src/local.ts",
     "./readiness": "./src/readiness.ts",
     "./client-assembly": "./src/client-assembly.ts",
@@ -26,7 +27,8 @@
     "./locale": "./src/locale.ts",
     "./live-seats": "./src/live-seats.ts",
     "./live-socket": "./src/live-socket.ts",
-    "./live-socket-server": "./src/live-socket-server.ts"
+    "./live-socket-server": "./src/live-socket-server.ts",
+    "./testkit": "./src/testkit.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",

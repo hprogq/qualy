@@ -50,7 +50,6 @@ beforeAll(async () => {
   const authConfig = Layer.succeed(
     AuthConfig,
     AuthConfig.of({
-      defaultTenantSlug: slug,
       sessionTtlSeconds: 3600,
       secureCookies: false,
       sessionCookieName: 'qualy_session',

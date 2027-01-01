@@ -6,6 +6,7 @@ import { Effect } from 'effect'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 import { CaptchaRequired } from '@qualy/plugin-captcha/contract'
 import { registerCaptchaProvider, type CaptchaClientState } from '@qualy/plugin-captcha/client'
+import * as m from '#messages'
 
 // The screens mail links lead to. What they must get right is what they send:
 // the token from the fragment, nothing when two new passwords differ, and a
@@ -177,6 +178,52 @@ describe('a forgotten password', () => {
     await expect.element(page.getByLabelText('邮箱')).toBeInTheDocument()
     await expect.element(page.getByTestId('reset-expired')).not.toBeInTheDocument()
     expect(inspect).toHaveBeenCalledTimes(1)
+  })
+})
+
+// handed over by whoever made the account, to somebody who has never been here
+describe('a first password', () => {
+  const opened = (stubs: Record<string, unknown>) =>
+    renderScreen({
+      client: client({ auth: stubs }),
+      route: '/reset-password#token=first-token&first=1',
+      children: <ResetPasswordPage />,
+    })
+
+  it('says whose account it is, sets it, and says what to sign in with', async () => {
+    const redeem = vi.fn(() => Effect.succeed({ ok: true as const }))
+    await opened({
+      createPasswordResetInspection: () =>
+        Effect.succeed({ ok: true as const, first: { email: 'dean@law.edu' } }),
+      createPasswordResetAssessment: () =>
+        Effect.succeed({ checks: { length: true, impersonal: true, unguessable: true } }),
+      createPasswordResetRedemption: redeem,
+    })
+    const email = 'dean@law.edu'
+    await expect.element(page.getByText(m.reset_firstHint({ email }))).toBeInTheDocument()
+    // it was not asked for here, and nothing on the page says it was forgotten
+    await expect
+      .element(page.getByRole('heading', { level: 1 }))
+      .toHaveTextContent(m.reset_firstTitle())
+    await page.getByLabelText('新密码', { exact: true }).fill('quiet river stones')
+    await page.getByLabelText('再次输入新密码').fill('quiet river stones')
+    await page.getByRole('button', { name: '设置密码' }).click()
+    await expect.element(page.getByTestId('reset-done')).toBeInTheDocument()
+    await expect.element(page.getByText(m.reset_firstDoneBody({ email }))).toBeInTheDocument()
+    expect(redeem).toHaveBeenCalledWith({
+      payload: { token: 'first-token', password: 'quiet river stones' },
+    })
+  })
+
+  it('offers no other link once it is spent: nobody can ask this page for one', async () => {
+    await opened({
+      createPasswordResetInspection: () =>
+        Effect.fail(apiError('AUTH_CHALLENGE_INVALID', undefined)),
+    })
+    await expect.element(page.getByTestId('reset-expired')).toBeInTheDocument()
+    await expect.element(page.getByText(m.reset_firstExpired())).toBeInTheDocument()
+    expect(page.getByRole('button', { name: '重新获取链接' }).elements()).toHaveLength(0)
+    await expect.element(page.getByText(m.reset_back())).toBeInTheDocument()
   })
 })
 

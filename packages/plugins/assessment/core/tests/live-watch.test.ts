@@ -138,7 +138,6 @@ describe.runIf(postgresAvailable)('the batch live channel, as served', () => {
     const authConfig = Layer.succeed(
       AuthConfig,
       AuthConfig.of({
-        defaultTenantSlug: 'live-watch',
         sessionTtlSeconds: 3600,
         secureCookies: false,
         sessionCookieName: COOKIE,

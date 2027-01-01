@@ -20,6 +20,7 @@ const frames: RouteFrames = {
   Surface: Frame,
   Missing: Frame,
   NotFound: Frame,
+  Nowhere: () => null,
   Empty: Frame,
 }
 const page = (id: string, path: string, layout = 'shell/v1') => ({ id, path, layout })
@@ -130,6 +131,45 @@ describe('server-owned plugin route assembly', () => {
     const tree = routes(manifest([], []))
     expect(last(tree, '/').Component).toBe(frames.Empty)
     expect(last(tree, '/anything').Component).toBeTypeOf('function')
+  })
+
+  const statusOf = async (tree: ReturnType<typeof routes>, address: string) => {
+    const loader = last(tree, address).loader
+    if (typeof loader !== 'function') return 200
+    const answer = (await loader({
+      request: new Request(`http://localhost${address}`),
+      url: new URL(`http://localhost${address}`),
+      pattern: '*',
+      params: {},
+      context: new RouterContextProvider(),
+    })) as { init?: { status?: number } } | null
+    return answer?.init?.status ?? 200
+  }
+
+  it('leaves a page at the origin where it is, and finds nothing else at the way in', async () => {
+    const doorway = page('auth/institutions', '/', 'blank/v1')
+    const tree = routes({
+      ...manifest([doorway], ['blank/v1'], 'anonymous'),
+      elsewhere: { kind: 'entrance' },
+    })
+    expect(last(tree, '/').id).toBe('page:auth/institutions')
+    expect(await statusOf(tree, '/')).toBe(200)
+    const element = draw(last(tree, '/login').Component) as ReactElement<{ homePath?: string }>
+    expect([element.type, element.props.homePath]).toEqual([frames.NotFound, '/'])
+    expect(await statusOf(tree, '/login')).toBe(404)
+  })
+
+  it('answers every address of an institution that is not there with the way to the others', async () => {
+    const entrance = 'https://qualy.example.edu'
+    const tree = routes({
+      ...manifest([], [], 'anonymous'),
+      elsewhere: { kind: 'nowhere', entrance },
+    })
+    for (const address of ['/', '/login', '/assessment/batches/1']) {
+      const element = draw(last(tree, address).Component) as ReactElement<{ entrance?: string }>
+      expect([element.type, element.props.entrance]).toEqual([frames.Nowhere, entrance])
+      expect(await statusOf(tree, address)).toBe(404)
+    }
   })
 
   it.each(['/home', '/removed'])(

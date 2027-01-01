@@ -20,6 +20,7 @@ import {
   APP_SHELL,
   AUTHENTICATED,
   BLANK_SHELL,
+  ENTRANCE,
   PUBLIC,
   orgNodePicker,
   peoplePicker,
@@ -107,6 +108,16 @@ const plugin = Plugin.define(
   Settings.definitions({
     categories: Object.values(authTermCategories),
     settings: Object.values(authTermDefinitions),
+  }),
+  // the deployment's own address, which is no institution's: where one says
+  // which is theirs, and goes on to sign in there
+  Ui.page({
+    id: 'auth/institutions',
+    path: '/',
+    component: Ui.react('./client/InstitutionsPage'),
+    layout: BLANK_SHELL,
+    visibility: ENTRANCE,
+    title: text(m.institutions_title),
   }),
   Ui.page({
     // the page the browser sends an anonymous visitor to sign in at, by id

@@ -1,3 +1,4 @@
+import { servedAt } from '@qualy/api-kit/testkit'
 import { createServer as createPlainServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { NodeHttpServer } from '@effect/platform-node'
@@ -29,8 +30,8 @@ import { makeOutbound } from '../src/server/outbound.ts'
 import { AuthConfig } from '../src/server/auth-config.ts'
 import { layer as signInLayer } from '../src/server/sign-in.ts'
 import { layer as sessionLayer, viewerLayer } from '../src/server/session.ts'
-import { singleTenantLayer } from '../src/server/tenancy.ts'
-import { singleOriginLayer } from '../src/server/public-origin.ts'
+import { addressedTenantLayer } from '../src/server/tenancy.ts'
+import { tenantOriginLayer } from '../src/server/public-origin.ts'
 import { flowCookieNameFor } from '../src/server/session-cookie.ts'
 import { HARD_LIMITS } from '../src/server/limiter.ts'
 import { authClosure } from './support/closure.ts'
@@ -144,17 +145,16 @@ beforeAll(async () => {
   const authConfig = Layer.succeed(
     AuthConfig,
     AuthConfig.of({
-      defaultTenantSlug: 'default',
       sessionTtlSeconds: 3600,
       secureCookies: false,
       sessionCookieName,
-      publicUrl: origin,
+      addresses: { base: new URL(origin), atIp: 'law' },
     }),
   )
   const signIn = signInLayer.pipe(
     Layer.provide(captchaLayer),
     Layer.provide(secretsLayer),
-    Layer.provide(Layer.mergeAll(singleTenantLayer, singleOriginLayer)),
+    Layer.provide(Layer.mergeAll(addressedTenantLayer, tenantOriginLayer)),
     Layer.provide(authAuditLayer),
     Layer.provide(
       Layer.mergeAll(
@@ -180,7 +180,7 @@ beforeAll(async () => {
     ),
   )
   const application = HttpRouter.serve(HttpApiBuilder.layer(api).pipe(Layer.provide(handlers)), {
-    middleware: requestContext(),
+    middleware: requestContext({ addresses: servedAt('law') }),
   }).pipe(
     Layer.provide(signIn),
     Layer.provide(unusedEmailFlows),
@@ -195,7 +195,7 @@ beforeAll(async () => {
     Effect.gen(function* () {
       const tenantId = one<{ id: string }>(
         yield* runSql(
-          sql`insert into tenants (slug, name) values ('default','Default') returning id`,
+          sql`insert into tenants (slug, name) values ('law','Law School') returning id`,
         ),
       ).id
       const orgType = one<{ id: string }>(

@@ -70,7 +70,7 @@ export interface Renewing extends Pick<LoginSessionsShape, 'beginRenewal'> {
 
 export const makeRenewing = (
   { audit, drivers, limiter, secrets }: SignInDeps,
-  { bound, defaultTenant, loadUser, record }: SignInBasics,
+  { bound, tenantHere, loadUser, record }: SignInBasics,
   { completeLogin }: Pick<LoginSessionsShape, 'completeLogin'>,
 ): Renewing => {
   const writeOwn = makeWriteOwnCredential(audit)
@@ -78,7 +78,7 @@ export const makeRenewing = (
   /** what a ticket is for, while it is good for anything */
   const opened = Effect.fn('Auth.signIn.openRenewal')(
     function* (ticket: string) {
-      const tenant = yield* defaultTenant()
+      const tenant = yield* tenantHere()
       if (tenant === undefined) return yield* new SignInFlowRejected()
       const tenantId = tenant.id
       const said = yield* secrets

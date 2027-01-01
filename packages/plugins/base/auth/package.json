@@ -33,6 +33,10 @@
     "./client/DrawerAccount": "./src/client/DrawerAccount.tsx",
     "./client/DrawerIdentity": "./src/client/DrawerIdentity.tsx",
     "./client/DrawerSignOut": "./src/client/DrawerSignOut.tsx",
+    "./client/InstitutionsPage": {
+      "react-server": "./src/client/InstitutionsPage.server.tsx",
+      "default": "./src/client/InstitutionsPage.tsx"
+    },
     "./client/LoginPage": {
       "react-server": "./src/client/LoginPage.server.tsx",
       "default": "./src/client/LoginPage.tsx"

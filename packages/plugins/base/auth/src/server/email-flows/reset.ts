@@ -13,11 +13,18 @@ import { mailFor } from '../mail.ts'
 import { networkKeyOf } from '../network.ts'
 import { secretSubjectOf } from '../secret-subject.ts'
 import type { EmailBasics } from './basics.ts'
-import { digest, openChallenge, redeemChallenge, retireChallenges } from './challenges.ts'
+import {
+  digest,
+  openChallenge,
+  PASSWORD_LINKS,
+  redeemChallenge,
+  retireChallenges,
+} from './challenges.ts'
 import type { EmailDeps } from './deps.ts'
-import { personByVerifiedEmail, personOf } from './people.ts'
+import { markProven, type Person, personByVerifiedEmail, personOf } from './people.ts'
 
-// A forgotten password, set anew from a link.
+// A forgotten password, set anew from a link, and the first one of an account
+// nobody has signed in to yet, which the same page sets from a link of its own.
 
 /** how long somebody turned away for presenting a link twice at once is told to wait */
 const RETRY_SOON = 2
@@ -32,10 +39,13 @@ export interface PasswordReset {
     /** what the browser sent back after meeting a challenge */
     readonly captcha?: CaptchaProof
   }) => Effect.Effect<void, TooManyAttempts | CaptchaRequired>
-  /** whether a reset link would still be taken, without taking it */
+  /**
+   * Whether a link would still be taken, without taking it; and, where it sets
+   * the first password of an account, by which address that signs in.
+   */
   readonly inspectReset: (input: {
     readonly token: string
-  }) => Effect.Effect<void, ChallengeInvalid>
+  }) => Effect.Effect<{ readonly first?: { readonly email: string } }, ChallengeInvalid>
   /** the checks the password a reset link would set is held to, while it is typed */
   readonly assessReset: (input: {
     readonly token: string
@@ -54,6 +64,20 @@ export const makePasswordReset = (
   const { withDb, demoAccounts, tenants, limiter, captcha, scope } = deps
 
   /**
+   * Whether a link still stands for the person it was made for. A forgotten
+   * password is set only on an address proven theirs; a first one on the
+   * account as it was when the link was made, and where the link was mailed,
+   * only while that is still the address on file.
+   */
+  const stands = (
+    link: { readonly purpose: string; readonly targetEmail: string | null },
+    person: Person,
+  ) =>
+    link.purpose === 'activate'
+      ? person.email !== null && (link.targetEmail === null || link.targetEmail === person.email)
+      : person.emailVerifiedAt !== null
+
+  /**
    * The person a reset link is for and the door it would set a password
    * at, when redeeming it now would get that far; read, not taken. The
    * same conditions redeemReset holds a link to.
@@ -65,15 +89,13 @@ export const makePasswordReset = (
       const tenantId = tenant.value.id
       return yield* withDb(
         Effect.gen(function* () {
-          const open = yield* openChallenge(token, 'reset')
+          const open = yield* openChallenge(token, PASSWORD_LINKS)
           if (open === undefined || open.tenantId !== tenantId) return yield* new ChallengeInvalid()
           const person = yield* personOf(tenantId, open.userId)
-          if (person === undefined || person.emailVerifiedAt === null) {
-            return yield* new ChallengeInvalid()
-          }
+          if (person === undefined || !stands(open, person)) return yield* new ChallengeInvalid()
           const door = yield* passwordDoor(tenantId, person)
           if (door === undefined) return yield* new ChallengeInvalid()
-          return { tenantId, person, door }
+          return { tenantId, person, door, first: open.purpose === 'activate' }
         }),
       ).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error)))
     })
@@ -187,7 +209,7 @@ export const makePasswordReset = (
               if (person === undefined) return undefined
               // a shared demonstration account is never reset, and says so
               // to nobody: the answer is the one any other address gets
-              if (isDemoAccount(demoAccounts, person.email)) return undefined
+              if (isDemoAccount(demoAccounts, tenant.value.slug, person.email)) return undefined
               if ((yield* passwordDoor(tenantId, person)) === undefined) return undefined
               return yield* issueChallenge(tenantId, person.id, 'reset', null)
             }),
@@ -218,7 +240,8 @@ export const makePasswordReset = (
     }),
 
     inspectReset: Effect.fn('Auth.email.inspectReset')(function* ({ token }) {
-      yield* openReset(token)
+      const { person, first } = yield* openReset(token)
+      return first ? { first: { email: person.email! } } : {}
     }),
 
     assessReset: Effect.fn('Auth.email.assessReset')(function* ({ token, password }) {
@@ -251,14 +274,13 @@ export const makePasswordReset = (
           yield* inLock(
             tenantId,
             Effect.gen(function* () {
-              const taken = yield* redeemChallenge(token, 'reset')
+              const taken = yield* redeemChallenge(token, PASSWORD_LINKS)
               if (taken === undefined || taken.tenantId !== tenantId || taken.userId !== asked.id)
                 return yield* new ChallengeInvalid()
               const person = yield* personOf(tenantId, taken.userId)
               // the person may have lost the address the link went to since
-              if (person === undefined || person.emailVerifiedAt === null) {
+              if (person === undefined || !stands(taken, person))
                 return yield* new ChallengeInvalid()
-              }
               const door = yield* passwordDoor(tenantId, person)
               if (door === undefined || door.id !== askedAt.id) return yield* new ChallengeInvalid()
               // everywhere they were signed in ends: whoever else knew the
@@ -271,7 +293,10 @@ export const makePasswordReset = (
               // the password is set: every other reset link still open is
               // spent with this one, in the same lock, so two used at once
               // cannot both set it
-              yield* retireChallenges(tenantId, person.id, ['reset'])
+              yield* retireChallenges(tenantId, person.id, PASSWORD_LINKS)
+              // whoever followed a link out of a mail reads that address
+              if (taken.targetEmail !== null && person.emailVerifiedAt === null)
+                yield* markProven(tenantId, person.id, taken.targetEmail)
             }),
           )
         }),
