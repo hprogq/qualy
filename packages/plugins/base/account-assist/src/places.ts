@@ -22,4 +22,5 @@ export const accountPlaces = Assistant.here(account, {
   'auth/account-profile': { offers, asks: [roles] },
   'auth/account-security': { offers, asks: [safe] },
   'auth/account-activity': { offers, asks: [safe] },
+  'rbac/account-roles': { offers, asks: [roles] },
 })

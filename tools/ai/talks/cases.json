@@ -106,8 +106,26 @@
     "who": "reviewer",
     "page": "auth/account",
     "text": "我有哪些角色？",
-    "tools": ["read_own_account"],
+    "tools": ["list_own_permissions"],
+    "most": 2,
+    "card": true
+  },
+  {
+    "id": "permissions",
+    "who": "admin",
+    "page": "assessment/batches",
+    "text": "我都有什么权限？",
+    "tools": ["list_own_permissions"],
     "most": 2
+  },
+  {
+    "id": "permission-one",
+    "who": "reviewer",
+    "page": "assessment/batches",
+    "text": "我可以新建批次吗？",
+    "tools": [],
+    "most": 3,
+    "says": "没有"
   },
   {
     "id": "safe",

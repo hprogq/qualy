@@ -1,8 +1,8 @@
 {
   "cap_account": "Account look-up",
-  "cap_accountPurpose": "Look up one’s own account, roles, ways to sign in and sign-ins",
-  "cap_accountData": "One’s own account details, roles and sign-ins, without IP addresses",
-  "cap_accountOffers": "look up your account, roles and sign-ins",
+  "cap_accountPurpose": "Looks up the person’s own account: details, roles and permissions, ways to sign in and sign-ins",
+  "cap_accountData": "The person’s own account details, roles, permissions and sign-ins, without IP addresses",
+  "cap_accountOffers": "look up your account, permissions and sign-ins",
   "step_readingAccount": "Reading your account",
   "step_readAccount": "Read your account",
   "step_readingSignIns": "Reading your sign-ins",
@@ -36,7 +36,15 @@
   "ask_safe": "Is my account safe?",
   "ask_safeSays": "Please check my sign-ins, devices and account changes for anything unusual",
   "ask_safeHint": "Recent sign-ins, devices and changes",
-  "ask_roles": "Which roles do I have?",
-  "ask_rolesHint": "What they are and where they apply",
-  "here_account": "look up your account and sign-ins"
+  "ask_roles": "What am I allowed to do?",
+  "ask_rolesHint": "What you can get done, and for which units",
+  "here_account": "look up your account and sign-ins",
+  "step_readingRoles": "Looking at roles and permissions",
+  "step_readRoles": "Look at roles and permissions",
+  "step_roles": "{count, plural, one {# role} other {# roles}}",
+  "card_roles": "Roles and permissions",
+  "card_everywhere": "The whole institution",
+  "card_allPermissions": "All permissions",
+  "card_permissions": "{count, plural, one {# permission} other {# permissions}}",
+  "card_unitAndBelow": "{unit} and below"
 }

@@ -63,9 +63,17 @@ const stub = Layer.mergeAll(
   }),
   Layer.succeed(Rbac, {
     listUserRoles: note([
-      { roleName: '登记员', orgNodeName: '北区', coverage: 'subtree', scoped: false },
-      { roleName: '管理员', orgNodeName: null, coverage: null, scoped: false },
+      { roleId: 'r1', roleName: '登记员', orgNodeName: '北区', coverage: 'subtree', scoped: false },
+      { roleId: 'r2', roleName: '管理员', orgNodeName: null, coverage: null, scoped: false },
     ]),
+    listPermissions: () =>
+      Effect.succeed([
+        { code: 'a.read', name: literal('查看名册'), group: literal('名册') },
+        { code: 'a.edit', name: literal('修改名册'), group: literal('名册') },
+        { code: 'b.send', name: literal('发送通知'), group: literal('通知') },
+      ]),
+    getRolePermissions: (_: string, roleId: string) =>
+      Effect.succeed(roleId === 'r1' ? ['b.send', 'a.read'] : ['a.read', 'a.edit', 'b.send']),
   } as never),
 )
 const read = (name: string, given: object = {}) =>
@@ -86,7 +94,7 @@ const cardOf = (key: string, result: unknown) => {
 beforeAll(() => installProductMessages(path.resolve(import.meta.dirname, '../../../../..')))
 
 describe('one’s own account', () => {
-  it('is told as its pages show it, with the roles and how far each reaches', async () => {
+  it('is told as its pages show it', async () => {
     const said = await read('read_own_account')
     expect(said).toMatchObject({
       name: '林知远',
@@ -97,14 +105,41 @@ describe('one’s own account', () => {
         { way: '密码', stands: 'ready', lastUsed: '2026-05-10 07:30' },
         { way: '统一登录', stands: 'can-be-bound' },
       ],
-      roles: [
-        { role: '登记员', at: '北区', reaches: 'the-unit-and-below' },
-        { role: '管理员', reaches: 'everything' },
-      ],
     })
     const card = cardOf('own', said)
     expect(card).toContain('未验证')
     expect(card).toContain('统一登录')
+  })
+
+  it('says what each role allows, by what it is about, and where it holds', async () => {
+    const said = await read('list_own_permissions')
+    expect(said).toEqual({
+      roles: [
+        {
+          role: '登记员',
+          at: '北区',
+          reaches: 'the-unit-and-below',
+          permissions: [
+            { about: '名册', names: ['查看名册'] },
+            { about: '通知', names: ['发送通知'] },
+          ],
+        },
+        {
+          role: '管理员',
+          reaches: 'everything',
+          all: true,
+          permissions: [
+            { about: '名册', names: ['查看名册', '修改名册'] },
+            { about: '通知', names: ['发送通知'] },
+          ],
+        },
+      ],
+    })
+    const card = cardOf('roles', said)
+    expect(card).toContain('北区及下级单位')
+    expect(card).toContain('2 项权限')
+    expect(card).toContain('全部权限')
+    expect(card).not.toContain('密码')
   })
 
   it('has sign-ins by the days of whoever asks', async () => {

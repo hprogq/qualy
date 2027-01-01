@@ -1,8 +1,8 @@
 {
   "cap_account": "账号查询",
-  "cap_accountPurpose": "查询本人的账号资料、角色、登录方式和登录记录",
-  "cap_accountData": "本人的账号资料、角色和登录记录，不含 IP 地址",
-  "cap_accountOffers": "查询本人的账号、角色和登录记录",
+  "cap_accountPurpose": "查询本人的账号资料、角色和权限、登录方式和登录记录",
+  "cap_accountData": "本人的账号资料、角色、权限和登录记录，不含 IP 地址",
+  "cap_accountOffers": "查询本人的账号、权限和登录记录",
   "step_readingAccount": "正在查看账号",
   "step_readAccount": "查看账号",
   "step_readingSignIns": "正在查看登录记录",
@@ -36,7 +36,15 @@
   "ask_safe": "我的账号安全吗？",
   "ask_safeSays": "请根据登录记录、登录设备和账号变更，看看我的账号是否有异常",
   "ask_safeHint": "检查近期登录、设备和账号变更",
-  "ask_roles": "我有哪些角色？",
-  "ask_rolesHint": "各角色的名称和管理范围",
-  "here_account": "查询您的账号和登录记录"
+  "ask_roles": "我有哪些权限？",
+  "ask_rolesHint": "可以办理的事项和适用的单位",
+  "here_account": "查询您的账号和登录记录",
+  "step_readingRoles": "正在查看角色和权限",
+  "step_readRoles": "查看角色和权限",
+  "step_roles": "{count, number} 个角色",
+  "card_roles": "角色与权限",
+  "card_everywhere": "整个机构",
+  "card_allPermissions": "全部权限",
+  "card_permissions": "{count, number} 项权限",
+  "card_unitAndBelow": "{unit}及下级单位"
 }

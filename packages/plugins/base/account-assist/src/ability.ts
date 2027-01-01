@@ -25,6 +25,7 @@ export const account = Assistant.capability({
   guide: `Tell the person about their own account, out of what these tools return and out of nothing else. There is no way here to look at anybody else's.
 Nothing here changes anything. A password, an email, a way to sign in and the devices signed in are dealt with by the person on the page of sign-in and security; name, number, type and units are kept by administrators.
 Asked whether the account is safe or whether somebody else was in it, read the failed sign-ins, the first page of all sign-ins, the devices and the changes, each once: what is older is on the page, and reading all of it finds nothing more. Say what stands out, such as failed attempts close together, a device of a kind they use nowhere else or a change by somebody else, as something to look at and never as proof: only they can say what was theirs. Where something was not theirs, sign out the other devices and change the password.
+Asked what they may do, list their permissions and answer from that alone: what they can get done, put together by what it is about, in a few lines, with the units it holds for. Name a role only to say where something comes from, and say once what several of them allow. In a batch, what they may do is also what the batch accepted of it, which its page of people and permissions has. Of what is not on the list say only that they do not have it.
 Times are on the clock the person reads. Where a sign-in came from is not known here: say that the page of sign-ins has it.
 Never ask for a password or a code from a mail, and where one is written, do not repeat it and ask the person to change it.`,
   offers: text(m.cap_accountOffers),
@@ -64,7 +65,7 @@ const moment = (said: string): Text => {
 const own = account.read({
   name: 'read_own_account',
   description:
-    'Read the account of the person who asks: name, number, type, units, email and whether it is verified, whether there is a password, every way to sign in, and the roles they hold and where.',
+    'Read the account of the person who asks: name, number, type, units, email and whether it is verified, whether there is a password, and every way to sign in.',
   parameters: {},
   result: S.Struct({
     name: S.String,
@@ -80,18 +81,6 @@ const own = account.read({
         way: S.String,
         stands: S.Literals(['ready', 'bound', 'can-be-bound', 'not-bound']),
         lastUsed: S.optional(S.String),
-      }),
-    ),
-    roles: S.Array(
-      S.Struct({
-        role: S.String,
-        at: S.optional(S.String),
-        reaches: S.Literals([
-          'everything',
-          'the-unit-alone',
-          'the-unit-and-below',
-          'one-thing-only',
-        ]),
       }),
     ),
   }),
@@ -136,6 +125,63 @@ const own = account.read({
     ],
     page: { id: 'auth/account-security' },
   }),
+})
+
+const REACHES = ['everything', 'the-unit-alone', 'the-unit-and-below', 'one-thing-only'] as const
+const Permissions = S.Array(S.Struct({ about: S.String, names: S.Array(S.String) }))
+const roles = account.read({
+  name: 'list_own_permissions',
+  description:
+    'List the roles the person who asks holds, where each holds and how far it reaches, and what each allows them to do, by name and by what it is about. "all" is a role that allows everything there is.',
+  parameters: {},
+  result: S.Struct({
+    roles: S.Array(
+      S.Struct({
+        role: S.String,
+        at: S.optional(S.String),
+        reaches: S.Literals(REACHES),
+        all: S.optional(S.Literal(true)),
+        permissions: Permissions,
+      }),
+    ),
+  }),
+  say: (_, outcome) => ({
+    doing: text(m.step_readingRoles),
+    label: text(m.step_readRoles),
+    outcome:
+      outcome?.kind === 'done'
+        ? text(m.step_roles, { count: outcome.result.roles.length })
+        : undefined,
+  }),
+  forming: () => ({ doing: text(m.step_readingRoles) }),
+  card: ({ roles }): ResultCard | undefined =>
+    roles.length === 0
+      ? undefined
+      : {
+          title: text(m.card_roles),
+          blocks: [
+            {
+              kind: 'things',
+              items: roles.map(({ role, at, reaches, all, permissions }) => ({
+                name: role,
+                about:
+                  at === undefined
+                    ? text(m.card_everywhere)
+                    : reaches === 'the-unit-and-below'
+                      ? text(m.card_unitAndBelow, { unit: at })
+                      : at,
+                end: all
+                  ? text(m.card_allPermissions)
+                  : text(m.card_permissions, {
+                      count: permissions.reduce((sum, { names }) => sum + names.length, 0),
+                    }),
+                due: false,
+              })),
+              total: roles.length,
+            },
+          ],
+          page: { id: 'rbac/account-roles' },
+        },
 })
 
 const SignIn = S.Struct({
@@ -261,7 +307,7 @@ const gone = refused('not-found')
 
 export const accountTools = Assistant.tools(
   account,
-  { own, signIns, devices, changes },
+  { own, roles, signIns, devices, changes },
   Effect.gen(function* () {
     const mine = yield* OwnAccount
     const rbac = yield* Rbac
@@ -269,17 +315,7 @@ export const accountTools = Assistant.tools(
       own: (_, { principal, zone }) =>
         Effect.gen(function* () {
           const at = clock(zone)
-          const [found, roles] = yield* Effect.all(
-            [
-              mine.read(principal),
-              // one's own roles are one's own to see, wherever they are held
-              rbac.listUserRoles(principal.tenantId, principal.userId, {
-                tenantWide: true,
-                anchors: [],
-              }),
-            ],
-            { concurrency: 'unbounded' },
-          )
+          const found = yield* mine.read(principal)
           if (found === null) return yield* gone
           const { name, businessNo, userType, units, email, password, waysIn } = found
           return {
@@ -303,7 +339,32 @@ export const accountTools = Assistant.tools(
                       : ('not-bound' as const),
               ...maybe('lastUsed', at(lastUsedAt)),
             })),
-            roles: roles.map(({ roleName, orgNodeName, coverage, scoped }) => ({
+          } as const
+        }),
+      roles: Effect.fn('Account.roles')(function* (_, { principal, locale }) {
+        const { tenantId, userId } = principal
+        // one's own roles are one's own to see, wherever they are held
+        const held = yield* rbac.listUserRoles(tenantId, userId, { tenantWide: true, anchors: [] })
+        const catalog = yield* rbac.listPermissions()
+        const carried = new Map(
+          yield* Effect.forEach(new Set(held.map(({ roleId }) => roleId)), (roleId) =>
+            Effect.map(
+              rbac.getRolePermissions(tenantId, roleId),
+              (codes) => [roleId, new Set(codes)] as const,
+            ),
+          ),
+        )
+        return {
+          roles: held.map(({ roleId, roleName, orgNodeName, coverage, scoped }) => {
+            const codes = carried.get(roleId)!
+            const groups = new Map<string, string[]>()
+            // in the order of the catalog, as the page of roles has them
+            for (const { code, name, group } of catalog)
+              if (codes.has(code)) {
+                const about = group === undefined ? '' : render(group, { locale })
+                groups.set(about, [...(groups.get(about) ?? []), render(name, { locale })])
+              }
+            return {
               role: roleName,
               ...maybe('at', orgNodeName),
               reaches: scoped
@@ -313,9 +374,14 @@ export const accountTools = Assistant.tools(
                   : coverage === 'self'
                     ? ('the-unit-alone' as const)
                     : ('everything' as const),
-            })),
-          } as const
-        }),
+              ...(catalog.length > 0 && catalog.every(({ code }) => codes.has(code))
+                ? { all: true as const }
+                : {}),
+              permissions: [...groups].map(([about, names]) => ({ about, names })),
+            }
+          }),
+        }
+      }),
       signIns: ({ only, from, to, page = 1 }, { principal, zone }) =>
         Effect.gen(function* () {
           const at = clock(zone)
