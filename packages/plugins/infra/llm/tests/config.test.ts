@@ -200,34 +200,34 @@ describe('gateway configuration', () => {
 })
 
 describe('model profiles', () => {
-  it('sends personal data to no model, anywhere', () => {
+  it('sends people’s data to the models that were decided on for it, and to no other', () => {
     for (const profile of PROFILES) {
-      expect(permits(profile, 'development', 'personal')).toBe(false)
-      expect(permits(profile, 'production', 'personal')).toBe(false)
+      const decided = profile.provider !== 'openai'
+      expect(permits(profile, 'development', 'personal'), profile.code).toBe(decided)
+      expect(permits(profile, 'production', 'personal'), profile.code).toBe(decided)
     }
   })
 
   it('clears no model for production until its terms are recorded and it is approved, separately', () => {
     for (const profile of PROFILES) {
       expect(productionReady(profile)).toBe(
-        recordSettled(profile.provider) &&
-          profile.inference !== null &&
-          profile.production !== null &&
-          !profile.developmentOnly,
+        recordSettled(profile.provider) && profile.production !== null && !profile.developmentOnly,
       )
       if (profile.developmentOnly) expect(permits(profile, 'production', 'synthetic')).toBe(false)
-      // nothing is approved for production yet
-      expect(profile.production).toBeNull()
     }
+    const chosen = profileByCode('bailian/qwen4-max')!
+    expect(productionReady(chosen)).toBe(true)
+    expect(productionReady({ ...chosen, production: null })).toBe(false)
+    expect(productionReady({ ...chosen, provider: 'openai' })).toBe(false)
   })
 
-  it('settles the record of the provider in use, which is not yet an approval for production', () => {
-    expect(PROVIDER_RECORDS.bailian!.open).toEqual([])
-    expect(recordSettled('bailian')).toBe(true)
-    // nobody has read either of these
-    expect(recordSettled('tokenhub')).toBe(false)
+  it('has the terms of both providers in use, and of no other', () => {
+    for (const provider of ['bailian', 'tokenhub'] as const) {
+      expect(PROVIDER_RECORDS[provider]!.open).toEqual([])
+      expect(recordSettled(provider)).toBe(true)
+    }
     expect(recordSettled('openai')).toBe(false)
-    expect(productionReady(profileByCode('bailian/qwen4-max')!)).toBe(false)
+    // where inference runs is the provider's to say, and is not claimed here
     expect(profileByCode('bailian/qwen4-max')!.inference).toBeNull()
   })
 

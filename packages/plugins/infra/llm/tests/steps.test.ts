@@ -23,6 +23,7 @@ import {
   scriptedProvider,
   testAccess,
   testSettings,
+  withoutPeople,
   type ProviderReply,
 } from '../src/testkit/index.ts'
 import { feature, minutes, ok, rows, run } from './support/tenant.ts'
@@ -456,7 +457,7 @@ describe('what an institution is told of the steps', () => {
   })
 
   it('leaves out a step no model serves here, unless the ability is nothing without it', () => {
-    const blind = profileByCode('bailian/qwen3.5-ocr')!
+    const blind = withoutPeople('bailian/qwen3.5-ocr')
     // that one may have nothing about people: the letters are not located
     expect(
       destinations({
@@ -475,7 +476,7 @@ describe('what an institution is told of the steps', () => {
 
   it('holds each step to what its own data may be sent to', () => {
     // subjects are not about people, so they go where letters may not
-    expect(permits(profileByCode('bailian/qwen3.7-text-rerank')!, 'development', 'personal')).toBe(
+    expect(permits(withoutPeople('bailian/qwen3.7-text-rerank'), 'development', 'personal')).toBe(
       false,
     )
     expect(destinations()).toContain('bailian/qwen3.7-text-rerank')
@@ -483,7 +484,7 @@ describe('what an institution is told of the steps', () => {
 
   it('takes whatever is about people for made up where the deployment says so', () => {
     const plain = {
-      featureProfiles: new Map([['mail.sorting', profileByCode('tokenhub/hy4-flash')!]]),
+      featureProfiles: new Map([['mail.sorting', withoutPeople('tokenhub/hy4-flash')]]),
     }
     expect(terms(plain)).toBeUndefined()
     const told = terms({ ...plain, madeUp: true })

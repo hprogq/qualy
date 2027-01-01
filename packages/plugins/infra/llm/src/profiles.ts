@@ -138,6 +138,9 @@ const PROBED = '2026-12-19'
 // and again with pictures, long lists and other kinds of model
 const PROBED_READING = '2026-12-28'
 
+/** the day it was decided that the models of both providers serve production, people's data included (§32.142) */
+const APPROVED = { approvedAt: '2027-01-01' }
+
 const OPENAI_CNY_PER_USD = 7.2
 
 export const PROFILES: readonly ModelProfile[] = [
@@ -163,9 +166,9 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'cn-beijing',
     inference: null,
-    production: null,
+    production: APPROVED,
     probedAt: PROBED,
-    dataClasses: ['synthetic', 'public', 'tenant_content'],
+    dataClasses: ['synthetic', 'public', 'tenant_content', 'personal'],
     developmentOnly: false,
   },
   {
@@ -190,9 +193,9 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'cn-beijing',
     inference: null,
-    production: null,
+    production: APPROVED,
     probedAt: PROBED,
-    dataClasses: ['synthetic', 'public', 'tenant_content'],
+    dataClasses: ['synthetic', 'public', 'tenant_content', 'personal'],
     developmentOnly: false,
   },
   {
@@ -219,9 +222,9 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'cn-beijing',
     inference: null,
-    production: null,
+    production: APPROVED,
     probedAt: PROBED,
-    dataClasses: ['synthetic', 'public', 'tenant_content'],
+    dataClasses: ['synthetic', 'public', 'tenant_content', 'personal'],
     developmentOnly: false,
   },
   {
@@ -247,9 +250,9 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'ap-guangzhou',
     inference: null,
-    production: null,
+    production: APPROVED,
     probedAt: PROBED,
-    dataClasses: ['synthetic', 'public', 'tenant_content'],
+    dataClasses: ['synthetic', 'public', 'tenant_content', 'personal'],
     developmentOnly: false,
   },
   {
@@ -276,9 +279,9 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'ap-guangzhou',
     inference: null,
-    production: null,
+    production: APPROVED,
     probedAt: PROBED_READING,
-    dataClasses: ['synthetic', 'public', 'tenant_content'],
+    dataClasses: ['synthetic', 'public', 'tenant_content', 'personal'],
     developmentOnly: false,
   },
   {
@@ -305,9 +308,9 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'cn-beijing',
     inference: null,
-    production: null,
+    production: APPROVED,
     probedAt: PROBED_READING,
-    dataClasses: ['synthetic', 'public', 'tenant_content'],
+    dataClasses: ['synthetic', 'public', 'tenant_content', 'personal'],
     developmentOnly: false,
   },
   {
@@ -331,9 +334,9 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'cn-beijing',
     inference: null,
-    production: null,
+    production: APPROVED,
     probedAt: PROBED_READING,
-    dataClasses: ['synthetic', 'public', 'tenant_content'],
+    dataClasses: ['synthetic', 'public', 'tenant_content', 'personal'],
     developmentOnly: false,
   },
   {
@@ -357,9 +360,9 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'cn-beijing',
     inference: null,
-    production: null,
+    production: APPROVED,
     probedAt: PROBED_READING,
-    dataClasses: ['synthetic', 'public', 'tenant_content'],
+    dataClasses: ['synthetic', 'public', 'tenant_content', 'personal'],
     developmentOnly: false,
   },
   {
@@ -402,10 +405,10 @@ export type Environment = 'production' | 'development'
  * Whether a server in this environment may send this class of data to this
  * model.
  *
- * Personal data goes nowhere: no profile lists it, and lifting that is a
- * decision recorded in the design document, not a configuration change. A
- * deployment that has said it holds nothing but made-up people sends made-up
- * data, whatever it is about.
+ * What a model may be sent is decided in the design document (§32.142) and
+ * written into its profile, not a configuration change. A deployment that
+ * has said it holds nothing but made-up people sends made-up data, whatever
+ * it is about.
  */
 export const permits = (
   profile: ModelProfile,
@@ -420,18 +423,15 @@ export const permits = (
 
 /** whether a production server may use this model at all, before its endpoint is checked */
 export const productionReady = (profile: ModelProfile): boolean =>
-  !profile.developmentOnly &&
-  recordSettled(profile.provider) &&
-  profile.inference !== null &&
-  profile.production !== null
+  !profile.developmentOnly && recordSettled(profile.provider) && profile.production !== null
 
 /**
  * What a provider's data-processing terms say, as somebody read them.
  *
  * The facts a tenant is told before it turns models on, each as product
  * prose in both languages. A record is the reading of documents, not the
- * approval of a deployment: a profile still needs its own confirmed
- * inference scope and a separate production approval.
+ * approval of a deployment: a profile still needs its own approval for
+ * production.
  */
 export interface ProviderRecord {
   /** who the deployment contracts with for this service, as the terms name it */
@@ -499,7 +499,31 @@ export const PROVIDER_RECORDS: Readonly<Record<ProviderCode, ProviderRecord | nu
     version: 'bailian-2026-12-19',
     open: [],
   },
-  tokenhub: null,
+  tokenhub: {
+    recipient: text(m.provider_tokenhub_recipient),
+    service: text(m.provider_tokenhub_service),
+    accessRegion: text(m.provider_tokenhub_region),
+    storageRegion: text(m.provider_tokenhub_storage),
+    training: text(m.provider_tokenhub_training),
+    retention: text(m.provider_tokenhub_retention),
+    cache: text(m.provider_tokenhub_cache),
+    deletion: text(m.provider_tokenhub_deletion),
+    sources: [
+      {
+        title: '大模型服务平台 TokenHub 服务条款',
+        url: 'https://cloud.tencent.com/document/product/301/129852',
+        effective: '2026-12-31',
+      },
+      {
+        title: '大模型服务平台 TokenHub 常见问题',
+        url: 'https://cloud.tencent.com/document/product/1823/130104',
+        effective: null,
+      },
+    ],
+    reviewedAt: '2027-01-01',
+    version: 'tokenhub-2027-01-01',
+    open: [],
+  },
   openai: null,
 }
 

@@ -1,6 +1,6 @@
 import { Deferred, Effect, Layer, Redacted } from 'effect'
 import { HttpClient, HttpClientError, HttpClientResponse } from 'effect/http'
-import { profileByCode, type ProviderCode } from '../profiles.ts'
+import { profileByCode, type ModelProfile, type ProviderCode } from '../profiles.ts'
 import type { LlmSettings, ProviderAccess } from '../server/config.ts'
 
 // A stand-in for a model: a provider that answers over a scripted HttpClient.
@@ -15,16 +15,26 @@ export const testAccess: ProviderAccess = {
   apiKey: Redacted.make('k'),
 }
 
-/** what a deployment with one provider and nothing else said of it comes to */
+/** the model of this name as one that may have nothing about people */
+export const withoutPeople = (code: string): ModelProfile => {
+  const profile = profileByCode(code)!
+  return { ...profile, dataClasses: profile.dataClasses.filter((one) => one !== 'personal') }
+}
+
+/**
+ * What a deployment with one provider and nothing else said of it comes to.
+ * Its models may have nothing about people: a suite that sends such things
+ * says so, and what becomes of them elsewhere can be told.
+ */
 export const testSettings = (overrides: Partial<LlmSettings> = {}): LlmSettings => {
   const settings: LlmSettings = {
     environment: 'development',
     operator: undefined,
     madeUp: false,
-    defaultProfile: profileByCode('bailian/qwen4-max')!,
+    defaultProfile: withoutPeople('bailian/qwen4-max'),
     kindProfiles: {
-      embedding: profileByCode('bailian/qwen3.7-text-embedding')!,
-      rerank: profileByCode('bailian/qwen3.7-text-rerank')!,
+      embedding: withoutPeople('bailian/qwen3.7-text-embedding'),
+      rerank: withoutPeople('bailian/qwen3.7-text-rerank'),
     },
     featureProfiles: new Map(),
     spareProfiles: new Map(),
