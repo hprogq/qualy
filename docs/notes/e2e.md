@@ -5,7 +5,8 @@
 `tools/quality/e2e-stack.ts up` 在本机起一个完整部署:发布镜像(`pnpm release:build e2e`,Apple 芯片上加 `--platform linux/arm64`,
 amd64 在转译下 vite 构建段错误)+ `deploy/compose.yaml` + 本地 TLS 边缘(Caddy `tls internal`,因为生产进程拒绝非 https 的公网地址)+
 经 `deploy/demo/restore.sh` 导入的演示基线(与复原公开演示同一个脚本,五个账号用本实例固定的测试口令,口令不能含账号名,
-密码策略会拒)。每次 `up` 都从基线重置,约 25 秒。旅程在 `tools/e2e/*.journey.ts`,`vitest.e2e.config.ts` 串行执行:
+密码策略会拒)。机构的地址是 `https://dlufl.localhost:<端口>`,与真实部署一样按名称区分;2027-01-01 之前生成的基线里机构标识是
+`default`,要加 `--tenant default`。每次 `up` 都从基线重置,约 25 秒。旅程在 `tools/e2e/*.journey.ts`,`vitest.e2e.config.ts` 串行执行:
 
 | 旅程          | 走过的路                                                                                                                                                                                            |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -13,12 +13,14 @@ import { scoreByFormula } from './support/formula-chain.ts'
 //
 //   node tools/quality/release-smoke.ts <release>
 //
-// The image qualy-server:<release> must exist (pnpm release:build). In order: the database comes up; a server started before the migration job
-// refuses; the job applies the lineage and installs the image's web release
-// into the deployment's release store; a server started before the seed
-// refuses; the seed runs from this checkout through compose.seed.yaml;
-// deploy/upgrade.sh brings the first color up and it reports ready, serving
-// that release; the login document, the manifest and one hashed asset are served; a
+// The image qualy-server:<release> must exist (pnpm release:build). In order:
+// the database comes up; a server started before the migration job refuses;
+// the job applies the lineage and installs the image's web release into the
+// deployment's release store; deploy/upgrade.sh brings the first color up and
+// it reports ready with no institution in it yet, whose own address says so;
+// deploy/qualy.sh makes an institution, which is closed until it is opened and
+// then has an address of its own; its login document, its manifest and one
+// hashed asset are served there, and nothing at an address nobody has; a
 // server pointed at a store its release was never installed in refuses,
 // naming the job; the sandbox answers from inside the server container, as the
 // same release and with its language server ready, and is as sealed as it is
@@ -43,8 +45,6 @@ if (!release) {
 
 const project = `qualy-smoke-${process.pid.toString(36)}`
 const composeFile = path.join(repoRoot, 'deploy/compose.yaml')
-// what publishes the database on this host's loopback while the seed runs
-const seedComposeFile = path.join(repoRoot, 'deploy/compose.seed.yaml')
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'qualy-release-smoke-'))
 const envFile = path.join(work, 'smoke.env')
 
@@ -62,9 +62,13 @@ const freePort = (): Promise<number> =>
   })
 const bluePort = await freePort()
 const greenPort = await freePort()
-const seedPort = await freePort()
 const blue = `http://127.0.0.1:${String(bluePort)}`
 const green = `http://127.0.0.1:${String(greenPort)}`
+// the address the deployment is reached at, and the one its institution is:
+// nothing resolves them, and every request here says which it is for
+const ENTRANCE = 'qualy.invalid'
+const INSTITUTION = 'smoke'
+const HOST = `${INSTITUTION}.${ENTRANCE}`
 // the same image under a second name: an upgrade and a rollback need two
 // releases, and what differs between them is not what is under test
 const next = `${release}-next`
@@ -104,10 +108,9 @@ fs.writeFileSync(
     // and a key for resend, whichever of the two the manifest enables
     'QUALY_MAIL_RESEND_API_KEY=re_smoke_only',
     // the address it is reached at, which a production process needs to start
-    `QUALY_PUBLIC_URL=https://qualy.invalid`,
+    `QUALY_PUBLIC_URL=https://${ENTRANCE}`,
     `QUALY_PORT_BLUE=${String(bluePort)}`,
     `QUALY_PORT_GREEN=${String(greenPort)}`,
-    `QUALY_SEED_PORT=${String(seedPort)}`,
     ...(withEdge
       ? [
           'QUALY_PROXY=caddy',
@@ -138,20 +141,11 @@ interface Ran {
 }
 const compose = (
   args: readonly string[],
-  options: { input?: Buffer; timeoutMs?: number; seeding?: boolean } = {},
+  options: { input?: Buffer; timeoutMs?: number } = {},
 ): Ran => {
-  const files = options.seeding === true ? [composeFile, seedComposeFile] : [composeFile]
   const ran = spawnSync(
     'docker',
-    [
-      'compose',
-      '--project-name',
-      project,
-      ...files.flatMap((file) => ['--file', file]),
-      '--env-file',
-      envFile,
-      ...args,
-    ],
+    ['compose', '--project-name', project, '--file', composeFile, '--env-file', envFile, ...args],
     {
       cwd: repoRoot,
       env: { ...process.env, QUALY_ENV_FILE: envFile },
@@ -180,7 +174,7 @@ class SmokeFailed extends Error {}
 function refuse(line: string): never {
   throw new SmokeFailed(line)
 }
-const expectCode = (label: string, ran: Ran, want: number) => {
+const expectCode = (label: string, ran: Pick<Ran, 'code' | 'out'>, want: number) => {
   if (ran.code !== want)
     refuse(
       `${label}: exited ${String(ran.code)}, expected ${String(want)}:\n${ran.out.slice(-2000)}`,
@@ -204,9 +198,11 @@ const expectIn = (label: string, haystack: string, needle: string | RegExp) => {
 const probe = (
   url: string,
   timeoutMs = 10_000,
+  host = HOST,
 ): Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }> =>
   new Promise((resolve, reject) => {
-    const request = http.get(url, { agent: false, timeout: timeoutMs }, (response) => {
+    const options = { agent: false, timeout: timeoutMs, headers: { host } }
+    const request = http.get(url, options, (response) => {
       let body = ''
       response.setEncoding('utf8')
       response.on('data', (chunk: string) => (body += chunk))
@@ -228,7 +224,7 @@ const loginDocument = async (base: string, installed: string): Promise<string> =
     refuse(`GET / must redirect an anonymous visitor to sign in, got ${String(root.status)}`)
   const target = new URL(root.headers.location, base)
   if (target.origin !== base || target.pathname !== '/login')
-    refuse('GET / did not redirect to the login page of this deployment')
+    refuse('GET / did not redirect to the login page of this institution')
   const login = await probe(target.href)
   if (login.status !== 200) refuse(`GET /login status ${String(login.status)}`)
   expectIn('login cache policy', login.headers['cache-control'] ?? '', /\bno-store\b/)
@@ -365,47 +361,6 @@ try {
     step(`migrate: web release ${installed} installed into the deployment's store`)
   }
 
-  // --- a start before the seed: refused, naming the default tenant
-  {
-    const ran = compose(['run', '--rm', '--no-deps', 'tools'], { timeoutMs: 120_000 })
-    if (ran.code === 0) refuse('a server started before the seed did not refuse')
-    expectIn('start before seed', ran.out, 'QUALY_DEFAULT_TENANT')
-    step('a server started before the seed refuses, naming the default tenant')
-  }
-
-  // --- the seed, from this checkout, the way deploy/README.md runs it
-  {
-    expectCode(
-      'postgres published for the seed',
-      compose(['up', '-d', '--wait', 'postgres'], { seeding: true }),
-      0,
-    )
-    const seeded = spawnSync(
-      process.execPath,
-      [path.join(repoRoot, 'tools/fixtures/seed-cli.ts')],
-      {
-        // a directory with no .env in it: the seed takes only what it is given
-        cwd: work,
-        env: {
-          ...process.env,
-          DATABASE_URL: `postgres://qualy:smoke@127.0.0.1:${String(seedPort)}/qualy`,
-          QUALY_ADMIN_EMAIL: 'admin@qualy.invalid',
-          QUALY_ADMIN_PASSWORD: randomBytes(18).toString('base64url'),
-        },
-        encoding: 'utf8',
-        timeout: 120_000,
-      },
-    )
-    if (seeded.status !== 0) {
-      refuse(
-        `seed exited ${String(seeded.status)}:\n${`${seeded.stdout}${seeded.stderr}`.slice(-2000)}`,
-      )
-    }
-    expectIn('seed', seeded.stdout, 'seed complete: tenant +1')
-    expectCode('postgres unpublished', compose(['up', '-d', '--wait', 'postgres']), 0)
-    step('seed: the default tenant and its system account, then the database off the host again')
-  }
-
   // --- the edge, before anything serves: the maintenance page, as a first
   // deployment's snippet starts (deploy/README.md)
   if (withEdge) {
@@ -417,7 +372,8 @@ try {
         `\tadmin 127.0.0.1:${String(edgeAdminPort)}`,
         '\tauto_https off',
         '}',
-        `http://127.0.0.1:${String(edgePort)} {`,
+        // whatever name it is asked for, which is for the server to tell apart
+        `http://:${String(edgePort)} {`,
         '\tbind 127.0.0.1',
         '\timport /etc/caddy/qualy/upstream.caddy',
         '\thandle_errors 502 503 504 {',
@@ -475,6 +431,58 @@ try {
   }
   await waitReady('first start')
   await edgeOn('first start', bluePort)
+
+  // --- no institution yet: the deployment's own address says so, and there is
+  // nothing at any other
+  const listed = async () => {
+    const answer = await probe(`${blue}/api/auth/institutions`, undefined, ENTRANCE)
+    if (answer.status !== 200) refuse(`GET /auth/institutions status ${String(answer.status)}`)
+    return (JSON.parse(answer.body) as { institutions: { name: string; address: string }[] })
+      .institutions
+  }
+  {
+    const entrance = await probe(`${blue}/`, undefined, ENTRANCE)
+    if (entrance.status !== 200) refuse(`GET / at ${ENTRANCE} status ${String(entrance.status)}`)
+    expectIn('the entrance', entrance.body, `data-release="${installed}"`)
+    if ((await listed()).length !== 0) refuse('a new deployment lists an institution')
+    step('a deployment with no institution serves, and its own address lists none')
+    for (const [host, what] of [
+      [HOST, 'an address no institution has'],
+      [`127.0.0.1:${String(bluePort)}`, 'the address of the machine'],
+    ] as const) {
+      const answer = await probe(`${blue}/login`, undefined, host)
+      if (answer.status !== 404) refuse(`${what} answered ${String(answer.status)}, not 404`)
+      step(`${what}: 404`)
+    }
+  }
+
+  // --- the institution, made by the product's own commands on this host:
+  // closed until it is opened, and then at an address of its own
+  const ADMIN = 'admin@qualy.invalid'
+  {
+    const made = deployScript('qualy.sh', [
+      'tenant',
+      'create',
+      INSTITUTION,
+      '--name',
+      'Smoke Institution',
+      '--admin-email',
+      ADMIN,
+    ])
+    expectCode('qualy.sh tenant create', made, 0)
+    if ((await probe(`${blue}/login`)).status !== 404) refuse('a closed institution is reached')
+    step('qualy.sh tenant create: made, and closed')
+    const opened = deployScript('qualy.sh', ['tenant', 'enable', INSTITUTION])
+    expectCode('qualy.sh tenant enable', opened, 0)
+    expectIn('qualy.sh tenant enable', opened.out, `https://${HOST}`)
+    expectIn('qualy.sh tenant enable', opened.out, /\/reset-password#token=\S+/)
+    const [one, ...more] = await listed()
+    if (one?.address !== `https://${HOST}` || more.length > 0)
+      refuse(`the entrance lists ${JSON.stringify([one, ...more])}`)
+    const log = deployScript('qualy.sh', ['tenant', 'log', INSTITUTION])
+    expectIn('qualy.sh tenant log', log.out, /enable  by \S+@\S+/)
+    step(`qualy.sh tenant enable: open at https://${HOST}, listed, with who did it on record`)
+  }
 
   // --- what it serves: the release the job installed, the login document, an asset, the manifest
   {
@@ -570,18 +578,20 @@ try {
       'apps/cli/src/main.ts',
       'auth',
       'set-password',
+      '--tenant',
+      INSTITUTION,
       '--email',
-      'admin@qualy.invalid',
+      ADMIN,
       '--from-env',
       'SMOKE_PASSWORD',
     ])
     expectCode('auth set-password', ran, 0)
-    expectIn('auth set-password', ran.out, 'password for admin@qualy.invalid in default replaced')
+    expectIn('auth set-password', ran.out, `password for ${ADMIN} in ${INSTITUTION} set`)
     step('auth set-password: the system account given a password from the environment')
   }
 
   // --- which signs in with it, and scores somebody by a formula of its own
-  await scoreByFormula(blue, { email: 'admin@qualy.invalid', password }, step)
+  await scoreByFormula({ base: blue, host: HOST }, { email: ADMIN, password }, step)
 
   // --- an upgrade with a migration pending that does not roll out as
   // expand: refused, nothing changed. The one hidden is where the lineage

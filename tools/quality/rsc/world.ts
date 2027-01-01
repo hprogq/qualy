@@ -2,25 +2,29 @@ import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { repoRoot } from '../../lib/manifest.ts'
 import { sessionOf } from './reader.ts'
-import { accounts, type Scratch, site } from './run.ts'
+import { accounts, institution, type Scratch, site } from './run.ts'
 
 // What the run's scratch database holds: the accounts, and the batches made
 // through the business api.
 
 export const seedInto = (url: string) =>
   new Promise<void>((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(repoRoot, 'tools/fixtures/seed-cli.ts')], {
-      cwd: repoRoot,
-      env: {
-        PATH: process.env['PATH'],
-        DATABASE_URL: url,
-        QUALY_ADMIN_EMAIL: accounts.admin.email,
-        QUALY_ADMIN_PASSWORD: accounts.admin.password,
-        QUALY_SEED_DEMO: '1',
-        QUALY_DEMO_PASSWORD: accounts.student.password,
+    const child = spawn(
+      process.execPath,
+      [path.join(repoRoot, 'tools/fixtures/seed-cli.ts'), institution],
+      {
+        cwd: repoRoot,
+        env: {
+          PATH: process.env['PATH'],
+          DATABASE_URL: url,
+          QUALY_ADMIN_EMAIL: accounts.admin.email,
+          QUALY_ADMIN_PASSWORD: accounts.admin.password,
+          QUALY_SEED_DEMO: '1',
+          QUALY_DEMO_PASSWORD: accounts.student.password,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
       },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
+    )
     let output = ''
     child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()))
     child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()))

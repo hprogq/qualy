@@ -82,8 +82,7 @@ if (!keep) {
 // An old baseline can still contain the previous addresses. Fail before
 // starting the application rather than advertise accounts it cannot find.
 const expectedEmails = Object.values(accounts.presenters).map(({ email }) => email)
-const tenantSlug = process.env.QUALY_DEFAULT_TENANT || 'default'
-const foundEmails = execFileSync(
+const found = execFileSync(
   'docker',
   [
     'exec',
@@ -97,20 +96,29 @@ const foundEmails = execFileSync(
     '-XAt',
     '-v',
     'ON_ERROR_STOP=1',
-    '-v',
-    `tenant_slug=${tenantSlug}`,
+    '-F',
+    ' ',
     ...expectedEmails.flatMap((email, index) => ['-v', `email${index}=${email}`]),
   ],
   {
-    input: `select u.email from users u join tenants t on t.id = u.tenant_id where t.slug = :'tenant_slug' and u.deleted_at is null and u.email = any(array[${expectedEmails.map((_, index) => `:'email${index}'`).join(', ')}]);\n`,
+    input: `select t.slug, u.email from users u join tenants t on t.id = u.tenant_id where u.deleted_at is null and u.email = any(array[${expectedEmails.map((_, index) => `:'email${index}'`).join(', ')}]);\n`,
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'inherit'],
   },
-).trim()
-assertPresenterAccounts(accounts, foundEmails === '' ? [] : foundEmails.split('\n'))
+)
+  .trim()
+  .split('\n')
+  .filter(Boolean)
+  .map((line) => line.split(' ') as [string, string])
+assertPresenterAccounts(
+  accounts,
+  found.map(([, email]) => email),
+)
+// an older baseline has its institution under another name
+const [slug] = found[0]!
 
 // Sign in privately with the credentials used to generate the baseline.
-console.log('\nsign in at http://localhost:5180 with one of:')
+console.log(`\nsign in at http://${slug}.localhost:5180 with one of:`)
 for (const account of accounts.personas) {
   console.log(`  ${account.label}: ${account.email}`)
 }
@@ -127,6 +135,8 @@ const child = spawn(process.execPath, ['apps/server/src/dev/host.ts', '--inherit
     QUALY_STORAGE_DEFAULT_BACKEND: 'local',
     QUALY_STORAGE_LOCAL_ROOT: STORAGE,
     QUALY_DEMO_ACCOUNTS: '',
+    // a phone on this network has only the address of the machine to go by
+    QUALY_TENANT: slug,
   },
 })
 // the terminal's interrupt reaches the whole group; this only waits for it

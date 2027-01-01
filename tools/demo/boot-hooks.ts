@@ -18,8 +18,6 @@ export const BOOT_HOOKS: Readonly<Record<string, 'run' | 'skip'>> = {
   'captcha/provider': 'run',
   'rbac/permission-catalog': 'run',
   'auth/recovery-channel': 'run',
-  // reads the tenants: the one this run seeds is the one the sign-in page opens
-  'auth/default-tenant': 'run',
   'auth/public-origin': 'run',
   // reads stored entrance secrets and only logs what does not decrypt
   'auth/entrance-secrets': 'skip',

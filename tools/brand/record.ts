@@ -19,8 +19,8 @@ import { startQualyServer } from '../lib/qualy-server.ts'
 // ran past the threshold, the rest, the flight into the top bar.
 //
 // A design tool, run by hand: `pnpm brand:record`. It needs `pnpm build`,
-// the compose database with the seed applied, and QUALY_ADMIN_EMAIL /
-// QUALY_ADMIN_PASSWORD in .env - the same things `pnpm start` needs.
+// the compose database with an institution in it (`pnpm seed <slug>`), and
+// QUALY_TENANT naming it, QUALY_ADMIN_EMAIL and QUALY_ADMIN_PASSWORD in .env.
 
 // A port nobody holds, asked of the system rather than fixed: a run that
 // followed another too closely once found the previous server still
@@ -62,6 +62,8 @@ const env = (name: string): string => {
 
 // --- the server ------------------------------------------------------------
 
+// who an IP address is taken for; refused here rather than as a page not found
+env('QUALY_TENANT')
 const server = startQualyServer({ port: PORT })
 
 const stop = async () => {

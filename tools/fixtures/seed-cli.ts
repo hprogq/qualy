@@ -1,48 +1,58 @@
-// bootstrap runner over scripts/lib/seed.ts; the whole seed executes in one
-// transaction, so any failure aborts without partial writes. Credentials come
-// only from environment variables and are never logged.
+// An institution to work with, in the database DATABASE_URL names:
+//
+//   pnpm seed <slug> [name]
+//
+// Made by the product as `qualy tenant create` makes one (seed.ts), with an
+// administrator at QUALY_ADMIN_EMAIL; QUALY_SEED_DEMO=1 puts an example into
+// it. Credentials come only from environment variables and are never logged;
+// without QUALY_ADMIN_PASSWORD a link is printed to set one.
 //
 // It reads no file of its own. `pnpm seed` hands it this checkout's .env,
-// which is what a development machine wants; a deployment runs this file
-// directly with only what it is given (deploy/README.md), because a checkout
-// on a developer's machine keeps that developer's .env - QUALY_SEED_DEMO=1
-// among it - and a production seed must not pick any of it up.
+// which is what a development machine wants. A deployment does not use it: it
+// has `qualy tenant`, which comes with its image.
 import { Pool } from 'pg'
-import { productRootFor } from '@qualy/assembly'
-import { compileMessages } from '@qualy/message-build'
-import { installProductMessages } from '@qualy/text/node'
-import { manifestPath } from '../lib/manifest.ts'
-import { seed } from './seed.ts'
+import { openProduct } from '../lib/product.ts'
+import { seedDemo, seedInstitution } from './seed.ts'
 
-// the permission names it writes are said from the product's messages
-await compileMessages({ manifestPath: manifestPath() })
-await installProductMessages(productRootFor(manifestPath()))
+const [slug, name, ...more] = process.argv.slice(2)
+if (slug === undefined || slug.startsWith('-') || more.length > 0) {
+  console.error('usage: pnpm seed <slug> [name]')
+  process.exit(2)
+}
 
 const url = process.env.DATABASE_URL ?? 'postgres://qualy:qualy@localhost:5432/qualy'
-const pool = new Pool({ connectionString: url })
-const client = await pool.connect()
+// the example's role is given permissions, which are mirrored when a server boots
+const product = await openProduct({ url, hooks: ['rbac/permission-catalog'] })
 try {
-  await client.query('begin')
-  const report = await seed(client, {
-    demo: process.env.QUALY_SEED_DEMO === '1',
-    adminEmail: process.env.QUALY_ADMIN_EMAIL,
-    adminPassword: process.env.QUALY_ADMIN_PASSWORD,
-    resetAdminPassword: process.env.QUALY_RESET_ADMIN_PASSWORD === '1',
-    demoPassword: process.env.QUALY_DEMO_PASSWORD,
-  })
-  await client.query('commit')
-  const c = report.created
-  console.log(
-    `seed complete: tenant +${c.tenant}, org types +${c.orgTypes}, rules +${c.rules}, ` +
-      `root +${c.root}, user types +${c.userTypes}, provider +${c.provider}, ` +
-      `permissions +${c.permissions}, roles +${c.roles}, grants +${c.rolePermissions + c.userTypeGrants}, ` +
-      `assignments +${c.assignments}, admin ${report.admin}, demo ${report.demo}` +
-      (report.demo === 'created' ? ` (+${c.demoNodes} nodes, +${c.demoUsers} users)` : ''),
+  const made = await product.run(
+    seedInstitution({
+      slug,
+      name,
+      adminEmail: process.env.QUALY_ADMIN_EMAIL,
+      adminPassword: process.env.QUALY_ADMIN_PASSWORD,
+      resetAdminPassword: process.env.QUALY_RESET_ADMIN_PASSWORD === '1',
+    }),
   )
-} catch (error) {
-  await client.query('rollback')
-  throw error
+  console.log(`seed: ${slug} ${made.institution}, its administrator ${made.admin}`)
+  if (made.link !== undefined) console.log(`seed: a password is set at ${made.link}`)
 } finally {
-  client.release()
-  await pool.end()
+  await product.close()
+}
+
+if (process.env.QUALY_SEED_DEMO === '1') {
+  const pool = new Pool({ connectionString: url })
+  const client = await pool.connect()
+  try {
+    // in one transaction, so that an example is there whole or not at all
+    await client.query('begin')
+    const demo = await seedDemo(client, { slug, password: process.env.QUALY_DEMO_PASSWORD })
+    await client.query('commit')
+    console.log(`seed: the example has ${demo.nodes} unit(s) and ${demo.users} account(s) more`)
+  } catch (error) {
+    await client.query('rollback')
+    throw error
+  } finally {
+    client.release()
+    await pool.end()
+  }
 }

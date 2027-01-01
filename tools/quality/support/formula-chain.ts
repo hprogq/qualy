@@ -1,3 +1,4 @@
+import http from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 
 // One formula, from its text to somebody's result, through a deployment's own
@@ -42,39 +43,70 @@ function expectThat(holds: boolean, what: string, detail: string): asserts holds
   if (!holds) throw new ChainBroke(`${what}: ${detail}`)
 }
 
-/** the api as somebody signed in uses it */
-const signedIn = async (base: string, email: string, password: string) => {
-  const response = await fetch(`${base}/api/auth/local/local/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+/** where a deployment answers, and the name its institution is asked for by */
+export interface Reached {
+  readonly base: string
+  readonly host: string
+}
+
+/** node:http, because fetch sends the Host of the address it connects to and no other */
+const ask = ({ base, host }: Reached, method: string, route: string, body?: unknown, cookie = '') =>
+  new Promise<{ status: number; text: string; cookies: readonly string[] }>((resolve, reject) => {
+    const sent = body === undefined ? undefined : JSON.stringify(body)
+    const request = http.request(
+      `${base}/api${route}`,
+      {
+        method,
+        agent: false,
+        headers: {
+          host,
+          ...(cookie === '' ? {} : { cookie }),
+          ...(sent === undefined
+            ? {}
+            : {
+                'content-type': 'application/json',
+                'content-length': String(Buffer.byteLength(sent)),
+              }),
+        },
+      },
+      (response) => {
+        let text = ''
+        response.setEncoding('utf8')
+        response.on('data', (chunk: string) => (text += chunk))
+        response.on('end', () =>
+          resolve({
+            status: response.statusCode ?? 0,
+            text,
+            cookies: response.headers['set-cookie'] ?? [],
+          }),
+        )
+        response.on('error', reject)
+      },
+    )
+    request.on('error', reject)
+    request.end(sent)
   })
-  const text = await response.text()
-  if (response.status !== 200) throw new ChainBroke(`sign in: ${response.status} ${text}`)
+
+/** the api as somebody signed in uses it */
+const signedIn = async (at: Reached, email: string, password: string) => {
+  const answer = await ask(at, 'POST', '/auth/local/local/login', { email, password })
+  if (answer.status !== 200) throw new ChainBroke(`sign in: ${answer.status} ${answer.text}`)
   // whichever name this entry gives it; a browser would send it back as it is
-  const cookie = response.headers.getSetCookie().map((one) => one.split(';')[0]!)
+  const cookie = answer.cookies.map((one) => one.split(';')[0]!).join('; ')
   return {
     call: async <T>(method: string, route: string, body?: unknown): Promise<Answer<T>> => {
-      const answer = await fetch(`${base}/api${route}`, {
-        method,
-        headers: {
-          cookie: cookie.join('; '),
-          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      })
-      const said = await answer.text()
-      return { status: answer.status, body: said === '' ? null : JSON.parse(said), text: said }
+      const { status, text } = await ask(at, method, route, body, cookie)
+      return { status, body: text === '' ? null : JSON.parse(text), text }
     },
   }
 }
 
 export const scoreByFormula = async (
-  base: string,
+  at: Reached,
   account: { readonly email: string; readonly password: string },
   say: (line: string) => void,
 ): Promise<void> => {
-  const admin = await signedIn(base, account.email, account.password)
+  const admin = await signedIn(at, account.email, account.password)
   const tree = must(await admin.call<{ roots: string[] }>('GET', '/org/tree'), 'org tree')
   const rootNodeId = tree.roots[0]
   expectThat(rootNodeId !== undefined, 'org tree', 'the organisation has no root')

@@ -11,7 +11,7 @@
 
 import { Effect } from 'effect'
 import { Pool } from 'pg'
-import { seed as bootstrap } from '../fixtures/seed.ts'
+import { seedInstitution } from '../fixtures/seed.ts'
 import { demoUrl, describeTarget, requireEmpty } from './target.ts'
 import { runOverDemo, runSeedingHooks } from './runtime.ts'
 import { Timeline, rewrite } from './timeline.ts'
@@ -41,7 +41,7 @@ import { productRootFor } from '@qualy/assembly'
 import { compileMessages } from '@qualy/message-build'
 import { installProductMessages } from '@qualy/text/node'
 import { manifestPath } from '../lib/manifest.ts'
-import { demoAccountsFrom } from './accounts.ts'
+import { DEMO_TENANT, demoAccountsFrom } from './accounts.ts'
 
 const accounts = demoAccountsFrom(process.env)
 const url = demoUrl()
@@ -79,33 +79,28 @@ const pool = new Pool({ connectionString: url })
 const timeline = new Timeline(new Pool({ connectionString: url, max: 1 }))
 await timeline.begin()
 
-// the tenant, its root and its administrator: the bootstrap every
-// deployment starts from, in the summer before the first term
-const client = await pool.connect()
-let tenantId = ''
-let adminId = ''
-try {
-  await timeline.record(cst('2023-08-18T10:00:00'), async () => {
-    await client.query('begin')
-    // the school's own name, which the bootstrap keeps once a tenant has one
-    await client.query(`insert into tenants (slug, name) values ($1, '大连外国语大学')`, [
-      process.env.QUALY_DEFAULT_TENANT || 'default',
-    ])
-    await bootstrap(client, {
+// the institution, its root and its administrator: what every one begins with,
+// made by the product in the summer before the first term
+await timeline.record(cst('2023-08-18T10:00:00'), () =>
+  runOverDemo(
+    url,
+    seedInstitution({
+      slug: DEMO_TENANT,
+      name: '大连外国语大学',
       adminEmail: accounts.presenters.admin.email,
       adminPassword,
-    })
-    await client.query('commit')
-  })
-  tenantId = (await client.query<{ id: string }>('select id from tenants')).rows[0]!.id
-  adminId = (
-    await client.query<{ id: string }>('select id from users where email = $1', [
-      accounts.presenters.admin.email,
-    ])
-  ).rows[0]!.id
-} finally {
-  client.release()
-}
+    }) as Effect.Effect<unknown, unknown, never>,
+  ),
+)
+const [made] = (
+  await pool.query<{ tenant: string; admin: string }>(
+    `select t.id as tenant, u.id as admin from tenants t join users u on u.tenant_id = t.id
+      where t.slug = $1 and u.email = $2`,
+    [DEMO_TENANT, accounts.presenters.admin.email],
+  )
+).rows
+if (made === undefined) throw new Error(`the institution ${DEMO_TENANT} was not made`)
+const { tenant: tenantId, admin: adminId } = made
 
 const random = makeRandom(SEED)
 const admin = principalOf(tenantId, adminId)

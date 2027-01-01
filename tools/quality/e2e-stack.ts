@@ -3,12 +3,12 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { demoAccountsFrom } from '../demo/accounts.ts'
+import { DEMO_TENANT, demoAccountsFrom } from '../demo/accounts.ts'
 import { SELECTION_NAME } from '../demo/seed/selection/rules.ts'
 
 // A whole deployment on this machine, for the end-to-end journeys to walk.
 //
-//   node tools/quality/e2e-stack.ts up [--release <name>] [--baseline <dir>]
+//   node tools/quality/e2e-stack.ts up [--release <name>] [--baseline <dir>] [--tenant <slug>]
 //   node tools/quality/e2e-stack.ts down
 //
 // The release images (`pnpm release:build <name>`), deploy/compose.yaml, and
@@ -20,8 +20,11 @@ import { SELECTION_NAME } from '../demo/seed/selection/rules.ts'
 //
 // The baseline is `pnpm demo:seed` + `demo:snapshot` output (data/, not in
 // git); the passwords are this stack's own and fixed, so a journey can sign
-// in. `up` writes .qualy/e2e/stack.json with the address and the accounts;
-// the journeys read it (vitest.e2e.config.ts).
+// in. Its institution is reached at its own name beneath localhost, as one is
+// in a real deployment; a baseline from before institutions had addresses
+// holds it as `default`, which --tenant says. `up` writes
+// .qualy/e2e/stack.json with the address and the accounts; the journeys read
+// it (vitest.e2e.config.ts).
 
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 const work = path.join(repoRoot, '.qualy/e2e')
@@ -33,7 +36,8 @@ const EVERY_PROFILE = ['blue', 'green', 'tools', 'deploy'].flatMap((name) => ['-
 const edgeName = `${project}-edge`
 // the smoke's edge, by the same digest: a production process refuses a public
 // address that is not https, so this deployment has an edge in front of it
-// as a real one does - Caddy with a certificate of its own for localhost
+// as a real one does - Caddy with certificates of its own for localhost and
+// for every name beneath it
 const EDGE_IMAGE =
   'caddy:2.11.4-alpine@sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b'
 
@@ -117,6 +121,7 @@ const up = async (args: readonly string[]) => {
   const baseline = path.resolve(
     option(args, 'baseline') ?? path.join(repoRoot, 'data/demo-baseline'),
   )
+  const tenant = option(args, 'tenant') ?? DEMO_TENANT
   for (const file of ['qualy-demo.dump', 'storage.tar.gz']) {
     if (!fs.existsSync(path.join(baseline, file))) {
       refuse(`${baseline} has no ${file}; run pnpm demo:seed and demo:snapshot, or pass --baseline`)
@@ -129,9 +134,9 @@ const up = async (args: readonly string[]) => {
   fs.mkdirSync(work, { recursive: true })
   const bluePort = await freePort()
   const greenPort = await freePort()
-  const seedPort = await freePort()
   const edgePort = await freePort()
-  const base = `https://localhost:${String(edgePort)}`
+  const deployment = `https://localhost:${String(edgePort)}`
+  const base = `https://${tenant}.localhost:${String(edgePort)}`
   fs.writeFileSync(
     envFile,
     [
@@ -147,13 +152,13 @@ const up = async (args: readonly string[]) => {
       'QUALY_MAIL_SMTP_TLS=none',
       'QUALY_MAIL_SMTP_ALLOW_PLAINTEXT=1',
       'QUALY_MAIL_RESEND_API_KEY=re_e2e_only',
-      `QUALY_PUBLIC_URL=${base}`,
+      `QUALY_PUBLIC_URL=${deployment}`,
+      `QUALY_DEMO_TENANT=${tenant}`,
       `QUALY_DEMO_EMAIL_DOMAIN=${accounts.domain}`,
       // the edge stands on this network, and its forwarded headers are believed
       'QUALY_TRUSTED_PROXIES=172.30.55.0/24',
       `QUALY_PORT_BLUE=${String(bluePort)}`,
       `QUALY_PORT_GREEN=${String(greenPort)}`,
-      `QUALY_SEED_PORT=${String(seedPort)}`,
       'QUALY_PROXY=none',
       'QUALY_DRAIN_SECONDS=2',
       // an address plan of its own, clear of the smoke's and a deployment's
@@ -171,7 +176,7 @@ const up = async (args: readonly string[]) => {
   if (started.code !== 0) refuse(`postgres did not start:\n${started.out.slice(-2000)}`)
   fs.writeFileSync(
     path.join(work, 'Caddyfile'),
-    `{\n  auto_https disable_redirects\n}\nhttps://localhost {\n  tls internal\n  reverse_proxy server-blue:3000\n}\n`,
+    `{\n  auto_https disable_redirects\n}\nhttps://localhost, https://*.localhost {\n  tls internal\n  reverse_proxy server-blue:3000\n}\n`,
   )
   const edge = spawnSync(
     'docker',
@@ -255,4 +260,4 @@ const up = async (args: readonly string[]) => {
 const [command, ...rest] = process.argv.slice(2)
 if (command === 'up') await up(rest)
 else if (command === 'down') down()
-else refuse('usage: e2e-stack.ts up [--release <name>] [--baseline <dir>] | down')
+else refuse('usage: e2e-stack.ts up [--release <name>] [--baseline <dir>] [--tenant <slug>] | down')

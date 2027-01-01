@@ -317,22 +317,23 @@ jobs:
         env:
           DATABASE_URL: postgres://qualy:qualy@localhost:5432/qualy
         run: pnpm qualy deploy
-      # Migrate, seed, then start, as a deployment does: a production start
-      # refuses a database whose default tenant was never created. The same
-      # administrator is who the policy check below signs in as - the pages
-      # worth opening under an enforced policy are the signed-in ones (the
-      # only Workers in the tree are the code editor's, and worker-src is the
-      # directive most likely to be broken), and without one that check
-      # reached the login page alone and reported coverage it did not have.
-      - name: the default tenant and an administrator
+      # An institution, as a deployment makes one, and its administrator, who
+      # the policy check below signs in as: the pages worth opening under an
+      # enforced policy are the signed-in ones (the only Workers in the tree
+      # are the code editor's, and worker-src is the directive most likely to
+      # be broken), and without one that check reached the login page alone
+      # and reported coverage it did not have. The two checks come by an IP
+      # address, which is this institution's because QUALY_TENANT says so.
+      - name: an institution and its administrator
         env:
           DATABASE_URL: postgres://qualy:qualy@localhost:5432/qualy
           QUALY_ADMIN_EMAIL: admin@ci.example
           QUALY_ADMIN_PASSWORD: csp-smoke-only-admin
-        run: pnpm seed
+        run: pnpm seed ci
       - name: production boot serves the staged assembly
         env:
           DATABASE_URL: postgres://qualy:qualy@localhost:5432/qualy
+          QUALY_TENANT: ci
         run: node tools/quality/smoke-production.ts
       # the policy the shell sends is only known to be enforceable by a
       # browser running the page under it: chromium opens the boot graph
@@ -342,6 +343,7 @@ jobs:
           DATABASE_URL: postgres://qualy:qualy@localhost:5432/qualy
           QUALY_ADMIN_EMAIL: admin@ci.example
           QUALY_ADMIN_PASSWORD: csp-smoke-only-admin
+          QUALY_TENANT: ci
           # and it may not quietly fall back to the login page here
           CSP_REQUIRE_SIGNED_IN: '1'
         run: node tools/quality/check-csp-enforce.ts

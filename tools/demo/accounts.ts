@@ -37,6 +37,9 @@ const MAX_DOMAIN_LENGTH =
   )
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
+/** the institution the demonstration is of, by its slug: what it is seeded as, and looked for under */
+export const DEMO_TENANT = 'dlufl'
+
 /** One explicit receiving domain, independent of the site's public URL. */
 export const demoAccountsFor = (rawDomain: string) => {
   const domain = rawDomain.trim().toLowerCase()

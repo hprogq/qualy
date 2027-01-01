@@ -15,6 +15,9 @@ import { startQualyServer } from '../../lib/qualy-server.ts'
 export const benchDir = path.join(repoRoot, '.qualy', 'benchmarks')
 export const cli = path.join(repoRoot, 'apps/cli/src/main.ts')
 
+/** the one institution the benchmark has, which is who an IP address is taken for */
+export const BENCH_TENANT = 'benchmark'
+
 /** a socket of its own: a developer's sandbox is somebody else's */
 export const sandboxSocket = path.join(benchDir, 'sandbox.sock')
 
@@ -149,6 +152,7 @@ export const startServer = (options: {
       NODE_ENV: undefined,
       QUALY_MIGRATIONS: undefined,
       QUALY_CONFIG: options.manifest,
+      QUALY_TENANT: BENCH_TENANT,
       DATABASE_URL: options.databaseUrl,
       QUALY_SANDBOX_SOCKET: sandboxSocket,
       QUALY_LOG_FORMAT: 'json',

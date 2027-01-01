@@ -88,11 +88,15 @@ fi
 exit 0
 `
 
-// every server is ready, and says which web release it serves
+// every server is ready, says which web release it serves, and lists the
+// institutions it was given
 const FAKE_CURL = `#!/bin/sh
+printf '%s\\n' "$*" >> "$FAKE/curl.log"
 for url; do :; done
 case $url in
+  "\${FAKE_UNREACHED:-none}"*) exit 7 ;;
   */__qualy/release) printf '{"releaseId":"r_web"}\\n' ;;
+  */api/auth/institutions) printf '%s' "\${FAKE_INSTITUTIONS:-}" ;;
 esac
 exit 0
 `
@@ -162,6 +166,8 @@ describe('the demonstration baseline account domain', () => {
     if (domain !== undefined) {
       fs.appendFileSync(envFile, `QUALY_DEMO_EMAIL_DOMAIN=${domain}\n`)
     }
+    if (!/^QUALY_DEMO_TENANT=/m.test(envOf()))
+      fs.appendFileSync(envFile, 'QUALY_DEMO_TENANT=demo-campus\n')
     for (const account of ['ADMIN', 'STUDENT', 'CLASS_LEAD', 'COUNSELLOR', 'LEAD']) {
       fs.appendFileSync(envFile, `QUALY_BASELINE_PASSWORD_${account}=fixture-password-only\n`)
     }
@@ -194,7 +200,7 @@ describe('the demonstration baseline account domain', () => {
       ['lead', 'LEAD'],
     ]) {
       expect(asked).toContain(
-        `auth set-password --email ${local}@mail.example.test --from-env QUALY_BASELINE_PASSWORD_${variable}`,
+        `auth set-password --tenant demo-campus --email ${local}@mail.example.test --from-env QUALY_BASELINE_PASSWORD_${variable}`,
       )
     }
     expect(asked).not.toContain('fixture-password-only')
@@ -211,38 +217,31 @@ describe('the demonstration baseline account domain', () => {
     const ran = restore(domain)
     expect(ran.status, ran.stderr).toBe(0)
     expect(fs.readFileSync(path.join(fake, 'docker.log'), 'utf8')).toContain(
-      'auth set-password --email admin@mail.example.test --from-env QUALY_BASELINE_PASSWORD_ADMIN',
+      'auth set-password --tenant demo-campus --email admin@mail.example.test --from-env QUALY_BASELINE_PASSWORD_ADMIN',
     )
   })
 
-  it.each(['"demo-campus" # tenant comment', "'demo-campus'", 'demo-campus # tenant comment'])(
-    'checks the decoded tenant slug without treating it as shell syntax: %s',
+  it.each(['"other-campus" # its slug', "'other-campus'", 'other-campus # its slug'])(
+    "checks the decoded slug of the baseline's institution without treating it as shell syntax: %s",
     (tenant) => {
-      fs.appendFileSync(envFile, `QUALY_DEFAULT_TENANT=${tenant}\n`)
+      fs.appendFileSync(envFile, `QUALY_DEMO_TENANT=${tenant}\n`)
       const ran = restore('mail.example.test')
       expect(ran.status, ran.stderr).toBe(0)
-      expect(fs.readFileSync(path.join(fake, 'docker.log'), 'utf8')).toContain(
-        'sh mail.example.test demo-campus',
-      )
+      const asked = fs.readFileSync(path.join(fake, 'docker.log'), 'utf8')
+      expect(asked).toContain('sh mail.example.test other-campus')
+      expect(asked).toContain('auth set-password --tenant other-campus ')
     },
   )
 
-  it.each([
-    ['', 'default'],
-    ['""', 'default'],
-    ["''", 'default'],
-    [' # use the default tenant', 'default'],
-    ['"" # use the default tenant', 'default'],
-    ['" "', ' '],
-  ])(
-    'matches AuthConfig tenant fallback without trimming quoted spaces: %s',
-    (tenant, expected) => {
-      fs.appendFileSync(envFile, `QUALY_DEFAULT_TENANT=${tenant}\n`)
+  // whose baseline it is has to be said: there is no institution to fall back on
+  it.each(['', '""', "''", ' # which one', '"" # which one', '" "', 'Demo', 'demo--campus', 'a b'])(
+    'refuses a baseline of nobody in particular before contacting the deployment: %s',
+    (tenant) => {
+      fs.appendFileSync(envFile, `QUALY_DEMO_TENANT=${tenant}\n`)
       const ran = restore('mail.example.test')
-      expect(ran.status, ran.stderr).toBe(0)
-      expect(fs.readFileSync(path.join(fake, 'docker.log'), 'utf8')).toContain(
-        `sh mail.example.test ${expected}\n`,
-      )
+      expect(ran.status).toBe(1)
+      expect(ran.stderr).toContain('QUALY_DEMO_TENANT')
+      expect(fs.existsSync(path.join(fake, 'docker.log'))).toBe(false)
     },
   )
 
@@ -501,6 +500,34 @@ describe('moving the edge from one color to the other', () => {
     expect(asked()).not.toContain('server-blue sandbox-blue')
   })
 
+  // a color asked by this host's own address is nobody's: it is warmed up as
+  // its visitors come, at the deployment's name and at an institution's
+  it('warms the new color up by name, where somebody chooses and where somebody signs in', () => {
+    edgeOn(3001)
+    fs.appendFileSync(envFile, 'QUALY_PUBLIC_URL=https://qualy.example.test\n')
+    const listed = [
+      { name: 'Law, and Economics', address: 'https://law.qualy.example.test' },
+      { name: 'Arts', address: 'https://arts.qualy.example.test' },
+    ]
+    const ran = run('take_over green r3 blue', {
+      ...caddy,
+      FAKE_INSTITUTIONS: JSON.stringify({ institutions: listed }),
+    })
+    expect(ran.status, ran.stderr).toBe(0)
+    const visits = fs
+      .readFileSync(path.join(fake, 'curl.log'), 'utf8')
+      .split('\n')
+      .filter((line) => / -H Host: /.test(line))
+      .map((line) => line.replace(/^.* -H Host: /, ''))
+    expect(visits).toEqual([
+      'qualy.example.test http://127.0.0.1:3002/api/auth/institutions',
+      'qualy.example.test http://127.0.0.1:3002/login',
+      'qualy.example.test http://127.0.0.1:3002/api/app/manifest',
+      'law.qualy.example.test http://127.0.0.1:3002/login',
+      'law.qualy.example.test http://127.0.0.1:3002/api/app/manifest',
+    ])
+  })
+
   // sh has one namespace: a helper that assigned `release` or `target` once
   // upgraded a deployment to the release already serving, and wrote a file
   // path where a color belonged
@@ -513,6 +540,60 @@ describe('moving the edge from one color to the other', () => {
     )
     expect(ran.status, ran.stderr).toBe(0)
     expect(ran.stdout).toMatch(/r9 green blue$/)
+  })
+})
+
+describe("the product's own commands on a deployment", () => {
+  const qualy = (args: readonly string[], extra: Record<string, string> = {}) =>
+    run(`sh "$QUALY" ${args.join(' ')}`, { QUALY: path.join(ROOT, 'deploy/qualy.sh'), ...extra })
+
+  it('runs them as the release that serves, and says who is at the host', () => {
+    const ran = qualy(['tenant', 'set', 'law', '--name', "'Law, and Economics'"], {
+      SUDO_USER: 'dean',
+    })
+    expect(ran.status, ran.stderr).toBe(0)
+    const [asked, ...more] = fs
+      .readFileSync(path.join(fake, 'docker.log'), 'utf8')
+      .trimEnd()
+      .split('\n')
+    expect(more).toEqual([])
+    expect(asked).toMatch(
+      / run --rm --no-deps -T -e QUALY_OPERATOR=dean@\S+ tools node apps\/cli\/src\/main\.ts tenant set law --name Law, and Economics$/,
+    )
+  })
+
+  // a name of its own beneath the deployment's takes the name service, the
+  // edge and the certificate, and nothing else says which of them is missing
+  it('has the doctor ask for each listed institution where its people will', () => {
+    serverRuns('blue', 'r1')
+    fs.appendFileSync(envFile, 'QUALY_PUBLIC_URL=https://qualy.example.test\n')
+    // the certificate is read over the network, which a test does not have
+    fs.writeFileSync(path.join(fake, 'bin', 'openssl'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    const institutionsSaid = (extra: Record<string, string>) =>
+      run('sh "$DOCTOR"', { DOCTOR: path.join(ROOT, 'deploy/doctor.sh'), ...extra })
+        .stdout.split('\n')
+        .find((line) => / institutions /.test(line))
+    const listed = JSON.stringify({
+      institutions: ['law', 'arts'].map((slug) => ({
+        name: slug,
+        address: `https://${slug}.qualy.example.test`,
+      })),
+    })
+    expect(institutionsSaid({ FAKE_INSTITUTIONS: listed })).toMatch(/^PASS .* 2 listed/)
+    expect(
+      institutionsSaid({
+        FAKE_INSTITUTIONS: listed,
+        FAKE_UNREACHED: 'https://arts.qualy.example.test',
+      }),
+    ).toMatch(/^FAIL .*not reached over https: https:\/\/arts\.qualy\.example\.test$/)
+    expect(institutionsSaid({})).toMatch(/^WARN .*none is open and listed/)
+  })
+
+  it('says how it is used when nothing is asked of it', () => {
+    const ran = qualy([])
+    expect(ran.status).toBe(1)
+    expect(ran.stderr).toContain('usage: deploy/qualy.sh')
+    expect(fs.existsSync(path.join(fake, 'docker.log'))).toBe(false)
   })
 })
 

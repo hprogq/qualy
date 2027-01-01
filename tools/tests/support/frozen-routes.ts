@@ -39,6 +39,7 @@ export const FROZEN_ROUTES = [
   'POST /auth/providers/{providerId}/icon-uploads',
   'PUT /auth/providers/{providerId}/icon',
   'GET /auth/login-methods',
+  'GET /auth/institutions',
   'GET /auth/providers',
   'GET /auth/session',
   'POST /auth/local/{providerCode}/login',

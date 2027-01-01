@@ -10,6 +10,8 @@ const firstPort = Number(process.env['RSC_ACCEPTANCE_PORT'] ?? 3231)
 export const apiPort = firstPort
 export const hostPort = firstPort + 1
 export const site = `http://127.0.0.1:${hostPort}`
+/** the one institution of the run, which is who an IP address is taken for */
+export const institution = 'acceptance'
 
 const password = () => randomBytes(18).toString('base64url')
 export const accounts = {

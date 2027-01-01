@@ -19,6 +19,7 @@ import type { Pool } from 'pg'
 /** columns whose value is the moment a step happened, moved with the step */
 export const MOVED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   tenants: ['created_at', 'updated_at'],
+  tenant_operations: ['at'],
   auth_providers: ['created_at', 'updated_at'],
   auth_provider_user_types: ['created_at'],
   user_auth_bindings: ['bound_at'],

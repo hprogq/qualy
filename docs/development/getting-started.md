@@ -7,11 +7,15 @@
 ## 首次启动
 
 ```bash
-cp .env.example .env
+cp .env.example .env            # 填写 QUALY_ADMIN_EMAIL 和 QUALY_ADMIN_PASSWORD
 docker compose up -d
 pnpm install
+pnpm qualy database migrate     # 应用已提交的迁移
+pnpm seed law "Law School"      # 新建一个机构，标识为 law
 pnpm dev
 ```
+
+然后打开 `http://law.localhost:5180`，用上面的邮箱和密码登录。每个机构有自己的地址，`http://localhost:5180` 是选择机构的页面，见[机构](../architecture/tenancy.md)。用 IP 访问（例如手机）时，要在 `.env` 中设置 `QUALY_TENANT=law`。
 
 `pnpm dev` 启动开发监督者。后端由候选进程接力重载，Web 由独立 Vite 进程提供，浏览器通过 Vite 访问并把 `/api` 与 `/health` 反代给当前后端。详细行为见[开发态进程模型](runtime.md)。
 

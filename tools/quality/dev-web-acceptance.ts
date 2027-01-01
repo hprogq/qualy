@@ -49,6 +49,8 @@ for (const candidate of [apiPort, port]) {
 const scratch = await createTestContext('dev-web-acceptance')
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'qualy-dev-web-'))
 const site = `http://127.0.0.1:${String(port)}`
+/** the one institution of the run, which is who an IP address is taken for */
+const institution = 'acceptance'
 const account = { email: 'admin@example.edu', password: randomBytes(18).toString('base64url') }
 let backend: QualyServer | undefined
 let web: Child | undefined
@@ -65,7 +67,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, interr
 try {
   await compileMessages({ all: true })
   cancelled.signal.throwIfAborted()
-  await promisify(execFile)(process.execPath, [path.join(repoRoot, 'tools/fixtures/seed-cli.ts')], {
+  const seed = [path.join(repoRoot, 'tools/fixtures/seed-cli.ts'), institution]
+  await promisify(execFile)(process.execPath, seed, {
     cwd: repoRoot,
     timeout: 90_000,
     signal: cancelled.signal,
@@ -87,6 +90,7 @@ try {
       DATABASE_URL: scratch.url,
       NODE_ENV: 'development',
       QUALY_CONFIG: path.join(repoRoot, 'qualy.yml'),
+      QUALY_TENANT: institution,
     },
   })
   await backend.waitUntilReady()

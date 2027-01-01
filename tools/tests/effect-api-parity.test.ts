@@ -80,6 +80,10 @@ describe('the Effect api against the frozen surface', () => {
       // what the whole page reads, by the key of the plugin providing it
       'context',
       'contract',
+      // set where the address is no institution's: nothing of any is said there
+      'elsewhere',
+      // the page such an address opens on, by its id
+      'entrance',
       // the page somebody goes through before any other, by its id
       'first',
       'id',
@@ -89,6 +93,9 @@ describe('the Effect api against the frozen surface', () => {
       'identity',
       // whether that parameter stands in the query rather than in the path
       'in',
+      // which of the two it is: where the institutions are chosen from, or nowhere
+      'kind',
+      'kind',
       'layout',
       'layouts',
       // what kind of thing a page is about, and which of its parameters says

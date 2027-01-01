@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fixedScoring } from '@qualy/plugin-assessment/testkit'
 import { repoRoot } from '../../lib/manifest.ts'
 import type { Db } from './pg.ts'
-import { benchDir, cli, sandboxSocket } from './server.ts'
+import { BENCH_TENANT, benchDir, cli, sandboxSocket } from './server.ts'
 import { sessionCookieNames } from '../../../packages/plugins/base/auth/src/server/session-cookie.ts'
 
 /**
@@ -162,8 +162,10 @@ interface Tenant {
 }
 
 const tenantOf = async (db: Db): Promise<Tenant> => {
-  const [tenant] = await db.query<{ id: string }>(`select id from tenants where slug = 'default'`)
-  if (!tenant) throw new Error('the seed left no default tenant')
+  const [tenant] = await db.query<{ id: string }>(`select id from tenants where slug = $1`, [
+    BENCH_TENANT,
+  ])
+  if (!tenant) throw new Error(`the seed left no institution ${BENCH_TENANT}`)
   const [root] = await db.query<{ id: string }>(
     'select id from org_nodes where tenant_id = $1 and parent_id is null',
     [tenant.id],
@@ -486,11 +488,11 @@ export interface DatasetAudit {
  * The audit over the dataset, as the gate on what was built: it evaluates
  * every standing determination, four at a time, through the same sandbox.
  */
-const auditDataset = (databaseUrl: string, tenantId: string): DatasetAudit => {
+const auditDataset = (databaseUrl: string): DatasetAudit => {
   const { QUALY_MIGRATIONS: _migrations, ...inherited } = process.env
   const ran = spawnSync(
     process.execPath,
-    [cli, 'assessment', 'audit-scoring', '--tenant', tenantId],
+    [cli, 'assessment', 'audit-scoring', '--tenant', BENCH_TENANT],
     {
       cwd: repoRoot,
       encoding: 'utf8',
@@ -606,7 +608,7 @@ export const ensureDataset = async (options: {
         batches: { ...dataset.batches, [cellName(CONTROL_ITEMS, 'control')]: built.batch },
       }
     }
-    const audit = auditDataset(options.databaseUrl, dataset.tenantId)
+    const audit = auditDataset(options.databaseUrl)
     fs.writeFileSync(datasetFile, `${JSON.stringify(dataset, null, 2)}\n`)
     log(`dataset present, audit ${audit.verdict}`)
     return { dataset, audit, cookieName: signedIn.name }
@@ -647,7 +649,7 @@ export const ensureDataset = async (options: {
       )
     }
   }
-  const audit = auditDataset(options.databaseUrl, tenant.tenantId)
+  const audit = auditDataset(options.databaseUrl)
   const dataset: Dataset = {
     version: 1,
     recipe: RECIPE,

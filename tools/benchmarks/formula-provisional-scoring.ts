@@ -24,6 +24,7 @@ import {
   type PgStats,
 } from './support/pg.ts'
 import {
+  BENCH_TENANT,
   benchDir,
   cli,
   counterOf,
@@ -203,7 +204,7 @@ const main = async () => {
     ...inherited,
     DATABASE_URL: databaseUrl,
   })
-  runOrThrow('seed', path.join(repoRoot, 'tools/fixtures/seed-cli.ts'), [], {
+  runOrThrow('seed', path.join(repoRoot, 'tools/fixtures/seed-cli.ts'), [BENCH_TENANT], {
     ...inherited,
     DATABASE_URL: databaseUrl,
     QUALY_ADMIN_EMAIL: ADMIN_EMAIL,
