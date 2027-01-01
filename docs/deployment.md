@@ -196,7 +196,7 @@ host key(不用 runner 自带的 known_hosts)。发布制品(tag)与批准部署
 
 服务:
 
-- `postgres`(pgvector pg18):命名卷 `pg_data`;不发布端口,只在 compose 网络内可达(seed 时经 `compose.seed.yaml` 临时发布到本机回环地址)。
+- `postgres`(pgvector pg18):命名卷 `pg_data`;不发布端口,只在 compose 网络内可达。
   备份与恢复见 §3.3。
 - `migrate`(profile `deploy`):server 镜像跑 `deploy`,`docker compose run --rm migrate` 按需运行。先按 ledger 应用迁移
   (migrator 持数据库级 advisory lock,第二个 writer 排队后发现无事可做;失败的迁移不进 ledger,job 非零退出,旧 server 继续跑),
@@ -292,7 +292,7 @@ URL 原样交给驱动,应用连接池、迁移器与通知监听用的是同一
 
 ### 3.1 升级(2026-09-28 起双色零空窗)
 
-装入新 release 的镜像 → `deploy/upgrade.sh <release>`。首次部署先 `docker compose run --rm migrate` 与 seed,再跑同一条命令。
+装入新 release 的镜像 → `deploy/upgrade.sh <release>`。首次部署先 `docker compose run --rm migrate`,再跑同一条命令;没有机构时服务照常启动,随后用 `deploy/qualy.sh tenant create` 建立第一个。
 
 `upgrade.sh` 的顺序,每一步失败时服务中的那一色照旧服务:
 
@@ -382,7 +382,7 @@ release 写回 `.env`,并打出一行 `RECONCILED: …`;片段指向的那一色
 在 `QUALY_AUTH_PRIVATE_PROVIDER_ALLOWLIST` 里写它的主机名或网段(逗号分隔,缺省为空)。本机地址、link-local、云厂商 metadata
 地址无论是否写进去都连不到;格式不对的条目直接拒启。这份名单归部署,租户管理员改不了它。
 
-**演示账号**:`QUALY_DEMO_ACCOUNTS`(JSON 数组,每项 `email`、`password`、`label`)只给公开演示部署用。登录页会列出这些账号,
+**演示账号**:`QUALY_DEMO_ACCOUNTS`(JSON 数组,每项 `tenant`、`email`、`password`、`label`)只给公开演示部署用。所属机构的登录页会列出这些账号,
 点一下即填好邮箱与密码;同时冻结它们的登录信息:本人与管理员都不能改密码、改邮箱、增删登录方式,找回密码对它们静默不发信
 (对外回答与其他地址一致)。格式不对即拒启;不设则两种行为都不存在。
 
@@ -398,11 +398,15 @@ release 写回 `.env`,并打出一行 `RECONCILED: …`;片段指向的那一色
 Resend 答 400/422 算这封信被拒,429/409/5xx/超时算暂不可用;401/403 等是 key 或发信域配置错,同样算不可用并记 error 日志。
 启动时不连中继:中继宕着不影响启动,第一封信会失败并记日志与指标 `qualy.mail.sent{outcome}`。
 
-**恢复账号与 seed**:租户与其系统账户(租户自救用、以邮箱 + 密码登录)由 seed 供给;镜像不含 seed,从同一 release 的源码检出对部署库执行
-`DATABASE_URL=… QUALY_ADMIN_EMAIL=… QUALY_ADMIN_PASSWORD=… node tools/fixtures/seed-cli.ts`(不用 `pnpm seed`:它读检出目录的 `.env`,
-开发机上那是开发机的设置;`seed-cli.ts` 自己不读任何文件,2026-09-28)。生产 server 在 Assembled 屏障检查每个存活租户的恢复通道,
-系统账户缺邮箱或缺密码即拒启并点名租户——顺序固定为 migrate → seed → boot。系统账户已有的邮箱与
-`QUALY_ADMIN_EMAIL` 不同时,seed 视为漂移并报错。
+**机构与系统账户**(2027-01-01 起,§32.148):机构由镜像自带的命令建立和管理,用 `deploy/qualy.sh tenant …` 执行,见
+[部署说明](../deploy/README.md)的 Institutions 一节和[机构](architecture/tenancy.md)。不再需要源码检出,也不再把数据库发布到端口。系统账户
+(机构自救用、以邮箱 + 密码登录)随机构建立,首次启用时给出设置密码的链接。server 启动时检查每个存活机构的恢复通道,系统账户缺邮箱或
+缺密码只记警告,并写明机构和要运行的命令,不影响其他机构。
+
+**机构地址**:每个机构的地址是 `QUALY_PUBLIC_URL` 前面加上它的标识,因此域名解析、边缘与证书都需要通配符,见
+[反向代理说明](../ops/reverse-proxy/README.md)的“机构地址”。IP 访问只有设置了 `QUALY_TENANT` 才能到达机构,健康检查和
+`/__qualy/release` 不受影响。
+
 **Web release 与开着的旧 tab**(2026-09-27 纠正 2026-09-17 的裁决):server 与 web release 仍是同一 deployment unit——镜像里带着
 构建它时的那个 release,不存在「只更新 server、复用旧 web」的部署。变的是 release 住在哪:09-17 定为「store 随镜像、只装当前 release」,
 当时只考虑了进程(一个进程一套 api 与一个 shell),没考虑还开着的浏览器——换镜像后旧 tab 的下一次请求带着旧 release id,新进程在自己的
@@ -538,8 +542,8 @@ current,旧镜像的 server 要这一步才肯启动;旧 release 已被保留策
 `tools/quality/release-smoke.ts <release>` 在一个一次性的 compose project 上驾驭 `deploy/compose.yaml` 与 `deploy/` 下的脚本
 (`QUALY_PROXY=none`,没有边缘代理,脚本直接问各色端口):
 postgres 起 → **未迁移就启动 server 必须被拒**(项 9 的另一半)→ `migrate`(迁移 + 把 web release 装进 `web_releases`)→
-未 seed 就启动必须被拒(点名 `QUALY_DEFAULT_TENANT`)→ 经 `compose.seed.yaml` 从本检出执行 seed → `upgrade.sh` 起第一色 →
-`/health/ready` → `/__qualy/release` 就是 `migrate` 装的那个 → shell / manifest / 哈希资源 →
+`upgrade.sh` 起第一色 → `/health/ready` → `/__qualy/release` 就是 `migrate` 装的那个 → 没有机构时选择页为空,不存在的机构地址和 IP 都答 404 →
+`deploy/qualy.sh tenant create` 新建(停用,地址仍是 404)→ `tenant enable` 启用并给出设置密码的链接 → 机构地址上的登录页 / manifest / 哈希资源 →
 **指向没装过本 release 的 store 启动必须被拒**(项 14)→ `qualy sandbox status` → 从沙箱内部核对隔离 → 第二次 `migrate` 报 up to date 且 release 已装 →
 `auth set-password` 从环境变量给系统账户设密码 → 以它登录,写一条公式、发布并计分 → 项 15 的升级与回滚(同一镜像另打一个 `-next` 标签当第二个 release)→
 `backup.sh` 备份、销库并清空附件、`restore.sh` 恢复到 ready 且数据与附件读回 → `down -v`,删掉 `-next` 标签。

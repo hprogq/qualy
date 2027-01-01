@@ -336,6 +336,20 @@ require_image() {
     refuse "no image qualy-server:$1 on this host; load or pull the release first"
 }
 
+# The name this deployment is reached by, as a browser sends it. A color asked
+# by this host's own address is at no institution's and answers that nothing is
+# there: only its health and its release are told to anybody.
+public_host() {
+  env_get QUALY_PUBLIC_URL | sed -e 's#^[a-z]*://##' -e 's#/.*$##'
+}
+
+# the addresses of the institutions a color lists, one to a line; none while
+# there are none, or when it is a release from before they had any
+institution_addresses() {
+  curl -fsS --max-time 10 -H "Host: $(public_host)" "$1/api/auth/institutions" 2> /dev/null |
+    tr ',' '\n' | sed -n 's/.*"address":"\([^"]*\)".*/\1/p'
+}
+
 # the web release a color serves, from its own probe
 served_release() {
   curl -fsS --max-time 5 "$1/__qualy/release" 2> /dev/null |
@@ -581,7 +595,7 @@ collect_web_releases() {
 # stops the new color and returns non-zero, and the caller puts the web
 # release store back.
 take_over() {
-  local target="$1" release="$2" previous="$3" was address serving drain
+  local target="$1" release="$2" previous="$3" was address serving drain site
   # A switch may succeed even if the old color cannot be stopped; its assets
   # must remain available until a later run confirms that it has drained.
   take_over_old_stopped=true
@@ -606,9 +620,13 @@ take_over() {
     abandon
     return 1
   fi
-  # the first requests pay for what the process loads lazily; better here
-  curl -fsS --max-time 10 "$address/" > /dev/null 2>&1 || true
-  curl -fsS --max-time 10 "$address/api/app/manifest" > /dev/null 2>&1 || true
+  # the first requests pay for what the process loads lazily; better here, and
+  # as a visitor makes them: to choose an institution, and to sign in to one
+  for site in $(public_host) $(institution_addresses "$address" | head -n 1); do
+    site=${site#*://}
+    curl -fsSL --max-time 10 -H "Host: $site" "$address/login" > /dev/null 2>&1 || true
+    curl -fsS --max-time 10 -H "Host: $site" "$address/api/app/manifest" > /dev/null 2>&1 || true
+  done
   serving=$(served_release "$address")
   say "$target is ready, serving web release $serving"
   if ! proxy_point "$address"; then

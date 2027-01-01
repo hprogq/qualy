@@ -90,6 +90,20 @@ if [ -n "$public" ] && [ "$(setting QUALY_PROXY caddy)" != none ]; then
     elif [ "$left" -lt 21 ]; then report WARN tls "$host's certificate ends in $left days"
     else report PASS tls "$host's certificate has $left days left"; fi
   fi
+  # each institution is at a name of its own beneath that one, which takes a
+  # wildcard in the name service, at the edge and in the certificate
+  sites=$(institution_addresses "$address")
+  missing=
+  for site in $sites; do
+    [ "$(served_release "$site")" = "$local_web" ] || missing="$missing $site"
+  done
+  if [ -n "$missing" ]; then
+    report FAIL institutions "not reached over https:$missing"
+  elif [ -n "$sites" ]; then
+    report PASS institutions "$(printf '%s\n' "$sites" | wc -l | tr -d ' ') listed, each at its own address"
+  else
+    report WARN institutions "none is open and listed (deploy/qualy.sh tenant list)"
+  fi
 else
   report PASS web "$active serves web release ${local_web:-nothing}"
 fi

@@ -67,9 +67,15 @@ sudo mkdir -p /etc/caddy/qualy
 echo 'error "maintenance" 503' | sudo tee /etc/caddy/qualy/upstream.caddy   # the site needs the snippet to load
 docker compose up -d postgres
 docker compose run --rm migrate          # applies the release's migrations and installs its web release, once
-# the seed, below
 deploy/upgrade.sh <release>              # starts blue, waits for it, points the edge at it
+deploy/qualy.sh tenant create law --name 'Law School' --admin-email dean@law.example.edu
+deploy/qualy.sh tenant enable law        # opens it, and prints the link its administrator sets a password by
 ```
+
+A deployment starts without an institution: its address says that none is
+open yet, and every other answers 404. Each institution is then at a name of
+its own beneath that address, which the name service, the edge and the
+certificate have to know as a wildcard (`ops/reverse-proxy/README.md`).
 
 Then check the edge: `QUALY_TRUSTED_PROXIES` in `.env` names the peer the
 container sees, the compose network's gateway (`.env.example` has it). Sign in
@@ -84,32 +90,6 @@ Do not run these commands from a development checkout's working copy against
 its own Docker: the deployment is its own project (`qualy-deployment`), but
 it still wants a host of its own.
 
-The tenant and its system account - the account the tenant recovers itself
-with, which signs in by email and password - are provisioned by the seed,
-run from a source checkout of the same release against the deployment's
-database (the image carries no seed). The database is on no port, so
-`compose.seed.yaml` publishes it on this host's loopback while the seed runs:
-
-```sh
-docker compose -f compose.yaml -f compose.seed.yaml up -d postgres
-DATABASE_URL=postgres://qualy:<POSTGRES_PASSWORD>@127.0.0.1:55432/qualy \
-  QUALY_ADMIN_EMAIL=… QUALY_ADMIN_PASSWORD=… node tools/fixtures/seed-cli.ts   # from the checkout
-docker compose up -d postgres                              # off the host again
-```
-
-Run the file itself, not `pnpm seed`: `pnpm seed` loads the checkout's own
-`.env`, which on a developer's machine is that machine's settings - a
-`QUALY_SEED_DEMO=1` there would seed demonstration people into production.
-The file reads only the environment it is given.
-
-Give the seed the same `QUALY_DEFAULT_TENANT` as `.env` if you set one: it
-creates the tenant by that name, and the server looks for it by that name.
-A production server refuses to start while the default tenant does not exist
-(never seeded, or the name differs), and while any tenant's system account
-has no email or no password at its door, and says which; the order is always
-migrate, then seed when it is needed, then start. A demonstration instance
-imports a baseline instead of seeding (`demo/README.md`).
-
 The first `migrate` builds the whole schema on the empty database. The
 server never migrates on its own: its production command keeps
 `QUALY_MIGRATIONS` off, and a start against a database that is behind its
@@ -117,6 +97,43 @@ release refuses with the pending migrations named. The same goes for the
 browser application: `migrate` installs the release's web bundle into the
 `web_releases` volume, and a server whose release is not the one installed
 there last refuses to start and says to run `migrate`.
+
+## Institutions
+
+Institutions are looked after here and nowhere else: there is no page for it
+and nothing on the network that could do it, so whoever can reach this host
+is who may. `qualy.sh` runs the product's own commands in a container of
+their own, as the release that serves; what was done to which institution and
+by whom is kept (`tenant log`).
+
+```sh
+deploy/qualy.sh tenant list                           # all of them, and how much each has used
+deploy/qualy.sh tenant show law                       # one: its address, its administrator, its limits
+deploy/qualy.sh tenant create law --name 'Law School' --admin-email dean@law.example.edu
+deploy/qualy.sh tenant enable law [--mail]            # opens it; the first time, with a link to set the password
+deploy/qualy.sh tenant disable law                    # nobody can sign in, and nothing is lost
+deploy/qualy.sh tenant set law --name … --slug … --expires 2027-12-31 --hidden --ai 60000 --storage 200GB
+deploy/qualy.sh tenant reset law --ai                 # counts from nothing again
+deploy/qualy.sh tenant admin law [--email …]          # another link, or another administrator's address
+deploy/qualy.sh tenant log [law]                      # who did what, and when
+deploy/qualy.sh tenant delete law                     # only one that was never used, and once it is closed
+```
+
+A new institution is closed until it is enabled, so that a mistake in it is
+seen before anybody else sees it; `create --now` does both. The link is good
+once and for 72 hours. Where somebody is at a terminal, `delete` asks for the
+slug again; in a script, `--confirm <slug>` says it. Each limit is an option
+of the plugin that holds the institution to it, and a command run without one
+names those there are.
+
+On a host the launcher deploys to, one line makes them as short as a service
+manager's:
+
+```sh
+printf '#!/bin/sh\nQUALY_ENV_FILE=/opt/qualy/.env exec /opt/qualy/current/deploy/qualy.sh "$@"\n' |
+  sudo install -m 755 /dev/stdin /usr/local/bin/qualy
+sudo qualy tenant list
+```
 
 ## Upgrading
 
@@ -154,11 +171,6 @@ proxy snippet and compares it with `QUALY_ACTIVE_COLOR`: a step stopped
 after moving the edge but before writing `.env` is noticed and recorded
 (`RECONCILED: ...` in the output); anything the snippet and the running
 containers cannot settle is refused for a person to look at.
-
-When the release notes say an upgrade needs the seed (the one that moved the
-password door to email sign-in does: the existing system account has no email
-until the seed gives it one), run `docker compose run --rm migrate` and the
-seed first, then `deploy/upgrade.sh`.
 
 `migrate` takes the database's migration lock, so a second copy waits and
 then finds nothing to do; a migration that fails is not recorded, the job

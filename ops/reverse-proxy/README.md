@@ -8,9 +8,24 @@ Caddy 模板对 GET 的 HTML 和 RSC 流启用 Brotli（质量级别 5）和 gzi
 
 生产主机 2026-11-10 的自定义构建保留了 Caddy 2.11.4、`caddy-dns/cloudflare` v0.2.4 和 `caddy-dns/tencentcloud` `723aebc4c1b0`，并加入 `ueffel/caddy-brotli` v1.7.0（`a11b086aedd96b143eb18ea6e84cedf909b1bd25`）。更新 Caddy 前应记录 `caddy build-info` 和 `caddy list-modules`，重新构建所有现用模块，使用服务的环境变量校验完整配置，并在替换二进制前保留可执行的回退副本；它还服务同机其他站点。
 
+## 机构地址
+
+每个机构的地址是站点地址前面加上它的标识，例如 `law.qualy.example.com`；站点地址本身是选择机构的页面。新建或改名机构时不需要改动反向代理，但以下三处要预先配置通配符：
+
+| 位置     | 配置                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 域名解析 | `*.qualy.example.com`，指向与站点地址相同的目标。已有的明确记录（例如文件域名 `files.qualy.example.com`）优先于通配符，不受影响                               |
+| 边缘     | EdgeOne 添加加速域名 `*.qualy.example.com`，缓存和加速规则与站点地址相同；规则按域名匹配的，要把通配符一并写上，文件域名保持原来的规则                        |
+| 证书     | 同时包含 `qualy.example.com` 和 `*.qualy.example.com`。通配符证书只能用 DNS 验证签发：Caddy 使用模板中的 `tls` 段和 DNS 服务商模块，EdgeOne 使用 DNS 委派验证 |
+
+- EdgeOne 的免费证书[支持通配符](https://edgeone.ai/document/54761)，CNAME 接入时须用 DNS 委派验证，有效期 90 天，到期前 15 天自动续期。委派用的 CNAME 记录要一直保留。
+- 浏览器直接上传到对象存储时，存储桶的跨域规则要允许机构地址，来源写 `https://*.qualy.example.com`；[每行只能有一个 `*`，每行一个来源](https://cloud.tencent.com/document/product/436/13318)，站点地址另写一行。
+- 第三方登录（CAS、GitHub、OIDC）回到机构自己的地址，要在对方登记机构地址的回调。修改机构标识以后需要重新登记。
+- 用 IP 访问时没有标识，只有设置了 `QUALY_TENANT` 才会到达机构，否则答 404。健康检查和 `/__qualy/release` 在任何地址都能访问。
+
 ## Caddy 自动 HTTPS
 
-公开站点只有一个明确主机名时，在 Caddyfile 中用这个主机名替换 `qualy.example.com`，通常即可使用 Caddy 的自动证书申请、续期和 HTTP 到 HTTPS 跳转，不需要 DNS 服务商 API。默认 HTTP-01 使用公网 TCP 80，TLS-ALPN-01 使用公网 TCP 443；DNS 托管在 DNSPod 或 Cloudflare，不改变这两个验证方式。
+以下适用于只有一个主机名的站点，例如只用 IP 或 `QUALY_TENANT` 访问的内部部署；有机构地址时需要通配符证书，见上一节。在 Caddyfile 中用这个主机名替换 `qualy.example.com` 并去掉通配符和 `tls` 段，通常即可使用 Caddy 的自动证书申请、续期和 HTTP 到 HTTPS 跳转，不需要 DNS 服务商 API。默认 HTTP-01 使用公网 TCP 80，TLS-ALPN-01 使用公网 TCP 443；DNS 托管在 DNSPod 或 Cloudflare，不改变这两个验证方式。
 
 部署前确认：
 
@@ -20,7 +35,7 @@ Caddy 模板对 GET 的 HTML 和 RSC 流启用 Brotli（质量级别 5）和 gzi
 - Caddy 的证书存储可写且持久化，进程能访问 ACME 服务；自动续期仍需要这些条件持续成立。
 - 实际配置未关闭自动证书，也没有继承其他 DNS 区域的全局 DNS challenge。
 
-只有需要通配符证书，或公网验证无法到达 Caddy 时，才引入 DNS-01 与对应 provider 插件。申请 `qualy.example.com` 不要求申请 `*.example.com`，也不要求把 DNSPod 区域迁入 Cloudflare。
+需要通配符证书，或公网验证无法到达 Caddy 时，使用 DNS-01 与对应 provider 插件。申请 `*.qualy.example.com` 不要求申请 `*.example.com`，也不要求把 DNSPod 区域迁入 Cloudflare。
 
 官方依据：[Automatic HTTPS](https://caddyserver.com/docs/automatic-https)、[通配符证书](https://caddyserver.com/docs/caddyfile/patterns#wildcard-certificates)、[IPv6 验证](https://letsencrypt.org/docs/ipv6-support/)、[CAA](https://letsencrypt.org/zh-cn/docs/caa/)。
 

@@ -48,7 +48,8 @@ mise exec -- node --env-file-if-exists=.env --env-file=data/demo-private.env too
   浏览器控制台里没有 CSP 报错再保留；有报错就先退回 `report` 并记下是哪一页。
 - `QUALY_BASELINE_PASSWORD_ADMIN`、`_STUDENT`、`_CLASS_LEAD`、`_COUNSELLOR`、`_LEAD`：五个账号在这台服务器上的密码，
   每个至少 15 位、不含本人的名字或邮箱。缺任何一个，导入在停服之前就拒绝。
-- `QUALY_PUBLIC_URL`：站点的 https 地址。找回密码、验证邮箱与第三方登录都用它拼回跳地址。
+- `QUALY_PUBLIC_URL`：站点的 https 地址。机构的地址在它前面加上机构标识，找回密码、验证邮箱与第三方登录都回到机构的地址，因此域名解析、边缘与证书都需要通配符（见[反向代理说明](../../ops/reverse-proxy/README.md)）。
+- `QUALY_DEMO_TENANT`：基线中机构的标识，目前生成的基线为 `dlufl`；机构有独立地址之前生成的基线为 `default`。必须与基线一致，恢复不会改名；需要改名时用 `deploy/qualy.sh tenant set <标识> --slug <新标识>`，再重新导出基线。
 - `QUALY_DEMO_EMAIL_DOMAIN`：基线中已有的账号邮箱域，必须与基线一致（生成时的域，或用 `rehome.sh` 换过之后的域）。它与网站地址及 `QUALY_MAIL_FROM` 分别配置；恢复不会修改账号邮箱。脚本在临时库导入完成后、停服前核对五个账号，配置与基线不匹配时拒绝继续。
 - 不设 `QUALY_DEMO_ACCOUNTS`。它会把演示账号连同密码列在登录页上并冻结其凭据；本展示实例需要正常私有登录及可操作的账号流程。
 - GitHub、OIDC、CAS 的提供方、密钥、回调与身份绑定由部署后配置，seed 不创建。CAS 分别通过两项私有学号匹配学生和班级负责人。新增入口必须设置用户类型受众，不接纳普通背景学生。
@@ -72,7 +73,7 @@ curl -sf http://127.0.0.1:3001/health/ready
 
 `.env` 里先填好 `QUALY_RELEASE`（要跑的 release）。之后的升级与回滚用 `deploy/upgrade.sh` / `deploy/rollback.sh`（`deploy/README.md`）。
 
-导入后经公网地址登录一次，到「我的 → 账号安全」的登录记录里看来源地址：应当是你自己的公网地址。
+导入后经机构的公网地址（`https://<机构标识>.<站点域名>`）登录一次，到「我的 → 账号安全」的登录记录里看来源地址：应当是你自己的公网地址。
 看到 `172.30.53.1` 说明代理没被信任，回头检查 `QUALY_TRUSTED_PROXIES`。
 
 ## 4. 复原

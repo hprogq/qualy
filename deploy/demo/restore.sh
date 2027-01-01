@@ -59,7 +59,7 @@ in_postgres() {
 # Only the two account-check scalars use this dotenv subset. Other deployment
 # settings keep lib.sh semantics. No shell evaluation or multiline values.
 baseline_scalar() {
-  env_get "$1" "${2:-}" | env LC_ALL=C awk '
+  env_get "$1" | env LC_ALL=C awk '
   {
     if (NR != 1) exit 1
     sub(/^[ \t\r]+/, "")
@@ -88,10 +88,13 @@ demo_email_domain=$(baseline_scalar QUALY_DEMO_EMAIL_DOMAIN) ||
   refuse "QUALY_DEMO_EMAIL_DOMAIN must be a single-line dotenv scalar"
 demo_email_domain=$(printf '%s' "$demo_email_domain" | email_domain) || refuse "QUALY_DEMO_EMAIL_DOMAIN must be a valid ASCII email domain (at most 238 characters)"
 [ -n "$demo_email_domain" ] || refuse "set QUALY_DEMO_EMAIL_DOMAIN in $env_file to the baseline's email domain"
-default_tenant=$(baseline_scalar QUALY_DEFAULT_TENANT default) ||
-  refuse "QUALY_DEFAULT_TENANT must be a single-line dotenv scalar"
-# AuthConfig treats an empty value as missing, but preserves quoted spaces.
-[ -n "$default_tenant" ] || default_tenant=default
+# the institution the baseline is of, by the slug it has in the dump
+demo_tenant=$(baseline_scalar QUALY_DEMO_TENANT) ||
+  refuse "QUALY_DEMO_TENANT must be a single-line dotenv scalar"
+[ -n "$demo_tenant" ] ||
+  refuse "set QUALY_DEMO_TENANT in $env_file to the slug of the baseline's institution (dlufl; default in a baseline from before institutions had addresses)"
+printf '%s' "$demo_tenant" | grep -Eqx '[a-z0-9]+(-[a-z0-9]+)*' ||
+  refuse "QUALY_DEMO_TENANT must be a slug: lowercase letters, digits and hyphens"
 # Who signs in with a password in the baseline, and which variable keeps
 # the password this deployment gives them.
 ACCOUNTS="admin@$demo_email_domain QUALY_BASELINE_PASSWORD_ADMIN
@@ -153,7 +156,7 @@ compose exec -T postgres sh -c \
 step="checking the baseline's account domain"
 baseline_account_count=$(compose exec -T postgres sh -c '
   psql -U "$POSTGRES_USER" -d "${POSTGRES_DB}_restore" -XAt -v ON_ERROR_STOP=1 \
-    -v email_domain="$1" -v tenant_slug="$2"' sh "$demo_email_domain" "$default_tenant" <<'SQL'
+    -v email_domain="$1" -v tenant_slug="$2"' sh "$demo_email_domain" "$demo_tenant" <<'SQL'
 select count(*) as baseline_account_count
 from users u join tenants t on t.id = u.tenant_id
 where t.slug = :'tenant_slug' and u.deleted_at is null
@@ -165,7 +168,7 @@ where t.slug = :'tenant_slug' and u.deleted_at is null
 SQL
 ) || refuse "could not verify the baseline's accounts; the serving color has not been stopped"
 [ "$baseline_account_count" = 5 ] ||
-  refuse "baseline accounts do not match QUALY_DEMO_EMAIL_DOMAIN and QUALY_DEFAULT_TENANT; the serving color has not been stopped"
+  refuse "baseline accounts do not match QUALY_DEMO_EMAIL_DOMAIN and QUALY_DEMO_TENANT; the serving color has not been stopped"
 
 stop_serving() {
   step="stopping the serving color"
@@ -264,7 +267,8 @@ echo "$step"
 # told which variable holds it
 printf '%s\n' "$ACCOUNTS" | while read -r email variable; do
   compose run --rm --no-deps -T tools \
-    node apps/cli/src/main.ts auth set-password --email "$email" --from-env "$variable" < /dev/null
+    node apps/cli/src/main.ts auth set-password --tenant "$demo_tenant" \
+    --email "$email" --from-env "$variable" < /dev/null
 done
 
 if [ -n "$active" ]; then
