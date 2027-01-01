@@ -325,6 +325,7 @@ const open = async ({
             waiting: null,
             entries: [{ ...card }],
             overview: { goal: '', results: [], decisions: [], sources: [], grants: [] },
+            next: [],
           })),
         getChange: ({ query }: { query: { line?: string } }) =>
           Effect.succeed({ detail: drafts ? draft(DRAFTS[Number(query.line) - 1]!) : change }),

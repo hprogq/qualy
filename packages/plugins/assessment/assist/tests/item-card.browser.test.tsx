@@ -233,6 +233,7 @@ const open = async ({ operation, lines, status = 'pending', shape = {} }: Given)
             waiting: null,
             entries: [card],
             overview: { goal: '', results: [], decisions: [], sources: [], grants: [] },
+            next: [],
           }),
         decideChange: decide,
       },

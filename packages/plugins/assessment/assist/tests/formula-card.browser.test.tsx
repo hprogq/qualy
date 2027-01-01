@@ -164,6 +164,7 @@ const open = (
             waiting: null,
             entries: [{ ...card }],
             overview: { goal: '', results: [], decisions: [], sources: [], grants: [] },
+            next: [],
           })),
         getChange: () => Effect.succeed({ detail: given.detail }),
         checkChange: calls.checkChange,
