@@ -168,6 +168,7 @@ const assemble = async (withoutAI = false) => {
   if (!withPing.includes('@qualy/plugin-ping')) throw new Error('the manifest has no plugins block')
   const draft = editManifest(withPing, scratch)
   const omitted = [
+    '@qualy/plugin-account-assist',
     '@qualy/plugin-assessment-assist',
     '@qualy/plugin-assessment-basis',
     '@qualy/plugin-assessment-check',
@@ -398,6 +399,9 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
             capabilities: [
               { code: 'assessment.library', state: 'off' },
               { code: 'assessment.check', state: 'off' },
+              { code: 'account.own', state: 'off' },
+              { code: 'assessment.rounds', state: 'off' },
+              { code: 'assessment.publications', state: 'off' },
               { code: 'assessment.regulations', state: 'off' },
               { code: 'assessment.items', state: 'off' },
               { code: 'assessment.formula', state: 'off' },

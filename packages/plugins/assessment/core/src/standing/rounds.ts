@@ -236,7 +236,6 @@ export const makeRoundMethods = (
       const shown = sorted.slice(window.offset, window.offset + asked.limit)
       const tasks = all ?? (yield* tasksIn(tenantId, as, shown))
       return {
-        getOwed,
         items: shown.map((round) => ({ ...round, tasks: tasks.get(round.id) ?? 0 })),
         total: sorted.length,
         page: window.page,
