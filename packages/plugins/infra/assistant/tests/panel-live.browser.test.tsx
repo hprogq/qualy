@@ -78,23 +78,32 @@ describe('where it stands', () => {
     await vi.waitFor(() => expect(box(page.getByTestId('page')).width).toBe(whole))
     await vi.waitFor(() => expect(box(panel).top).toBeGreaterThan(200))
     await vi.waitFor(() => expect(document.cookie).toContain('qualy-assistant=open.416.half'))
-    // led along the foot of the window by its head, and never out of it
+    // led by its head it goes where the hand goes, and never out of the window
     const from = box(panel)
     const head = panel.element().querySelector('header')!
-    const press = (type: string, x: number) =>
+    let now = { x: 0, y: 0 }
+    const press = (type: string, x: number, y = now.y) => {
+      now = { x, y }
       head.dispatchEvent(
-        new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: from.top + 20 }),
+        new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: y }),
       )
+    }
     head.setPointerCapture = () => {}
-    press('pointerdown', from.left + 200)
+    press('pointerdown', from.left + 200, from.top + 20)
+    press('pointermove', from.left + 197)
+    expect(box(panel).left).toBe(from.left)
+    press('pointermove', from.left - 100, from.top - 80)
+    expect(box(panel).left).toBeCloseTo(from.left - 300, 0)
+    expect(box(panel).top).toBeCloseTo(from.top - 100, 0)
+    // let go of by a hand that has come to a stand, it goes to the nearer corner
+    await new Promise((later) => setTimeout(later, 120))
     press('pointermove', from.left - 100)
-    // it goes where the hand goes, and back to the corner it is still nearer to
-    await vi.waitFor(() => expect(box(panel).left).toBeCloseTo(from.left - 300, 0))
     press('pointerup', from.left - 100)
     await vi.waitFor(() => expect(box(panel).left).toBeCloseTo(from.left, 0))
-    press('pointerdown', 900)
+    expect(box(panel).top).toBeCloseTo(from.top, 0)
+    press('pointerdown', 900, from.top + 20)
     press('pointermove', -4000)
-    await vi.waitFor(() => expect(box(panel).left).toBeCloseTo(16, 0))
+    expect(box(panel).left).toBeCloseTo(8, 0)
     press('pointerup', -4000)
     // past the middle it rests in the other one, and the next document knows
     await vi.waitFor(() => expect(box(panel).left).toBeCloseTo(32, 0))

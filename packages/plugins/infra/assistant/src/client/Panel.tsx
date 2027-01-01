@@ -33,6 +33,7 @@ import { Start } from './Start.tsx'
 import { useTalk } from './talk.ts'
 import { TalkProvider } from './TalkProvider.tsx'
 import { Thread } from './Thread.tsx'
+import { useLeading } from './use-leading.ts'
 
 export { OpenAssistant } from './Key.tsx'
 
@@ -55,7 +56,7 @@ const beside = {
 }
 const afloat = {
   top: `max(calc(${UNDER_BAR} + 12px), 32dvh)`,
-  end: 'calc(var(--assistant-rest, 32px) - var(--assistant-along, 0px))',
+  end: 'var(--assistant-rest, 32px)',
   foot: '20px',
   radius: '18px',
   shade: '0 18px 50px -12px rgb(30 24 12 / 0.28)',
@@ -65,7 +66,7 @@ const afloat = {
 /** where it comes from, by where it will stand */
 const from = { beside: 'translateX(20px)', afloat: 'scale(0.97)' }
 /** over the page it is never seen through: two texts on one another are neither */
-const takes = (fades: string) => `340ms, 340ms, 340ms, 340ms, 340ms, 200ms, ${fades}`
+const takes = (fades: string) => `340ms, 340ms, 340ms, 340ms, 340ms, 340ms, 200ms, ${fades}`
 
 /** its edge, opaque: where it meets the line of the bar the two are one */
 const EDGE = `color-mix(in srgb, ${t.foreground} 11%, ${t.background})`
@@ -100,7 +101,7 @@ const s = stylex.create({
     paddingBlockEnd: 'var(--q-seen-bottom, 0px)',
     transitionProperty: {
       default:
-        'inset-block-start, inset-block-end, inset-inline-end, border-radius, box-shadow, transform, opacity',
+        'inset-block-start, inset-block-end, inset-inline-end, translate, border-radius, box-shadow, transform, opacity',
       [panel.still]: 'none',
     },
     transitionTimingFunction: panel.go,
@@ -139,8 +140,6 @@ const s = stylex.create({
   awayAuto: { transform: { default: from.beside, [TIGHT]: from.afloat } },
   awayDock: { transform: { default: from.beside, [OVER]: from.afloat } },
   awayHalf: { transform: from.afloat },
-  // under the hand that leads it, it goes where the hand goes
-  led: { transitionProperty: 'none' },
   // the edge it is made wider by
   grip: {
     position: 'absolute',
@@ -212,9 +211,7 @@ export default function Panel() {
   const [side, rest] = useState(() => dockIn(cache).side)
   const [width, setWidth] = useState(() => dockIn(cache).width)
   const sheet = useRef<HTMLElement>(null)
-  /** how far it is from where it rests while somebody leads it, to the right */
-  const [along, lead] = useState(0)
-  const [led, take] = useState(false)
+  const leads = useLeading(sheet, () => floats(form), rest)
   // before the first paint after taking over, so the open panel never closes
   // for a frame on its way to being the reader's
   useLayoutEffect(() => {
@@ -242,27 +239,11 @@ export default function Panel() {
     <Inside
       form={form}
       onForm={() => {
-        lead(0)
         setForm(floats(form) ? 'dock' : 'half')
       }}
       left={side === 'left'}
       onSide={() => rest(side === 'left' ? undefined : 'left')}
-      onLead={(by, done) => {
-        take(!done)
-        if (!floats(form)) return
-        if (done) {
-          // Let go, it comes to rest in the corner it is nearer to: there is
-          // nowhere it could be left where it would have to be fetched from.
-          const { left = 0, right = 0 } = sheet.current?.getBoundingClientRect() ?? {}
-          rest(left + right < window.innerWidth ? 'left' : undefined)
-          lead(0)
-          return
-        }
-        // it stays in the window with all of its head
-        const room = window.innerWidth - width
-        const from = side === 'left' ? room - 32 : 32
-        lead((was) => Math.max(from - (room - 16), Math.min(from - 16, was + by)))
-      }}
+      leads={leads}
       tips={tips}
     />
   ) : (
@@ -284,7 +265,6 @@ export default function Panel() {
         ref={sheet}
         style={{
           ['--assistant-width' as string]: `${String(width)}px`,
-          ['--assistant-along' as string]: `${String(along)}px`,
           ...(side === 'left'
             ? { ['--assistant-rest' as string]: `calc(100% - ${String(width)}px - 32px)` }
             : {}),
@@ -299,7 +279,6 @@ export default function Panel() {
           form === undefined ? s.auto : form === 'dock' ? s.dock : s.half,
           !open && s.away,
           !open && (form === undefined ? s.awayAuto : form === 'dock' ? s.awayDock : s.awayHalf),
-          led && s.led,
         )}
       >
         <div
@@ -399,19 +378,19 @@ function Inside({
   onForm,
   left,
   onSide,
-  onLead,
+  leads,
 }: {
   tips: readonly { title: string; body: string; link: string | null }[]
   form: Form | undefined
   onForm: () => void
   left: boolean
   onSide: () => void
-  onLead: (by: number, done: boolean) => void
+  leads: ReturnType<typeof useLeading>
 }) {
   const { look, id, outbox, thread } = useTalk()
   return (
     <>
-      <Head form={form} onForm={onForm} left={left} onSide={onSide} onLead={onLead} />
+      <Head form={form} onForm={onForm} left={left} onSide={onSide} leads={leads} />
       {look === 'history' ? (
         <History />
       ) : look === 'info' ? (

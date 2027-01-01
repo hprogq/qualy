@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import * as stylex from '@stylexjs/stylex'
 import {
@@ -37,11 +37,12 @@ import { Erasing, HistoryList } from './History.tsx'
 import { shared } from './shared.styles.ts'
 import { useTalk } from './talk.ts'
 import { TitleEdit } from './TitleEdit.tsx'
+import type { useLeading } from './use-leading.ts'
 
 const TIGHT = '@media (max-width: 1427.98px)'
 const s = stylex.create({
-  // over the page it is led along the foot of the window by its head
-  leads: { touchAction: 'none' },
+  // over the page it is led by its head
+  leads: { touchAction: 'none', userSelect: 'none' },
   leadsHalf: { cursor: { default: 'grab', ':active': 'grabbing' } },
   leadsAuto: {
     cursor: { default: null, [TIGHT]: { default: 'grab', ':active': 'grabbing' } },
@@ -109,22 +110,21 @@ export function Head({
   onForm,
   left,
   onSide,
-  onLead,
+  leads,
 }: {
   form: Dock['form']
   onForm: () => void
   /** it rests in the left corner, and how it is put into the other one without being led there */
   left: boolean
   onSide: () => void
-  /** how far it was led since it was last asked, to the right; and that the hand has let go */
-  onLead: (by: number, done: boolean) => void
+  /** it is led by its head while it lies over the page */
+  leads: ReturnType<typeof useLeading>
 }) {
   const talk = useTalk()
   const { look, turnTo, thread, id, phone: hand } = talk
   const [renaming, rename] = useState(false)
   const [erasing, askErase] = useState<{ readonly id: string; readonly title: string } | null>(null)
   const [listed, list] = useState(false)
-  const from = useRef<number | null>(null)
   const known = useListedTitle(id)
   const title = thread?.conversation.title ?? known ?? ''
   const begun = !!id && !!thread
@@ -151,25 +151,7 @@ export function Head({
         !hand && s.leads,
         !hand && (form === 'half' ? s.leadsHalf : form === undefined && s.leadsAuto),
       )}
-      {...(hand
-        ? {}
-        : {
-            onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-              if ((e.target as HTMLElement).closest('button, input')) return
-              from.current = e.clientX
-              e.currentTarget.setPointerCapture(e.pointerId)
-            },
-            onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
-              if (from.current === null) return
-              onLead(e.clientX - from.current, false)
-              from.current = e.clientX
-            },
-            onPointerUp: () => {
-              if (from.current === null) return
-              from.current = null
-              onLead(0, true)
-            },
-          })}
+      {...(hand ? {} : leads)}
     >
       {away !== null ? (
         <>
