@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { literal } from '@qualy/text'
 import type { AiService, AiUse } from '../src/plugin.ts'
+import { creditMicros } from '../src/server/config.ts'
 import { LlmFeatures } from '../src/server/features.ts'
 import { ability, feature, minutes, ok, run, seed, settings } from './support/tenant.ts'
 
@@ -106,9 +107,9 @@ describe.runIf(postgresAvailable)('what AI is used for', () => {
   it('says how much of what may be spent is gone, and when there is some again', async () => {
     const db = await createTestContext('llm-use-budget')
     const budgets = {
-      callMicros: 50n,
-      tenantMicros: 1000n,
-      personMicros: 100_000_000n,
+      callMicros: 5_000n,
+      tenantMicros: 100_000n,
+      personMicros: creditMicros(10_000),
       tenantWindowDays: 10,
     }
     try {
@@ -122,9 +123,10 @@ describe.runIf(postgresAvailable)('what AI is used for', () => {
             const spend = (micros: number, day: string, reserved = micros) =>
               runSql(sql`
                 insert into llm_calls (tenant_id, purpose, data_class, profile, status,
-                  reserved_cost_micros, cost_micros, created_at, settled_at)
+                  reserved_cost_micros, cost_micros, reserved_credit_micros, credit_micros,
+                  created_at, settled_at)
                 values (${tenant}, ${feature.code}, 'synthetic', 'p', 'succeeded',
-                  ${reserved}, ${micros}, ${day}, ${day})`)
+                  ${reserved}, ${micros}, ${reserved * 100}, ${micros * 100}, ${day}, ${day})`)
             const budget = Effect.map(api.use(admin, ZONE), (use) => use.budget)
             expect(yield* budget).toEqual({ days: 10, used: 0, spent: false, backOn: null })
             yield* spend(900, '2026-12-10T00:00:00Z')

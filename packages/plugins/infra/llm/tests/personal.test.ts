@@ -6,6 +6,7 @@ import { expect, it } from 'vitest'
 import { PeopleReading, type ReadPerson } from '@qualy/auth-contract/people'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { Principal } from '@qualy/rbac-contract'
+import { creditMicros } from '../src/server/config.ts'
 import { LlmFeatures } from '../src/server/features.ts'
 import { PersonalAllowances, personalLayer } from '../src/server/personal.ts'
 import { Llm } from '../src/server/service.ts'
@@ -28,9 +29,9 @@ import {
 const booking = ability('booking')
 const SETTINGS = settings({
   budgets: {
-    callMicros: 2_000_000n,
-    tenantMicros: 100_000_000n,
-    personMicros: 1_000_000n,
+    callMicros: creditMicros(200),
+    tenantMicros: creditMicros(10_000),
+    personMicros: creditMicros(100),
     tenantWindowDays: 30,
   },
 })
@@ -72,9 +73,9 @@ it.runIf(postgresAvailable)(
               const spend = (userId: string, micros: number, days: number) =>
                 runSql(sql`
                   insert into llm_calls (tenant_id, user_id, purpose, data_class, profile, status,
-                    reserved_cost_micros, cost_micros, created_at, settled_at)
+                    reserved_cost_micros, cost_micros, reserved_credit_micros, credit_micros, created_at, settled_at)
                   values (${tenant}, ${userId}, ${feature.code}, 'synthetic', 'p', 'succeeded',
-                    1000, ${micros}, now() - make_interval(days => ${days}), now())`)
+                    1000, ${micros}, 100000, ${micros * 100}, now() - make_interval(days => ${days}), now())`)
               yield* spend(reader.userId, 400_000, 2)
               yield* spend(admin.userId, 250_000, 2)
               const some = yield* personal.own(reader)
@@ -88,7 +89,7 @@ it.runIf(postgresAvailable)(
                     prompt: Prompt.make('test'),
                     tools: [],
                     maxOutputTokens: 256,
-                    run: { ref: 'assistant:' + randomUUID(), budgetMicros: 1_000_000n },
+                    run: { ref: 'assistant:' + randomUUID(), credits: 100 },
                   }),
                 ),
               )
@@ -190,9 +191,9 @@ it.runIf(postgresAvailable)(
               )
               yield* runSql(sql`
                 insert into llm_calls (tenant_id, user_id, purpose, data_class, profile, status,
-                  reserved_cost_micros, cost_micros, created_at, settled_at)
+                  reserved_cost_micros, cost_micros, reserved_credit_micros, credit_micros, created_at, settled_at)
                 values (${tenant}, ${reader.userId}, ${feature.code}, 'synthetic', 'p',
-                  'succeeded', 1000, 1000000, now() - interval '1 day', now())`)
+                  'succeeded', 1000, 1000000, 100000, 100000000, now() - interval '1 day', now())`)
               const turn = Effect.flatMap(Llm, (llm) =>
                 Effect.result(
                   Stream.runDrain(
@@ -202,7 +203,7 @@ it.runIf(postgresAvailable)(
                       prompt: Prompt.make('test'),
                       tools: [],
                       maxOutputTokens: 256,
-                      run: { ref: 'assistant:' + randomUUID(), budgetMicros: 1_000_000n },
+                      run: { ref: 'assistant:' + randomUUID(), credits: 100 },
                     }),
                   ),
                 ),

@@ -41,10 +41,13 @@ export const LlmCall = defineEntity({
     /** the caller's own unit of work, when it budgets several calls together */
     runRef: p.string().length(127).nullable(),
     status: p.string().length(31).default('reserved'),
-    /** what the call was allowed to cost, in millionths of a yuan */
+    /** what the call was allowed to cost at list price, in millionths of a yuan */
     reservedCostMicros: p.bigint(),
-    /** what it is charged at once settled; the reservation when usage never arrived */
+    /** what it came to once settled; the reservation when usage never arrived */
     costMicros: p.bigint().nullable(),
+    /** and what either counts for against a limit, in millionths of a credit */
+    reservedCreditMicros: p.bigint().default('0'),
+    creditMicros: p.bigint().nullable(),
     usageKnown: p.boolean().default(false),
     inputTokens: p.integer().nullable(),
     cachedInputTokens: p.integer().nullable(),

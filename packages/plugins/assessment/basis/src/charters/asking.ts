@@ -53,8 +53,8 @@ export interface Asker {
   readonly waitedFor?: boolean
 }
 
-/** yuan at list price: what may be asked for one subject, in millionths */
-const SUBJECT_MICROS = 5_000_000n
+/** what may be asked for one subject */
+const SUBJECT_CREDITS = 500
 
 const meaningOf = (error: LlmError): Unasked | TaskFailed | TaskPostponed => {
   const outcome = outcomeOf(error)
@@ -80,7 +80,7 @@ export const askingOf = (llm: LlmService, asker: Asker) => {
     step,
     spare: asker.spare ?? false,
     waitedFor: asker.waitedFor ?? false,
-    run: { ref: `library:${asker.subject}`, budgetMicros: SUBJECT_MICROS },
+    run: { ref: `library:${asker.subject}`, credits: SUBJECT_CREDITS },
   })
   const said = ({ step, text, pictures = [], maxOutputTokens }: Asked) => ({
     ...common(step),

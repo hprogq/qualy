@@ -142,7 +142,7 @@ describe.runIf(postgresAvailable)('a turn', () => {
   it.each([
     ['as often as one turn may', { steps: 3 }, 3, 'steps'],
     // the first request fits, and with it on the bill the second does not
-    ['as much as one turn may spend', { budget: '0.5' }, 1, 'budget'],
+    ['as much as one turn may spend', { budget: 50 }, 1, 'budget'],
   ])('has its model close it once it asked %s', async (_, turn, steps, why) => {
     const provider = script(
       ...Array.from({ length: steps }, (_, floor) => ({

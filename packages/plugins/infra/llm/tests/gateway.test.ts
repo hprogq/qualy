@@ -13,7 +13,8 @@ import { literal } from '@qualy/text'
 import type { AiBackground } from '../src/plugin.ts'
 import { profileByCode } from '../src/profiles.ts'
 import { derive } from '../src/server/conditions.ts'
-import { LlmConfig, type LlmSettings } from '../src/server/config.ts'
+import { creditMicros, LlmConfig, type LlmSettings } from '../src/server/config.ts'
+import type { ModelProfile } from '../src/profiles.ts'
 import { inspectPrompt, reservationMicros, schemaBytes } from '../src/server/cost.ts'
 import { db, writeOffAbandoned } from '../src/server/db.ts'
 import {
@@ -491,6 +492,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
                 .set({
                   status: 'unknown',
                   costMicros: 99_999n,
+                  creditMicros: 9_999_900n,
                   errorCode: 'other',
                   settledAt: new Date(),
                 })
@@ -509,6 +511,39 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     })
   })
 
+  it('counts a dearer model for as much as the one whose place it took', async () => {
+    const usual = settings().defaultProfile
+    // twice the price, and half the credits for a yuan: a question like any
+    // other takes as much of what people may use as it did before
+    const dear: ModelProfile = {
+      ...usual,
+      price: {
+        ...usual.price,
+        input: usual.price.input * 2,
+        cachedInput: usual.price.cachedInput * 2,
+        output: usual.price.output * 2,
+      },
+      creditsPerYuan: 50,
+    }
+    const counted = async (defaultProfile: ModelProfile) => {
+      const tenantId = randomUUID()
+      const { exit } = await run(
+        [answer()],
+        Effect.gen(function* () {
+          yield* open(tenantId)
+          yield* ask(tenantId)
+          return yield* ledger(tenantId)
+        }),
+        { defaultProfile },
+      )
+      const [row] = ok(exit)
+      return [row!.costMicros, row!.creditMicros, row!.reservedCreditMicros].map(Number)
+    }
+    const [cost, credits, reserved] = await counted(usual)
+    expect([cost, credits]).toEqual([16_000, 1_600_000])
+    expect(await counted(dear)).toEqual([cost! * 2, credits, reserved])
+  })
+
   describe('budgets', () => {
     it('refuses before sending what a call, a run or the tenant may not afford', async () => {
       const tenantId = randomUUID()
@@ -521,16 +556,16 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
           const tooLong = yield* Effect.flip(ask(tenantId, { maxOutputTokens: 16384 }))
           // one call reserves its estimate and settles at 0.016; the run then
           // holds the settled cost, and a second reservation no longer fits
-          const budget = { ref: runRef, budgetMicros: reservationOf() + 10_000n }
+          const budget = { ref: runRef, credits: Number(reservationOf() + 10_000n) / 10_000 }
           yield* ask(tenantId, { run: budget })
           const overRun = yield* Effect.flip(ask(tenantId, { run: budget }))
           return { tooLong, overRun }
         }),
         {
           budgets: {
-            callMicros: 300_000n,
-            tenantMicros: 100_000_000n,
-            personMicros: 100_000_000n,
+            callMicros: creditMicros(30),
+            tenantMicros: creditMicros(10_000),
+            personMicros: creditMicros(10_000),
             tenantWindowDays: 30,
           },
         },
@@ -575,7 +610,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       const tenantId = randomUUID()
       const each = reservationOf()
       // room for three reservations and a half
-      const budget = each * 3n + each / 2n
+      const budget = (each * 3n + each / 2n) * 100n
       const release = Deferred.makeUnsafe<void>()
       const { exit } = await runWith(
         Array.from({ length: 10 }, answer),
@@ -610,9 +645,9 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
         {
           concurrency: 10,
           budgets: {
-            callMicros: 2_000_000n,
+            callMicros: creditMicros(200),
             tenantMicros: budget,
-            personMicros: 100_000_000n,
+            personMicros: creditMicros(10_000),
             tenantWindowDays: 30,
           },
         },
@@ -620,8 +655,8 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       )
       const { outcomes, inFlight } = ok(exit)
       expect(inFlight.map((row) => row.status)).toEqual(['reserved', 'reserved', 'reserved'])
-      const held = inFlight.reduce((sum, row) => sum + BigInt(String(row.reservedCostMicros)), 0n)
-      expect(held).toBe(each * 3n)
+      const held = inFlight.reduce((sum, row) => sum + BigInt(String(row.reservedCreditMicros)), 0n)
+      expect(held).toBe(each * 300n)
       expect(held).toBeLessThanOrEqual(budget)
       const failures = outcomes.filter((outcome) => outcome._tag === 'Failure')
       expect(failures).toHaveLength(7)
@@ -699,7 +734,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
         { maxOutputTokens: 0 },
         { maxOutputTokens: 1.5 },
         { maxOutputTokens: 16385 },
-        { run: { ref: '20240001 张三', budgetMicros: 1n } },
+        { run: { ref: '20240001 张三', credits: 1 } },
       ]) {
         const tenantId = randomUUID()
         const { exit, provider } = await run(
@@ -774,6 +809,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
               dataClass: 'synthetic',
               profile: 'bailian/qwen4-max',
               reservedCostMicros: 70_000n,
+              reservedCreditMicros: 7_000_000n,
               createdAt: new Date(Date.now() - 3_600_000),
             })
             .execute(),
@@ -803,6 +839,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
             dataClass: 'synthetic',
             profile: 'bailian/qwen4-max',
             reservedCostMicros: 10_000n,
+            reservedCreditMicros: 1_000_000n,
             runRef: fields.runRef ?? null,
             createdAt: fields.createdAt ?? fields.settledAt ?? new Date(),
             ...(fields.settledAt === null
@@ -810,6 +847,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
               : {
                   status: 'succeeded',
                   costMicros: fields.cost ?? 10_000n,
+                  creditMicros: (fields.cost ?? 10_000n) * 100n,
                   settledAt: fields.settledAt,
                 }),
           })
@@ -876,14 +914,14 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
           yield* call(tenantId, { settledAt: new Date(ledgerCutoff(Date.now()).getTime() - DAY) })
           yield* purgeExpired()
           // one more call: it fits only if the window still holds the old one
-          const budget = { ref: runRef, budgetMicros: 10_000_000n }
+          const budget = { ref: runRef, credits: 1_000 }
           return yield* ask(tenantId, { run: budget })
         }),
         {
           budgets: {
-            callMicros: 2_000_000n,
-            tenantMicros: 30_000n + reservationOf() - 1n,
-            personMicros: 100_000_000n,
+            callMicros: creditMicros(200),
+            tenantMicros: (30_000n + reservationOf()) * 100n - 1n,
+            personMicros: creditMicros(10_000),
             tenantWindowDays: 366,
           },
         },

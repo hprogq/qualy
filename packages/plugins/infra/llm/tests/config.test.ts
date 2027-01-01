@@ -9,7 +9,7 @@ import {
   recordSettled,
   profileByCode,
 } from '../src/profiles.ts'
-import { config, inForce, LlmConfig, yuanToMicros } from '../src/server/config.ts'
+import { config, inForce, LlmConfig, creditMicros } from '../src/server/config.ts'
 
 // What a deployment has to say for the gateway, and what it is told back.
 //
@@ -50,9 +50,9 @@ describe('gateway configuration', () => {
     })
     expect(settings.defaultProfile.code).toBe('bailian/qwen4-max')
     expect(settings.budgets).toEqual({
-      callMicros: 2_000_000n,
-      tenantMicros: 100_000_000n,
-      personMicros: 10_000_000n,
+      callMicros: 200_000_000n,
+      tenantMicros: 40_000_000_000n,
+      personMicros: 1_000_000_000n,
       tenantWindowDays: 30,
     })
   })
@@ -81,7 +81,7 @@ describe('gateway configuration', () => {
     ])
     expect(next?.models.defaultProfile.code).toBe('bailian/qwen4-max')
 
-    for (const said of ['{', { profil: 'tokenhub/hy4' }, { budgets: { call: '9' } }]) {
+    for (const said of ['{', { profil: 'tokenhub/hy4' }, { budgets: { call: 9 } }]) {
       const refused = await named(said)
       expect(Exit.isFailure(refused) && Cause.pretty(refused.cause)).toContain('QUALY_LLM_MODELS')
     }
@@ -190,13 +190,12 @@ describe('gateway configuration', () => {
     }
   })
 
-  it('refuses an amount that is not yuan', async () => {
-    const exit = await configured({ budgets: { call: '2 yuan' } }, {})
-    expect(Exit.isFailure(exit)).toBe(true)
-    expect(yuanToMicros('0.5')).toBe(500_000n)
-    expect(yuanToMicros('100')).toBe(100_000_000n)
-    expect(yuanToMicros('0.000001')).toBe(1n)
-    expect(() => yuanToMicros('1e3')).toThrow()
+  it('takes limits in whole credits and nothing else', async () => {
+    for (const call of ['200', 2.5, 0, -1]) {
+      const exit = await configured({ budgets: { call } }, {})
+      expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain('"call"')
+    }
+    expect(creditMicros(200)).toBe(200_000_000n)
   })
 })
 

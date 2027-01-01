@@ -60,8 +60,8 @@ export interface Look {
 /** the gateway's word for an answer that filled all the room it had */
 const RAN_ON = 'answer-too-long'
 
-/** yuan at list price: what one look may come to at most, in millionths */
-const LOOK_MICROS = 500_000n
+/** what one look may come to at most */
+const LOOK_CREDITS = 50
 /** what a refusal or a failure of the gateway means for the work */
 const meaningOf = (error: LlmError): LookOver | Unanswerable | TaskFailed | TaskPostponed => {
   const outcome = outcomeOf(error)
@@ -120,7 +120,7 @@ export const askingOf = (llm: LlmService, look: Look) => {
     step,
     spare,
     waitedFor: look.waitedFor,
-    run: { ref: `check:${look.checkId}`, budgetMicros: LOOK_MICROS },
+    run: { ref: `check:${look.checkId}`, credits: LOOK_CREDITS },
     basis: look.basis(step),
   })
   const said = ({ step, text, pictures, maxOutputTokens }: Asked, spare = look.spare) => ({

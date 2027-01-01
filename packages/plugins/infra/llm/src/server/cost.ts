@@ -1,6 +1,6 @@
 import { Schema } from 'effect'
 import { OpenAiStructuredOutput, type Prompt, type Response } from 'effect/ai'
-import type { ModelProfile } from '../profiles.ts'
+import { CREDITS_PER_YUAN, type ModelProfile } from '../profiles.ts'
 
 // What a call may cost before it is made, and what it cost once it was.
 //
@@ -169,6 +169,19 @@ export const inspectPrompt = (
   }
   return { ok: true, inputTokens: tokens, images }
 }
+
+/**
+ * What a cost counts for against a limit, in millionths of a credit.
+ *
+ * The cost is what the provider asks and stays on record as that; a credit is
+ * what institutions and people are given to use. One follows from the other
+ * by the model, and both are written down with the call, so a number that is
+ * changed later changes nothing that was used before.
+ */
+export const creditMicrosOf = (
+  { creditsPerYuan = CREDITS_PER_YUAN }: Pick<ModelProfile, 'creditsPerYuan'>,
+  costMicros: bigint,
+): bigint => costMicros * BigInt(creditsPerYuan)
 
 const micros = (tokens: number, yuanPerMillion: number): bigint =>
   BigInt(Math.ceil(tokens * yuanPerMillion))

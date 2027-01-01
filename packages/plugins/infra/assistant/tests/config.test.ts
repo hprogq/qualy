@@ -11,10 +11,10 @@ const configured = (manifest: unknown) =>
 
 describe('assistant configuration', () => {
   it.each([
-    [{}, { steps: 32, budgetMicros: 3_000_000n }],
-    [{ turn: {} }, { steps: 32, budgetMicros: 3_000_000n }],
-    [{ turn: { steps: 8 } }, { steps: 8, budgetMicros: 3_000_000n }],
-    [{ turn: { budget: '0.5' } }, { steps: 32, budgetMicros: 500_000n }],
+    [{}, { steps: 32, credits: 300 }],
+    [{ turn: {} }, { steps: 32, credits: 300 }],
+    [{ turn: { steps: 8 } }, { steps: 8, credits: 300 }],
+    [{ turn: { budget: 50 } }, { steps: 32, credits: 50 }],
   ])('reads %o', async (manifest, turn) => {
     const exit = await configured(manifest)
     expect(Exit.isSuccess(exit) && exit.value).toEqual({ turn })
@@ -24,8 +24,8 @@ describe('assistant configuration', () => {
     [{ turn: { steps: 0 } }, 'steps'],
     [{ turn: { steps: 1.5 } }, 'steps'],
     // nothing could ever be asked with it
-    [{ turn: { budget: '0' } }, 'budget'],
-    [{ turn: { budget: 3 } }, 'budget'],
+    [{ turn: { budget: 0 } }, 'budget'],
+    [{ turn: { budget: '300' } }, 'budget'],
     [{ turn: { step: 8 } }, 'step'],
     [{ steps: 8 }, 'steps'],
   ])('refuses %o, and names what is wrong', async (manifest, key) => {

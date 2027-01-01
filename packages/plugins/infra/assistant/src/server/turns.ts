@@ -233,7 +233,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (
         feature: FEATURE,
         run: {
           ref: `assistant:${id}:${turnId}`,
-          ...(last ? {} : { budgetMicros: limits.budgetMicros }),
+          ...(last ? {} : { credits: limits.credits }),
         },
         ...request,
       })

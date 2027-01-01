@@ -21,7 +21,7 @@ export type Period =
   | { readonly kind: 'fixed'; readonly from: number; readonly until: number }
 
 export interface Allowance {
-  /** in the unit of its meter: bytes, or millionths of a yuan */
+  /** in the unit of its meter: bytes, or millionths of a credit */
   readonly amount: bigint
   /** null for what is held rather than used up, such as room for files */
   readonly period: Period | null

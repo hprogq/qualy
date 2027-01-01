@@ -25,10 +25,15 @@ import {
 // stops the server, because guessing would mean sending data somewhere the
 // operator did not name.
 
-const YUAN = /^\d{1,9}(?:\.\d{1,6})?$/
+/**
+ * How much may be used, in credits: a yuan at list price is a hundred of them
+ * with the models of today (../profiles.ts), and a question of the usual kind
+ * comes to about six.
+ */
+export const Credits = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000_000_000 }))
 
-/** an amount of yuan, as configuration writes it: "2", "0.5" */
-export const Yuan = Schema.String.check(Schema.isPattern(YUAN))
+/** the same in millionths, which is what calls are added up in */
+export const creditMicros = (credits: number): bigint => BigInt(Math.round(credits * 1_000_000))
 
 /** which model answers for what */
 const named = {
@@ -73,12 +78,12 @@ export const LlmManifestConfig = Schema.Struct({
   ...models,
   budgets: Schema.optional(
     Schema.Struct({
-      /** the most one call may be allowed to cost, in yuan */
-      call: Schema.optional(Yuan),
-      /** the most one tenant may spend inside the window, in yuan */
-      tenant: Schema.optional(Yuan),
-      /** the most one person may spend of that, inside the same window */
-      person: Schema.optional(Yuan),
+      /** the most one call may be let through at, in credits like the others */
+      call: Schema.optional(Credits),
+      /** the most one tenant may use inside the window, unless it was given another limit */
+      tenant: Schema.optional(Credits),
+      /** the most one person may use of that, inside the same window */
+      person: Schema.optional(Credits),
       tenantWindowDays: Schema.optional(
         Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 366 })),
       ),
@@ -138,6 +143,7 @@ export interface LlmSettings extends Models {
   /** the models that take the place of these, and when; undefined where nothing is planned */
   readonly next?: { readonly from: Date; readonly models: Models } | undefined
   readonly providers: ReadonlyMap<ProviderCode, ProviderAccess>
+  /** in millionths of a credit */
   readonly budgets: {
     readonly callMicros: bigint
     readonly tenantMicros: bigint
@@ -172,13 +178,6 @@ export const DEFAULT_RERANK = 'bailian/qwen3.7-text-rerank'
 /** fixed endpoints; Bailian's is per workspace and comes from the environment */
 const TOKENHUB_URL = 'https://tokenhub.tencentmaas.com/v1'
 const OPENAI_URL = 'https://api.openai.com/v1'
-
-/** a yuan amount as written in configuration, in millionths of a yuan */
-export const yuanToMicros = (value: string): bigint => {
-  if (!YUAN.test(value)) throw new Error(`not an amount of yuan: ${JSON.stringify(value)}`)
-  const [whole, fraction = ''] = value.split('.')
-  return BigInt(whole!) * 1_000_000n + BigInt(fraction.padEnd(6, '0'))
-}
 
 /** a rate as somebody says it, in bytes a second; nothing where nobody says any */
 const bytesPerSecond = (megabits: string): Effect.Effect<number | null> => {
@@ -418,9 +417,9 @@ export const config = (
         next,
         providers,
         budgets: {
-          callMicros: yuanToMicros(budgets.call ?? '2'),
-          tenantMicros: yuanToMicros(budgets.tenant ?? '100'),
-          personMicros: yuanToMicros(budgets.person ?? '10'),
+          callMicros: creditMicros(budgets.call ?? 200),
+          tenantMicros: creditMicros(budgets.tenant ?? 40_000),
+          personMicros: creditMicros(budgets.person ?? 1_000),
           tenantWindowDays: budgets.tenantWindowDays ?? 30,
         },
         concurrency: declared.concurrency ?? 4,

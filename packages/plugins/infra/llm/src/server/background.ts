@@ -21,9 +21,10 @@ import {
   RUN_REF,
   type Calls,
 } from './calls.ts'
-import { inForce, type LlmSettings } from './config.ts'
+import { creditMicros, inForce, type LlmSettings } from './config.ts'
 import {
   bytesSent,
+  creditMicrosOf,
   inspectPrompt,
   REQUEST_FRAMING_TOKENS,
   reservationMicros,
@@ -63,7 +64,7 @@ export interface AskedFor {
    * ref is an internal reference, `kind:uuid` or `kind:uuid:uuid`, never
    * anything a person wrote.
    */
-  readonly run?: { readonly ref: string; readonly budgetMicros: bigint } | undefined
+  readonly run?: { readonly ref: string; readonly credits: number } | undefined
   /**
    * Whether what the ability's declaration says must hold for this data holds
    * now. Brought exactly when the declaration names a basis. Asked once the
@@ -254,7 +255,7 @@ export const makeBackground = (deps: {
         )
       }
       const reserved = yield* how.measure(profile)
-      if (reserved > settings.budgets.callMicros) {
+      if (creditMicrosOf(profile, reserved) > settings.budgets.callMicros) {
         return yield* Effect.fail(new LlmRefused({ reason: 'call-budget' }))
       }
       const reach = reaches.get(profile.code)!
@@ -282,7 +283,7 @@ export const makeBackground = (deps: {
               dataClass: strictestOf(classes),
               profile,
               runRef: request.run?.ref ?? null,
-              runBudget: request.run?.budgetMicros,
+              runBudget: request.run && creditMicros(request.run.credits),
               reservedCostMicros: reserved,
             })
             .pipe(Effect.catchTag('QueryFailed', Effect.die))

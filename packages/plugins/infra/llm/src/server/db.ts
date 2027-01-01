@@ -46,8 +46,8 @@ export const lockTenantSpending = (tenantId: string) =>
 /** micros as the row hands them over: the driver's bigint is a string */
 const microsOf = (value: unknown): bigint => BigInt(String(value ?? 0))
 
-/** settled cost where there is one, the reservation where the call is still out */
-const charged = sql<string>`coalesce(sum(coalesce(cost_micros, reserved_cost_micros)), 0)`
+/** in credits: what it came to where that is known, the reservation where the call is still out */
+const charged = sql<string>`coalesce(sum(coalesce(credit_micros, reserved_credit_micros)), 0)`
 
 /** whose calls are added up: all of an institution, or those one person of it waited for */
 export interface Spender {
@@ -74,14 +74,14 @@ export const lastReserved = ({ tenantId, userId }: Spender) =>
     .query((k) =>
       k
         .selectFrom('LlmCall')
-        .select('reservedCostMicros')
+        .select('reservedCreditMicros')
         .where('tenantId', '=', tenantId)
         .$if(userId !== undefined, (q) => q.where('userId', '=', userId!))
         .orderBy('createdAt', 'desc')
         .limit(1)
         .executeTakeFirst(),
     )
-    .pipe(Effect.map((row) => microsOf(row?.reservedCostMicros)))
+    .pipe(Effect.map((row) => microsOf(row?.reservedCreditMicros)))
 
 /**
  * The call since whose making so much has been spent. Once it is out of the
@@ -101,7 +101,7 @@ export const spentFrom = ({
             .selectFrom('LlmCall')
             .select([
               'createdAt',
-              sql<string>`sum(coalesce(cost_micros, reserved_cost_micros)) over (order by created_at desc, id desc)`.as(
+              sql<string>`sum(coalesce(credit_micros, reserved_credit_micros)) over (order by created_at desc, id desc)`.as(
                 'after',
               ),
             ])
@@ -281,6 +281,7 @@ export const insertReservation = (input: {
   profile: string
   runRef: string | null
   reservedCostMicros: bigint
+  reservedCreditMicros: bigint
   createdAt: Date
 }) =>
   db
@@ -296,6 +297,7 @@ export const insertReservation = (input: {
           profile: input.profile,
           runRef: input.runRef,
           reservedCostMicros: input.reservedCostMicros,
+          reservedCreditMicros: input.reservedCreditMicros,
           createdAt: input.createdAt,
         })
         .returning(['id'])
@@ -308,6 +310,7 @@ export type SettledStatus = 'succeeded' | 'invalid_output' | 'failed' | 'unknown
 export interface Settlement {
   readonly status: SettledStatus
   readonly costMicros: bigint
+  readonly creditMicros: bigint
   readonly usage:
     | {
         readonly inputTokens: number
@@ -339,6 +342,7 @@ export const settleCall = (callId: string, settlement: Settlement) =>
         .set({
           status: settlement.status,
           costMicros: settlement.costMicros,
+          creditMicros: settlement.creditMicros,
           usageKnown: settlement.usage !== undefined,
           inputTokens: settlement.usage?.inputTokens ?? null,
           cachedInputTokens: settlement.usage?.cachedInputTokens ?? null,
@@ -398,6 +402,7 @@ export const writeOffAbandoned = (input: { reservedBefore: Date; now: Date }) =>
         .set((eb) => ({
           status: 'unknown',
           costMicros: eb.ref('reservedCostMicros'),
+          creditMicros: eb.ref('reservedCreditMicros'),
           usageKnown: false,
           errorCode: ABANDONED,
           settledAt: input.now,

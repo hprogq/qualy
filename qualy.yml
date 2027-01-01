@@ -120,21 +120,31 @@ plugins:
         assessment.library:name: bailian/qwen3.8-flash
         assessment.library:tidy: bailian/qwen3.8-flash
       budgets:
-        # yuan, at list price: the most one call may reserve, and what one
-        # tenant, and each person of it, may spend in a rolling window
-        call: '2'
-        tenant: '100'
-        person: '10'
+        # Credits, in a rolling window. A credit is a hundredth of a yuan at
+        # list price with the models named here (a model that takes their
+        # place has a number of its own, src/profiles.ts), and a question of
+        # the usual kind comes to about six. The most one call may be let
+        # through at, and what an institution and each person of it may use;
+        # an institution can be given another limit: `qualy tenant set`.
+        call: 200
+        tenant: 40000
+        person: 1000
         tenantWindowDays: 30
+      # Conversations asked at once by one process. Bailian counts five
+      # million tokens a minute for qwen4-max; a request is nine thousand and
+      # takes two seconds, so twelve at once come to seven tenths of that.
+      # What nobody waits for stays at eight: TokenHub lets three hundred
+      # requests a minute through, and eight at once use that up.
+      concurrency: 12
   '@qualy/plugin-assessment-assist': {}
   # The assistant. A turn is all it does on its own after one message; when it
   # comes to one of these limits it says where things stand and waits.
   '@qualy/plugin-assistant':
     config:
       turn:
-        # calls to a model, and yuan at list price
+        # calls to a model, and credits
         steps: 32
-        budget: '3'
+        budget: 300
   '@qualy/plugin-assessment-publication': {}
   '@qualy/plugin-tasks': {}
   '@qualy/plugin-documents': {}

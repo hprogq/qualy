@@ -5,7 +5,7 @@ import { transaction, type Orm, type QueryFailed } from '@qualy/plugin-database/
 import { LlmRefused, type LlmFailureKind, type LlmRefusedReason } from '../errors.ts'
 import type { DataClass, ModelProfile } from '../profiles.ts'
 import type { LlmSettings } from './config.ts'
-import { costMicros, type TokenUsage } from './cost.ts'
+import { costMicros, creditMicrosOf, type TokenUsage } from './cost.ts'
 import {
   chargedFor,
   insertReservation,
@@ -115,8 +115,8 @@ export const failureOf = <A, E>(
     : { provider: undefined, defect: Cause.squash(exit.cause) }
 }
 
-/** what an institution may spend on models, in millionths of a yuan */
-export const AI_COST = 'ai.cost'
+/** what an institution may use of models, in millionths of a credit */
+export const AI_CREDITS = 'ai.credits'
 
 /** how much an institution, or one person of it, may spend here now, and from when on it counts */
 export const spendingOf = Effect.fnUntraced(function* (
@@ -126,7 +126,7 @@ export const spendingOf = Effect.fnUntraced(function* (
 ) {
   const configured = { kind: 'rolling', days: budgets.tenantWindowDays } as const
   const { amount, period } = yield* allowanceOf(
-    AI_COST,
+    AI_CREDITS,
     { tenantId, ...(userId === undefined ? {} : { userId }) },
     {
       amount: userId === undefined ? budgets.tenantMicros : budgets.personMicros,
@@ -179,18 +179,20 @@ export const makeCalls = (settings: LlmSettings) => {
     dataClass: DataClass
     profile: ModelProfile
     runRef: string | null
+    /** in millionths of a credit, like every limit here */
     runBudget: bigint | undefined
     reservedCostMicros: bigint
   }) =>
     transaction(
       Effect.gen(function* () {
+        const asked = creditMicrosOf(input.profile, input.reservedCostMicros)
         yield* lockTenantSpending(input.tenantId)
         const refusal = yield* input.refusal
         if (refusal !== null) return yield* Effect.fail(new LlmRefused({ reason: refusal }))
         const now = yield* Clock.currentTimeMillis
         const { amount, since } = yield* spendingOf(settings, { tenantId: input.tenantId }, now)
         const spent = yield* spentSince({ tenantId: input.tenantId, since })
-        if (spent + input.reservedCostMicros > amount) {
+        if (spent + asked > amount) {
           return yield* Effect.fail(new LlmRefused({ reason: 'tenant-budget' }))
         }
         // what runs with nobody waiting for it is the institution's alone
@@ -198,15 +200,12 @@ export const makeCalls = (settings: LlmSettings) => {
           const { tenantId, userId } = input
           const own = yield* spendingOf(settings, { tenantId, userId }, now)
           const theirs = yield* spentSince({ tenantId, userId, since: own.since })
-          if (
-            theirs + input.reservedCostMicros > own.amount &&
-            !(input.unlimited && (yield* input.unlimited))
-          )
+          if (theirs + asked > own.amount && !(input.unlimited && (yield* input.unlimited)))
             return yield* Effect.fail(new LlmRefused({ reason: 'person-budget' }))
         }
         if (input.runRef !== null && input.runBudget !== undefined) {
           const used = yield* runSpent({ tenantId: input.tenantId, runRef: input.runRef })
-          if (used + input.reservedCostMicros > input.runBudget) {
+          if (used + asked > input.runBudget) {
             return yield* Effect.fail(new LlmRefused({ reason: 'run-budget' }))
           }
         }
@@ -219,6 +218,7 @@ export const makeCalls = (settings: LlmSettings) => {
           profile: input.profile.code,
           runRef: input.runRef,
           reservedCostMicros: input.reservedCostMicros,
+          reservedCreditMicros: asked,
           createdAt: new Date(now),
         })
       }),
@@ -248,6 +248,7 @@ export const makeCalls = (settings: LlmSettings) => {
       const recorded = yield* settleCall(callId, {
         status,
         costMicros: cost,
+        creditMicros: creditMicrosOf(fields.profile, cost),
         usage: fields.usage,
         errorCode: fields.errorCode,
         latencyMs: Math.max(0, now - fields.startedAt),

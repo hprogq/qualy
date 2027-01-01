@@ -6,8 +6,14 @@ import type { Principal } from '@qualy/rbac-contract'
 import { LlmProviderFailed, LlmRefused, LlmResultDiscarded } from '../errors.ts'
 import { strictestOf } from '../profiles.ts'
 import { classify, misuse, RUN_REF, type Calls } from './calls.ts'
-import { inForce, type LlmSettings } from './config.ts'
-import { inspectPrompt, reservationMicros, usageOf, type TokenUsage } from './cost.ts'
+import { creditMicros, inForce, type LlmSettings } from './config.ts'
+import {
+  creditMicrosOf,
+  inspectPrompt,
+  reservationMicros,
+  usageOf,
+  type TokenUsage,
+} from './cost.ts'
 import type { SettledStatus } from './db.ts'
 import { routeOf } from './disclosure.ts'
 import { LlmFeatures } from './features.ts'
@@ -32,7 +38,7 @@ export interface TurnRequest {
    * an amount only what one call and an institution may spend holds it back:
    * that is for the last word of a turn that has spent what it was given.
    */
-  readonly run: { readonly ref: string; readonly budgetMicros?: bigint }
+  readonly run: { readonly ref: string; readonly credits?: number }
   /** told which ledger row the call is, once there is one, for the caller's own record of it */
   readonly onCall?: (call: { readonly id: string; readonly profile: string }) => void
 }
@@ -58,7 +64,7 @@ export const makeTurn =
           used.flatMap((x) => (x.allowed ? [x.code] : [])),
         )
         if (!classes) return yield* misuse('a turn with something nobody declared')
-        if (!RUN_REF.test(run.ref) || (run.budgetMicros !== undefined && run.budgetMicros <= 0n))
+        if (!RUN_REF.test(run.ref) || (run.credits !== undefined && !(run.credits > 0)))
           return yield* misuse('invalid run or budget')
         const now = inForce(settings, yield* Clock.currentTimeMillis)
         const profile = routeOf(now, feature, classes)
@@ -89,7 +95,7 @@ export const makeTurn =
           inputTokens: inspected.inputTokens,
           maxOutputTokens,
         })
-        if (reserved > settings.budgets.callMicros)
+        if (creditMicrosOf(profile, reserved) > settings.budgets.callMicros)
           return yield* Effect.fail(new LlmRefused({ reason: 'call-budget' }))
         const admitted = yield* Semaphore.takeScoped(waited, 1).pipe(
           Effect.timeoutOption(Duration.millis(settings.queueTimeoutMs)),
@@ -136,7 +142,7 @@ export const makeTurn =
               dataClass: strictestOf(classes),
               profile,
               runRef: run.ref,
-              runBudget: run.budgetMicros,
+              runBudget: run.credits === undefined ? undefined : creditMicros(run.credits),
               reservedCostMicros: reserved,
             })
             .pipe(Effect.catchTag('QueryFailed', Effect.die)),

@@ -61,6 +61,9 @@ export interface ModelPrice {
   readonly checkedAt: string
 }
 
+/** how many credits a yuan of a list price counts for, unless a model says otherwise */
+export const CREDITS_PER_YUAN = 100
+
 /** what a model does: answers in words, places words among others, or puts passages in order */
 export type ModelKind = 'chat' | 'embedding' | 'rerank'
 
@@ -110,6 +113,14 @@ export interface ModelProfile {
   readonly perMinute: number | null
   readonly maxOutputTokens: number
   readonly price: ModelPrice
+  /**
+   * How many credits a yuan of its list price counts for, where that is not
+   * the usual number. What people may use is said in credits and not in
+   * money: a model that takes another's place at another price is given the
+   * number at which a usual question comes to as many credits as before, and
+   * no limit anybody was given has to change for it.
+   */
+  readonly creditsPerYuan?: number
   /** where inference runs, as the provider documents it */
   readonly region: string
   /**

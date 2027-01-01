@@ -1,7 +1,7 @@
 import { Deferred, Effect, Layer, Redacted } from 'effect'
 import { HttpClient, HttpClientError, HttpClientResponse } from 'effect/http'
 import { profileByCode, type ModelProfile, type ProviderCode } from '../profiles.ts'
-import type { LlmSettings, ProviderAccess } from '../server/config.ts'
+import { creditMicros, type LlmSettings, type ProviderAccess } from '../server/config.ts'
 
 // A stand-in for a model: a provider that answers over a scripted HttpClient.
 //
@@ -40,9 +40,9 @@ export const testSettings = (overrides: Partial<LlmSettings> = {}): LlmSettings 
     spareProfiles: new Map(),
     providers: new Map<ProviderCode, ProviderAccess>([['bailian', testAccess]]),
     budgets: {
-      callMicros: 2_000_000n,
-      tenantMicros: 100_000_000n,
-      personMicros: 100_000_000n,
+      callMicros: creditMicros(200),
+      tenantMicros: creditMicros(10_000),
+      personMicros: creditMicros(10_000),
       tenantWindowDays: 30,
     },
     concurrency: 4,

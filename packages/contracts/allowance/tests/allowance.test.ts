@@ -10,7 +10,7 @@ const fixed = { kind: 'fixed', from: NOW - 15 * DAY, until: NOW + 16 * DAY } as 
 describe('what somebody may have', () => {
   it('is what the deployment says until somebody else answers for it', async () => {
     const configured = { amount: 5n, period: rolling }
-    const ask = allowanceOf('ai.cost', { tenantId: 't' }, configured)
+    const ask = allowanceOf('ai.credits', { tenantId: 't' }, configured)
     expect(await Effect.runPromise(ask)).toBe(configured)
     const sold = { of: () => Effect.succeed({ amount: 9n, period: fixed }) }
     expect(await Effect.runPromise(ask.pipe(Effect.provideService(Allowances, sold)))).toEqual({

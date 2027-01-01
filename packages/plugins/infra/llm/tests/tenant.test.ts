@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { literal } from '@qualy/text'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { profileByCode } from '../src/profiles.ts'
-import type { LlmSettings } from '../src/server/config.ts'
+import { creditMicros, type LlmSettings } from '../src/server/config.ts'
 import { bodyDigest } from '../src/server/disclosure.ts'
 import {
   settings,
@@ -210,7 +210,7 @@ it.runIf(postgresAvailable)(
               prompt: Prompt.make('test'),
               tools: [Tool.make('test', { parameters: Schema.Struct({ name: Schema.String }) })],
               maxOutputTokens: 256,
-              run: { ref: 'assistant:' + randomUUID(), budgetMicros: 100000n },
+              run: { ref: 'assistant:' + randomUUID(), credits: 10 },
             })
             expect((yield* Effect.flip(Stream.runDrain(stream)))._tag).toBe('LLM_REFUSED')
             const notice = yield* service.info(admin, code, 'zh-CN')
@@ -278,7 +278,7 @@ it.runIf(postgresAvailable)(
             yield* f.info(admin, feature.code, 'zh-CN', notice.digest)
             const model = yield* Llm
             const ref = 'assistant:' + randomUUID()
-            const turn = (budget: { readonly budgetMicros?: bigint }) =>
+            const turn = (budget: { readonly credits?: number }) =>
               Stream.runDrain(
                 model.streamTurn({
                   feature: feature.code,
@@ -289,11 +289,11 @@ it.runIf(postgresAvailable)(
                   run: { ref, ...budget },
                 }),
               )
-            expect(yield* Effect.flip(turn({ budgetMicros: 100000n }))).toMatchObject({
+            expect(yield* Effect.flip(turn({ credits: 10 }))).toMatchObject({
               _tag: 'LLM_PROVIDER_FAILED',
               kind: 'incomplete',
             })
-            expect(yield* Effect.flip(turn({ budgetMicros: 1n }))).toMatchObject({
+            expect(yield* Effect.flip(turn({ credits: 0.0001 }))).toMatchObject({
               _tag: 'LLM_REFUSED',
               reason: 'run-budget',
             })
@@ -350,7 +350,7 @@ it.runIf(postgresAvailable)(
               prompt: Prompt.make('test'),
               tools: [],
               maxOutputTokens: 256,
-              run: { ref: 'assistant:' + randomUUID(), budgetMicros: 100000n },
+              run: { ref: 'assistant:' + randomUUID(), credits: 10 },
             })
             const active = yield* Effect.forkChild(Effect.flip(Stream.runDrain(stream)))
             yield* provider.whenReceived(1)
@@ -387,9 +387,9 @@ it.runIf(postgresAvailable)(
   async () => {
     const db = await createTestContext('llm-person-budget')
     const budgets = {
-      callMicros: 2_000_000n,
-      tenantMicros: 100_000_000n,
-      personMicros: 1_000_000n,
+      callMicros: creditMicros(200),
+      tenantMicros: creditMicros(10_000),
+      personMicros: creditMicros(100),
       tenantWindowDays: 30,
     }
     try {
@@ -414,9 +414,9 @@ it.runIf(postgresAvailable)(
             const spent = (userId: string | null, days: number, micros: number) =>
               runSql(sql`
                 insert into llm_calls (tenant_id, user_id, purpose, data_class, profile, status,
-                  reserved_cost_micros, cost_micros, created_at, settled_at)
+                  reserved_cost_micros, cost_micros, reserved_credit_micros, credit_micros, created_at, settled_at)
                 values (${admin.tenantId}, ${userId}, ${code}, 'synthetic', 'p', 'succeeded',
-                  ${micros}, ${micros}, now() - make_interval(days => ${days}), now())`)
+                  ${micros}, ${micros}, ${micros * 100}, ${micros * 100}, now() - make_interval(days => ${days}), now())`)
             const model = yield* Llm
             const turn = Effect.result(
               Stream.runDrain(
@@ -426,7 +426,7 @@ it.runIf(postgresAvailable)(
                   prompt: Prompt.make('test'),
                   tools: [],
                   maxOutputTokens: 256,
-                  run: { ref: 'assistant:' + randomUUID(), budgetMicros: 1_000_000n },
+                  run: { ref: 'assistant:' + randomUUID(), credits: 100 },
                 }),
               ),
             )
@@ -665,7 +665,7 @@ it.runIf(postgresAvailable)(
                   tools: [],
                   capabilities,
                   maxOutputTokens: 256,
-                  run: { ref: 'assistant:' + randomUUID(), budgetMicros: 100000n },
+                  run: { ref: 'assistant:' + randomUUID(), credits: 10 },
                 }),
               )
             // one that is only on offer has read nothing yet
