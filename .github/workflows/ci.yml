@@ -328,7 +328,7 @@ jobs:
         env:
           DATABASE_URL: postgres://qualy:qualy@localhost:5432/qualy
           QUALY_ADMIN_EMAIL: admin@ci.example
-          QUALY_ADMIN_PASSWORD: csp-smoke-only-admin
+          QUALY_ADMIN_PASSWORD: lanterns-over-a-quiet-quay
         run: pnpm seed ci
       - name: production boot serves the staged assembly
         env:
@@ -342,7 +342,7 @@ jobs:
         env:
           DATABASE_URL: postgres://qualy:qualy@localhost:5432/qualy
           QUALY_ADMIN_EMAIL: admin@ci.example
-          QUALY_ADMIN_PASSWORD: csp-smoke-only-admin
+          QUALY_ADMIN_PASSWORD: lanterns-over-a-quiet-quay
           QUALY_TENANT: ci
           # and it may not quietly fall back to the login page here
           CSP_REQUIRE_SIGNED_IN: '1'

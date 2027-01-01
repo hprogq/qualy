@@ -3,6 +3,7 @@ import { Data, Effect, Option } from 'effect'
 import { resolvePluginModuleUrl } from '@qualy/assembly/host'
 import { LOCAL_PROVIDER_CODE } from '@qualy/plugin-auth/constants'
 import { Iam } from '@qualy/plugin-auth/server'
+import { transaction } from '@qualy/plugin-database/server'
 import { create, enable, find, show } from '@qualy/plugin-tenancy/server'
 import { manifestPath } from '../lib/manifest.ts'
 
@@ -45,8 +46,7 @@ export interface SeedReport {
 /** what it was not told, or what the product would not take */
 class SeedRefused extends Data.TaggedError('SeedRefused')<{ readonly message: string }> {}
 
-/** over the product's services (`../lib/product.ts`) */
-export const seedInstitution = Effect.fn('seed')(function* (options: SeedOptions) {
+const made = Effect.fn('seed')(function* (options: SeedOptions) {
   const { slug, adminPassword } = options
   const run = { command: 'create', operator: 'seed' }
   const there = Option.isSome(yield* Effect.option(find(slug)))
@@ -89,6 +89,13 @@ export const seedInstitution = Effect.fn('seed')(function* (options: SeedOptions
   }
   return report
 })
+
+/**
+ * Over the product's services (`../lib/product.ts`), and whole or not at all:
+ * a password the product would not take leaves no institution behind that is
+ * closed and that nobody can sign in to.
+ */
+export const seedInstitution = (options: SeedOptions) => transaction(made(options))
 
 // Where each kind of person may stand. This is the whole of what a user type
 // decides: a student belongs to a class, a teacher to a grade, a

@@ -35,11 +35,16 @@ try {
   )
   console.log(`seed: ${slug} ${made.institution}, its administrator ${made.admin}`)
   if (made.link !== undefined) console.log(`seed: a password is set at ${made.link}`)
+} catch (error) {
+  // refused in words, which is all there is to say; anything else is a fault
+  if ((error as { _tag?: unknown })._tag === undefined) throw error
+  console.error((error as Error).message)
+  process.exitCode = 1
 } finally {
   await product.close()
 }
 
-if (process.env.QUALY_SEED_DEMO === '1') {
+if (process.env.QUALY_SEED_DEMO === '1' && process.exitCode !== 1) {
   const pool = new Pool({ connectionString: url })
   const client = await pool.connect()
   try {

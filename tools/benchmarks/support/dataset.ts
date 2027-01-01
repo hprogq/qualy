@@ -41,7 +41,7 @@ const FORMULA = 'passthrough-decimal-v2'
 const STUDENTS = 100
 export const CONTROL_ITEMS = 10
 export const ADMIN_EMAIL = 'admin@benchmark.example'
-export const ADMIN_PASSWORD = 'benchmark-admin-password'
+export const ADMIN_PASSWORD = 'nothing-but-quiet-figures'
 const AMOUNT = '3'
 
 /** the cheapest formula there is: one decimal in, the same decimal out */

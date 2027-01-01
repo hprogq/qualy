@@ -63,6 +63,11 @@ describe.runIf(postgresAvailable)('an institution to work with', () => {
     // nothing is made up for it: who administers it has to be said
     await expect(seed()).rejects.toThrow(/there is no institution law yet.*QUALY_ADMIN_EMAIL/)
     await expect(demo('demo-test-password-1')).rejects.toThrow(/there is no institution law/)
+    // and one whose administrator could not have that password is not made by half
+    await expect(seed({ ...ADMIN, adminPassword: 'the admin of it all' })).rejects.toThrow(
+      /not acceptable/,
+    )
+    expect((await pool.query(`select 1 from tenants`)).rowCount).toBe(0)
     expect(await seed({ ...ADMIN, name: '法学院' })).toEqual({
       institution: 'created',
       admin: 'created',
