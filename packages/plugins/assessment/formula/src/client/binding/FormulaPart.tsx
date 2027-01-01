@@ -60,7 +60,7 @@ const styles = stylex.create({
     lineHeight: '20px',
     color: tokens.mutedForeground,
     overflowWrap: 'anywhere',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   later: {
     display: 'inline-flex',

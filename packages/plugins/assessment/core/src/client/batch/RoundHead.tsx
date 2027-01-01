@@ -105,7 +105,7 @@ const styles = stylex.create({
     fontSize: 14.5,
     lineHeight: '21px',
     fontWeight: 600,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
     overflowWrap: 'anywhere',
   },
   swap: {

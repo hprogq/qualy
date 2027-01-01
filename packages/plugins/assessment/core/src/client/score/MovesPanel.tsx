@@ -77,7 +77,7 @@ const styles = stylex.create({
   },
   end: { textAlign: 'end' },
   // why it added nothing may take a second line; what it did never does
-  says: { textWrap: 'pretty' },
+  says: { textWrap: 'var(--q-tidy-wrap)' },
   time: { marginInlineEnd: 7 },
   empty: { margin: 0, paddingBlock: 28, color: tokens.mutedForeground },
   more: { paddingBlockStart: 18, textAlign: 'center' },

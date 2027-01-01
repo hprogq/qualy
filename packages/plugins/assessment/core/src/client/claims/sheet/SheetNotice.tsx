@@ -39,7 +39,7 @@ const styles = stylex.create({
     marginBlockStart: 4,
     overflowWrap: 'anywhere',
     whiteSpace: 'pre-wrap',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
 })
 

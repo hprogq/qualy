@@ -56,7 +56,7 @@ const styles = stylex.create({
     margin: 0,
     marginBlockStart: 2,
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   note: { marginBlockStart: 16 },
   part: {
@@ -120,7 +120,7 @@ const styles = stylex.create({
   },
   fact: { display: 'contents' },
   what: { color: tokens.mutedForeground },
-  value: { margin: 0, textWrap: 'pretty' },
+  value: { margin: 0, textWrap: 'var(--q-tidy-wrap)' },
 })
 
 /** what people of the round said to it, as far as they have said anything */

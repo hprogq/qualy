@@ -164,6 +164,14 @@ describe('what the browser reads', () => {
     expect(browserSources.length).toBeGreaterThan(100)
   })
 
+  // in WebKit it ends every line of a Chinese paragraph early (styles/theme.css)
+  it('breaks running text by the one value that knows the browser', () => {
+    const own = browserSources
+      .filter(({ text }) => /textWrap:[^,;]*'pretty'|text-wrap:\s*pretty/u.test(withoutProse(text)))
+      .map(({ path }) => path)
+    expect(own).toEqual([])
+  })
+
   it('reads no custom property that nothing writes', () => {
     const dangling: string[] = []
     for (const { path, text: raw } of browserSources) {

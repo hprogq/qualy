@@ -116,7 +116,7 @@ const styles = stylex.create({
     flexShrink: 1,
     flexBasis: { default: 200, [breakpoints.phone]: '100%' },
     color: tokens.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
     fontVariantNumeric: 'tabular-nums',
   },
   ready: { fontWeight: 500, color: tokens.foreground },

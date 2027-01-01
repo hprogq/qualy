@@ -32,7 +32,13 @@ const styles = stylex.create({
     borderBlockEndColor: tokens.divider,
   },
   named: { flexGrow: 0, flexShrink: 0, flexBasis: { default: 168, [breakpoints.phone]: '100%' } },
-  name: { margin: 0, fontSize: 14, lineHeight: '22px', fontWeight: 600, textWrap: 'pretty' },
+  name: {
+    margin: 0,
+    fontSize: 14,
+    lineHeight: '22px',
+    fontWeight: 600,
+    textWrap: 'var(--q-tidy-wrap)',
+  },
   under: { fontSize: 13, lineHeight: '20px', color: tokens.mutedForeground },
   middle: {
     minWidth: 0,
@@ -93,7 +99,7 @@ const styles = stylex.create({
     marginBlock: 5,
     lineHeight: '20px',
     overflowWrap: 'anywhere',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
     WebkitBoxOrient: 'vertical',
     WebkitLineClamp: 3,
   },

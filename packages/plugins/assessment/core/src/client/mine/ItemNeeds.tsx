@@ -48,7 +48,7 @@ const styles = stylex.create({
     fontSize: 13,
     lineHeight: '20px',
     color: tokens.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   block: { display: 'flex', flexDirection: 'column', gap: 8 },
   rooms: { display: 'flex', flexDirection: 'column', gap: 14 },
@@ -76,7 +76,7 @@ const styles = stylex.create({
     color: tokens.surfaceMutedForeground,
     whiteSpace: 'pre-line',
     overflowWrap: 'anywhere',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   unfold: {
     display: 'flex',

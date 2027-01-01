@@ -53,7 +53,7 @@ const styles = stylex.create({
   lastOfPage: { borderBlockEndWidth: 0 },
   linesOfPage: { rowGap: 0 },
   what: { color: tokens.mutedForeground },
-  value: { minWidth: 0, margin: 0, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  value: { minWidth: 0, margin: 0, overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
   lines: { display: 'grid', rowGap: 4, margin: 0, padding: 0, listStyle: 'none' },
   fresh: {
     display: 'inline-block',

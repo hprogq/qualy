@@ -120,7 +120,7 @@ const styles = stylex.create({
     fontSize: { default: 14, [breakpoints.phone]: 15 },
     lineHeight: '21px',
     fontWeight: 500,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
     overflowWrap: 'anywhere',
   },
   nameHere: { fontWeight: 600 },

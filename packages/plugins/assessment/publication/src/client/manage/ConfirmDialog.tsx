@@ -49,7 +49,7 @@ const styles = stylex.create({
     lineHeight: '22px',
   },
   name: { color: tokens.mutedForeground },
-  says: { margin: 0, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  says: { margin: 0, overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
   notes: {
     margin: 0,
     paddingBlock: 6,

@@ -48,7 +48,7 @@ const styles = stylex.create({
     margin: 0,
     paddingBlockEnd: 12,
     lineHeight: '22px',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   toldBy: { flexShrink: 0, fontWeight: 500 },
   toldMark: { alignSelf: 'flex-start', marginBlockStart: 3 },

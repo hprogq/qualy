@@ -100,7 +100,7 @@ const styles = stylex.create({
     lineHeight: { default: '23px', [breakpoints.phone]: '26px' },
   },
   number: { fontSize: 13, color: tokens.mutedForeground, fontVariantNumeric: 'tabular-nums' },
-  says: { minWidth: 0, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  says: { minWidth: 0, overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
 })
 
 interface Line {

@@ -115,7 +115,7 @@ const styles = stylex.create({
     whiteSpace: 'nowrap',
     color: tokens.surfaceMutedForeground,
   },
-  why: { color: tokens.danger, textWrap: 'pretty' },
+  why: { color: tokens.danger, textWrap: 'var(--q-tidy-wrap)' },
   keys: { display: 'flex', gap: 8 },
   keyWide: { height: 44, flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
 })

@@ -87,7 +87,6 @@ html[data-mode="dark"] [data-qualy-emergency] {
   color: var(--error-muted);
   font-size: 14px;
   line-height: 1.6;
-  text-wrap: pretty;
   overflow-wrap: anywhere;
 }
 [data-qualy-emergency] [data-emergency-actions] {

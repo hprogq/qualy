@@ -46,7 +46,7 @@ const styles = stylex.create({
     fontSize: 14,
     lineHeight: '22px',
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
 })
 

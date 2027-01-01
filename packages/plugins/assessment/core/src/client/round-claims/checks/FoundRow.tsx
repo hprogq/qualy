@@ -71,7 +71,7 @@ const styles = stylex.create({
     lineHeight: '19px',
     color: tokens.surfaceMutedForeground,
     overflowWrap: 'anywhere',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   by: {
     display: { default: 'block', [breakpoints.phone]: 'flex' },

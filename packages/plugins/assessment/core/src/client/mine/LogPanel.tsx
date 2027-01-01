@@ -122,7 +122,7 @@ const styles = stylex.create({
     lineHeight: '20px',
     color: tokens.surfaceMutedForeground,
     overflowWrap: 'anywhere',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   none: { margin: 0, paddingBlock: 64, textAlign: 'center', color: tokens.mutedForeground },
   more: { paddingBlockStart: 20, textAlign: 'center' },

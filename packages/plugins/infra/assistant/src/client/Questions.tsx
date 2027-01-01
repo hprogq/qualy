@@ -20,7 +20,7 @@ const s = stylex.create({
     fontSize: 15,
     lineHeight: '24px',
     fontWeight: 600,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   pages: {
     display: 'flex',

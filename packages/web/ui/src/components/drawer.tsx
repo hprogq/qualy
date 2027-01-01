@@ -159,7 +159,7 @@ const styles = stylex.create({
     fontWeight: 600,
     letterSpacing: '-0.015em',
     overflowWrap: 'anywhere',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   // from below, for whoever reads it over a list: a strip of the list stays
   // in sight, and the way back is the strip, the key or a pull

@@ -139,7 +139,7 @@ const styles = stylex.create({
     fontSize: 13,
     lineHeight: '20px',
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
     overflowWrap: 'anywhere',
   },
   state: {

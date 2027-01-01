@@ -153,7 +153,7 @@ const styles = stylex.create({
     lineHeight: '19px',
     color: tokens.mutedForeground,
     fontVariantNumeric: 'tabular-nums',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   figure: {
     marginInlineStart: 'auto',

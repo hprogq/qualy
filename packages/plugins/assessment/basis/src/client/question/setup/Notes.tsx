@@ -81,7 +81,7 @@ const styles = stylex.create({
     margin: 0,
     fontSize: { default: 13, [breakpoints.phone]: 14 },
     lineHeight: '20px',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
     color: tokens.mutedForeground,
   },
   keys: { display: 'flex', flexShrink: 0, alignItems: 'center' },

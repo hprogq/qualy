@@ -58,7 +58,7 @@ const styles = stylex.create({
     gridColumnStart: { default: null, [breakpoints.phone]: '1' },
     gridColumnEnd: { default: null, [breakpoints.phone]: '-1' },
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   across: { gridColumnStart: '1', gridColumnEnd: '-1' },
 })

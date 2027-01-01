@@ -91,7 +91,7 @@ const s = stylex.create({
   },
   warned: { display: 'flex', gap: 11, paddingBlock: 9, color: t.warningForeground },
   warnedIcon: { flexShrink: 0, marginBlockStart: 3 },
-  warnedWords: { margin: 0, textWrap: 'pretty' },
+  warnedWords: { margin: 0, textWrap: 'var(--q-tidy-wrap)' },
   // a long one scrolls in its own place, under the names of its columns
   seat: { maxHeight: 320, marginBlock: '6px 2px', overflow: 'auto', scrollbarWidth: 'none' },
   table: {

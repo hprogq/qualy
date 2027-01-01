@@ -78,7 +78,7 @@ const styles = stylex.create({
       transform: 'rotate(45deg)',
     },
   },
-  words: { flexGrow: 1, textWrap: 'pretty' },
+  words: { flexGrow: 1, textWrap: 'var(--q-tidy-wrap)' },
   shut: { width: 24, height: 22 },
 })
 

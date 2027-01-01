@@ -13,7 +13,7 @@ import * as m from '#messages'
 const styles = stylex.create({
   title: { margin: 0, marginBlockEnd: 12, fontSize: 15, lineHeight: '22px', fontWeight: 600 },
   next: { marginBlockStart: 26 },
-  says: { margin: 0, marginBlockEnd: 22, lineHeight: '24px', textWrap: 'pretty' },
+  says: { margin: 0, marginBlockEnd: 22, lineHeight: '24px', textWrap: 'var(--q-tidy-wrap)' },
   ability: { display: 'flex', minHeight: 34, alignItems: 'center', gap: 10 },
   glyph: { width: 17, height: 17, strokeWidth: 1.6 },
 })

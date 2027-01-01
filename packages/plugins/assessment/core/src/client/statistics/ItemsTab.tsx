@@ -109,7 +109,7 @@ const styles = stylex.create({
   },
   key: { display: 'inline-flex', alignItems: 'center', gap: 6 },
   swatch: { width: 6, height: 12, borderRadius: 1.5 },
-  says: { flexGrow: 1, flexBasis: 300, textWrap: 'pretty' },
+  says: { flexGrow: 1, flexBasis: 300, textWrap: 'var(--q-tidy-wrap)' },
   // ---- in the hand ----
   scales: {
     display: 'grid',

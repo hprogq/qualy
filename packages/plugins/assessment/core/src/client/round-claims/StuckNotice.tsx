@@ -17,7 +17,7 @@ const styles = stylex.create({
     lineHeight: '22px',
   },
   head: { fontWeight: 600 },
-  says: { margin: 0, marginBlockStart: 4, textWrap: 'pretty' },
+  says: { margin: 0, marginBlockStart: 4, textWrap: 'var(--q-tidy-wrap)' },
 })
 
 /** the claim stands at a step nobody can judge, and what gets it going again */

@@ -79,7 +79,12 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   due: { color: tokens.warningForeground },
-  codes: { fontSize: 13, lineHeight: '19px', color: tokens.mutedForeground, textWrap: 'pretty' },
+  codes: {
+    fontSize: 13,
+    lineHeight: '19px',
+    color: tokens.mutedForeground,
+    textWrap: 'var(--q-tidy-wrap)',
+  },
 })
 
 const whyNot = ({ refusal }: RoleDto): string | null => {

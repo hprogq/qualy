@@ -84,7 +84,7 @@ const styles = stylex.create({
     // a rule keeps the lines it was written in
     whiteSpace: 'pre-line',
     overflowWrap: 'anywhere',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   folded: {
     display: '-webkit-box',
@@ -137,7 +137,7 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
     fontVariantNumeric: 'tabular-nums',
   },
-  text: { display: 'block', overflowWrap: 'anywhere', textWrap: 'pretty' },
+  text: { display: 'block', overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
   note: {
     display: 'block',
     marginBlockStart: 1,

@@ -47,7 +47,7 @@ const styles = stylex.create({
     lineHeight: '20px',
     color: tokens.mutedForeground,
   },
-  cut: { minWidth: 0, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  cut: { minWidth: 0, overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
   acts: {
     display: 'flex',
     flexShrink: 0,

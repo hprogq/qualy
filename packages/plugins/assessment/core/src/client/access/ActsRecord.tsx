@@ -50,7 +50,7 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   who: { flexShrink: 0 },
-  why: { minWidth: 0, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  why: { minWidth: 0, overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
 })
 
 export function ActsRecord({

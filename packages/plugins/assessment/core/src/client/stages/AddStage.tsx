@@ -62,7 +62,7 @@ const styles = stylex.create({
     fontSize: 13,
     lineHeight: '20px',
     color: tokens.warningForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   keys: { display: 'flex', justifyContent: 'flex-end', gap: 8 },
   keyWide: { height: 48, flexGrow: 1 },

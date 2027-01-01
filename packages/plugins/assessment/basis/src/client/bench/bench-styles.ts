@@ -24,7 +24,7 @@ export const benchStyles = stylex.create({
   },
   glyph: { width: 14, height: 14, flexShrink: 0 },
   list: { margin: 0, padding: 0, listStyle: 'none' },
-  text: { minWidth: 0, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  text: { minWidth: 0, overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
   // ---- a list, a regulation and its clauses ----
   entry: {
     display: 'grid',
@@ -48,7 +48,12 @@ export const benchStyles = stylex.create({
     color: tokens.surfaceMutedForeground,
   },
   entrySays: { minWidth: 0 },
-  entryName: { display: 'block', fontWeight: 500, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  entryName: {
+    display: 'block',
+    fontWeight: 500,
+    overflowWrap: 'anywhere',
+    textWrap: 'var(--q-tidy-wrap)',
+  },
   entrySub: {
     display: 'block',
     fontSize: { default: 13, [breakpoints.phone]: 14.5 },

@@ -38,7 +38,7 @@ const s = stylex.create({
     fontSize: 15,
     lineHeight: '25px',
     color: t.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   asks: {
     marginBlockStart: { default: 16, [breakpoints.phone]: 14 },

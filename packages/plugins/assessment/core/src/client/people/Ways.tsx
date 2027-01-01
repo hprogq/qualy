@@ -75,7 +75,7 @@ const styles = stylex.create({
     fontSize: 13,
     lineHeight: '20px',
     color: tokens.warningForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
 })
 

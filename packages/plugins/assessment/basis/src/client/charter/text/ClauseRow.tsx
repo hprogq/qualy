@@ -74,7 +74,7 @@ const styles = stylex.create({
   // one of a few letters is never broken, and may stand into the room before the words
   short: { maxWidth: 'none', whiteSpace: 'nowrap' },
   words: { minWidth: 0, overflowWrap: 'anywhere' },
-  line: { display: 'block', minHeight: '1lh', textWrap: 'pretty' },
+  line: { display: 'block', minHeight: '1lh', textWrap: 'var(--q-tidy-wrap)' },
   // which paragraphs of the file it was made of stands at its end
   sourced: { display: 'flex', alignItems: 'baseline', gap: 18 },
   body: { minWidth: 0, flexGrow: 1 },

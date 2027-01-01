@@ -147,7 +147,7 @@ const s = stylex.create({
     color: t.mutedForeground,
   },
   overIcon: { flexShrink: 0, marginBlockStart: 3 },
-  overWords: { margin: 0, flexGrow: 1, textWrap: 'pretty' },
+  overWords: { margin: 0, flexGrow: 1, textWrap: 'var(--q-tidy-wrap)' },
   halt: {
     padding: 15,
     borderRadius: 14,

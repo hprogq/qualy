@@ -24,7 +24,7 @@ const styles = stylex.create({
     textAlign: 'center',
   },
   title: { margin: 0, fontSize: 16, lineHeight: '24px', fontWeight: 600 },
-  hint: { margin: 0, color: tokens.mutedForeground, textWrap: 'pretty' },
+  hint: { margin: 0, color: tokens.mutedForeground, textWrap: 'var(--q-tidy-wrap)' },
   keys: {
     display: 'flex',
     flexWrap: 'wrap',

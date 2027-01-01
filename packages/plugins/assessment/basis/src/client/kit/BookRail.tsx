@@ -32,7 +32,7 @@ const styles = stylex.create({
     lineHeight: '24px',
     fontWeight: 600,
     letterSpacing: '-0.005em',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
     overflowWrap: 'anywhere',
   },
   pencil: { width: 26, height: 24, flexShrink: 0 },

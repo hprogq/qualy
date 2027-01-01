@@ -74,7 +74,12 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
     fontVariantNumeric: 'tabular-nums',
   },
-  says: { margin: 0, marginBlockStart: 2, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  says: {
+    margin: 0,
+    marginBlockStart: 2,
+    overflowWrap: 'anywhere',
+    textWrap: 'var(--q-tidy-wrap)',
+  },
   acts: { display: 'flex', flexShrink: 0, gap: 8 },
   // ---- the foot ----
   asOf: {

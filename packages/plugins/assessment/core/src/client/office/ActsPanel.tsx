@@ -161,7 +161,7 @@ const styles = stylex.create({
     margin: 0,
   },
   factName: { color: tokens.mutedForeground },
-  factSays: { margin: 0, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  factSays: { margin: 0, overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
   people: {
     display: 'grid',
     gridTemplateColumns: {

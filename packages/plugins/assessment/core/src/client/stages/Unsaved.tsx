@@ -20,7 +20,7 @@ const styles = stylex.create({
   many: { fontWeight: 600, marginInlineEnd: 10 },
   which: { color: tokens.surfaceMutedForeground },
   live: { display: 'block', fontSize: 13, lineHeight: '19px', color: tokens.warningForeground },
-  why: { color: tokens.danger, textWrap: 'pretty' },
+  why: { color: tokens.danger, textWrap: 'var(--q-tidy-wrap)' },
   keys: { display: 'flex', flexShrink: 0, gap: 8 },
   keyWide: { height: 44, flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
 })

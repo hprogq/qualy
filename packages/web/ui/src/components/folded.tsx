@@ -12,7 +12,12 @@ import { UnfoldKey } from './few.tsx'
 // not push everything after it out of sight.
 
 const styles = stylex.create({
-  words: { margin: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', textWrap: 'pretty' },
+  words: {
+    margin: 0,
+    overflowWrap: 'anywhere',
+    whiteSpace: 'pre-wrap',
+    textWrap: 'var(--q-tidy-wrap)',
+  },
   clamped: (lines: number) => ({
     display: '-webkit-box',
     WebkitBoxOrient: 'vertical',

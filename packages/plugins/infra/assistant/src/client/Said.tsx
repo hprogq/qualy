@@ -76,7 +76,7 @@ const s = stylex.create({
     fontSize: 13,
     lineHeight: '20px',
     color: t.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   answer: {
     display: 'block',

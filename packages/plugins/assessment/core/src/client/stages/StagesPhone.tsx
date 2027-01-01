@@ -78,7 +78,7 @@ const styles = stylex.create({
     borderRadius: 12,
     fontSize: 14,
     lineHeight: '21px',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
     backgroundColor: `color-mix(in oklab, ${tokens.warning} 16%, ${tokens.surface})`,
     color: tokens.warningForeground,
   },

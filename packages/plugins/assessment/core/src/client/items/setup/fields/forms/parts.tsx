@@ -73,7 +73,7 @@ const styles = stylex.create({
     fontSize: { default: 12.5, [breakpoints.phone]: 13.5 },
     lineHeight: '18px',
     color: tokens.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   subWrong: { color: tokens.danger },
   pair: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 },

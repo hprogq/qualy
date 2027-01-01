@@ -66,7 +66,7 @@ const styles = stylex.create({
     display: 'block',
     maxWidth: '22rem',
     lineHeight: 1.65,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   // side by side where there is room, the way on to the right; stacked on a
   // phone with the way on first, each as wide as a thumb can find it

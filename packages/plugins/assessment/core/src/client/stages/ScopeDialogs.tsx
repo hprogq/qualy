@@ -57,7 +57,7 @@ const styles = stylex.create({
     fontSize: 13,
     lineHeight: '19px',
     color: tokens.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   // the list scrolls within the window, under what is searched for and counted
   picker: {

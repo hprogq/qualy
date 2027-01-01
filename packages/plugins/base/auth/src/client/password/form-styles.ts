@@ -14,7 +14,7 @@ export const doorstep = stylex.create({
     fontSize: 15,
     lineHeight: '26px',
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   form: {
     display: 'flex',

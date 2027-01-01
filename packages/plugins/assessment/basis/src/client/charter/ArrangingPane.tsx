@@ -68,7 +68,7 @@ const styles = stylex.create({
   here: { backgroundColor: tokens.surfaceMuted },
   refused: { color: tokens.mutedForeground, textDecorationLine: 'line-through' },
   number: { color: tokens.surfaceMutedForeground, fontVariantNumeric: 'tabular-nums' },
-  words: { overflowWrap: 'anywhere', textWrap: 'pretty' },
+  words: { overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
   foot: {
     display: 'flex',
     flexWrap: 'wrap',

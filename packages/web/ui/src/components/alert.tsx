@@ -113,7 +113,7 @@ const styles = stylex.create({
     fontSize: '0.875rem',
     lineHeight: '1.25rem',
     textWrap: {
-      default: 'pretty',
+      default: 'var(--q-tidy-wrap)',
       [breakpoints.phone]: 'balance',
     },
     color: tokens.mutedForeground,

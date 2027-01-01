@@ -55,7 +55,7 @@ const styles = stylex.create({
     minWidth: 0,
     fontSize: '0.875rem',
     lineHeight: '1.25rem',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
 })
 

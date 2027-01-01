@@ -79,7 +79,7 @@ const styles = stylex.create({
   },
   stale: { opacity: 0.55 },
   sumName: { color: tokens.mutedForeground },
-  sum: { margin: 0, fontWeight: 500, textWrap: 'pretty' },
+  sum: { margin: 0, fontWeight: 500, textWrap: 'var(--q-tidy-wrap)' },
   quiet: { fontWeight: 400, color: tokens.surfaceMutedForeground },
   due: { color: tokens.warningForeground },
   gain: { color: tokens.successForeground },

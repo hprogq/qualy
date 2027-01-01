@@ -10,7 +10,13 @@ import { useTalk } from './talk.ts'
 const s = stylex.create({
   head: { height: 'auto', alignItems: 'flex-start', paddingBlock: '14px 12px' },
   icon: { marginBlockStart: 2 },
-  title: { margin: 0, fontSize: 15, lineHeight: '23px', fontWeight: 600, textWrap: 'pretty' },
+  title: {
+    margin: 0,
+    fontSize: 15,
+    lineHeight: '23px',
+    fontWeight: 600,
+    textWrap: 'var(--q-tidy-wrap)',
+  },
   body: { margin: 0, paddingBlock: 5, paddingInline: 15 },
   line: {
     display: 'grid',
@@ -20,7 +26,7 @@ const s = stylex.create({
     lineHeight: '21px',
   },
   lineIcon: { marginBlockStart: 2, color: t.mutedForeground },
-  value: { margin: 0, textWrap: 'pretty' },
+  value: { margin: 0, textWrap: 'var(--q-tidy-wrap)' },
   note: {
     margin: 0,
     paddingBlock: '11px 12px',

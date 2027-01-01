@@ -18,7 +18,7 @@ const styles = stylex.create({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
-  wraps: { overflow: 'visible', whiteSpace: 'normal', textWrap: 'pretty' },
+  wraps: { overflow: 'visible', whiteSpace: 'normal', textWrap: 'var(--q-tidy-wrap)' },
   more: { marginInlineStart: 5, fontWeight: 400, color: tokens.mutedForeground },
   // Under a heading the others are no part of it. What is between them stands
   // behind each and not before: at the start of a line there is nothing to

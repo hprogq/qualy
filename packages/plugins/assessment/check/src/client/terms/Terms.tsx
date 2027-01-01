@@ -21,7 +21,7 @@ const styles = stylex.create({
   },
   group: { display: 'contents' },
   what: { color: tokens.mutedForeground },
-  value: { margin: 0, textWrap: 'pretty' },
+  value: { margin: 0, textWrap: 'var(--q-tidy-wrap)' },
   list: { margin: 0, padding: 0, listStyle: 'none' },
   item: { paddingBlockEnd: { default: 3, ':last-child': 0 } },
   told: { padding: '16px 18px 18px' },

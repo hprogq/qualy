@@ -18,7 +18,7 @@ const styles = stylex.create({
     fontSize: { default: 13, [breakpoints.phone]: 14 },
     lineHeight: { default: '20px', [breakpoints.phone]: '21px' },
     color: tokens.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   list: { margin: 0, marginBlock: '8px 4px', marginInline: -8, padding: 0, listStyle: 'none' },
   line: {

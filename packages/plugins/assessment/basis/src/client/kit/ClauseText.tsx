@@ -8,7 +8,7 @@ import { FoundWords } from './FoundWords.tsx'
 // somebody looked for are lit where they stand.
 
 const styles = stylex.create({
-  text: { display: 'block', overflowWrap: 'anywhere', textWrap: 'pretty' },
+  text: { display: 'block', overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
   scroll: { display: 'block', maxWidth: '100%', marginBlock: '6px 4px', overflowX: 'auto' },
   table: {
     width: '100%',

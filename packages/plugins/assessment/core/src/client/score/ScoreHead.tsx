@@ -65,7 +65,7 @@ const styles = stylex.create({
     fontSize: 13,
     lineHeight: '19px',
     color: tokens.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   // ---- the band ----
   band: { display: 'grid', columnGap: { default: 10, [breakpoints.phone]: 8 } },

@@ -213,7 +213,7 @@ const styles = stylex.create({
     borderBlockStartColor: tokens.divider,
     fontSize: 14,
     lineHeight: '22px',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
 })
 

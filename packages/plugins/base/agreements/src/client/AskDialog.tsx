@@ -16,7 +16,7 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   title: { display: 'block', fontSize: 18, lineHeight: '26px', fontWeight: 600 },
-  says: { display: 'block', lineHeight: '22px', textWrap: 'pretty' },
+  says: { display: 'block', lineHeight: '22px', textWrap: 'var(--q-tidy-wrap)' },
   foot: { flexShrink: 0 },
   note: {
     margin: 0,

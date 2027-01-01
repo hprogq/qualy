@@ -114,7 +114,7 @@ const styles = stylex.create({
     lineHeight: '20px',
     color: tokens.mutedForeground,
   },
-  why: { minWidth: 0, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  why: { minWidth: 0, overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
 })
 
 function Waiting({

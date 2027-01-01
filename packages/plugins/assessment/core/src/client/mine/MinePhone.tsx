@@ -82,7 +82,7 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
   },
   sectionWords: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 15, lineHeight: '23px' },
-  sectionName: { minWidth: 0, fontWeight: 600, textWrap: 'pretty' },
+  sectionName: { minWidth: 0, fontWeight: 600, textWrap: 'var(--q-tidy-wrap)' },
   figure: {
     flexShrink: 0,
     marginInlineStart: 'auto',
@@ -148,7 +148,7 @@ const styles = stylex.create({
     gap: 8,
     paddingBlock: 6,
   },
-  wrap: { minWidth: 0, textWrap: 'pretty', overflowWrap: 'anywhere' },
+  wrap: { minWidth: 0, textWrap: 'var(--q-tidy-wrap)', overflowWrap: 'anywhere' },
   partName: { fontWeight: 500, color: tokens.surfaceMutedForeground },
   tag: {
     flexShrink: 0,
@@ -186,7 +186,12 @@ const styles = stylex.create({
     paddingBlockStart: 10,
     paddingInline: layout.pageGutter,
   },
-  path: { fontSize: 13, lineHeight: '19px', color: tokens.mutedForeground, textWrap: 'pretty' },
+  path: {
+    fontSize: 13,
+    lineHeight: '19px',
+    color: tokens.mutedForeground,
+    textWrap: 'var(--q-tidy-wrap)',
+  },
   needs: {
     paddingBlock: 16,
     paddingInline: 16,

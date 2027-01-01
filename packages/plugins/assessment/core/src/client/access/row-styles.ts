@@ -18,7 +18,7 @@ export const rows = stylex.create({
     textDecorationLine: 'line-through',
     textDecorationColor: `color-mix(in oklab, ${tokens.foreground} 55%, transparent)`,
   },
-  wrap: { textWrap: 'pretty' },
+  wrap: { textWrap: 'var(--q-tidy-wrap)' },
   cure: {
     marginInlineStart: 9,
     padding: 0,

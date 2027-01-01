@@ -50,7 +50,7 @@ const styles = stylex.create({
     lineHeight: '40px',
     fontWeight: 600,
     letterSpacing: '-0.025em',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
     overflowWrap: 'anywhere',
   },
   here: {
@@ -108,7 +108,7 @@ const styles = stylex.create({
     lineHeight: '21px',
   },
   opensWord: { flexShrink: 0, color: tokens.mutedForeground },
-  opensList: { fontWeight: 500, textWrap: 'pretty' },
+  opensList: { fontWeight: 500, textWrap: 'var(--q-tidy-wrap)' },
   keys: { display: 'flex', flexWrap: 'wrap', gap: 8, marginBlockStart: 18 },
   keysOthers: { display: { default: 'flex', [at.beside]: 'none' } },
   // what the column beside holds, behind keys where there is none

@@ -52,7 +52,7 @@ export const part = stylex.create({
     fontSize: 13,
     lineHeight: '20px',
     color: tokens.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   facts: {
     display: 'flex',

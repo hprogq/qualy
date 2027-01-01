@@ -51,7 +51,7 @@ const s = stylex.create({
     lineHeight: '20px',
     color: t.mutedForeground,
   },
-  aboutLine: { display: 'flex', gap: 12, margin: 0, textWrap: 'pretty' },
+  aboutLine: { display: 'flex', gap: 12, margin: 0, textWrap: 'var(--q-tidy-wrap)' },
   aboutIcon: { flexShrink: 0, marginBlockStart: 3 },
   star: { marginBlockStart: 2 },
   ai: { color: t.surfaceMutedForeground },
@@ -67,7 +67,7 @@ const s = stylex.create({
   said: {
     fontSize: { default: 13, [breakpoints.phone]: 13.5 },
     color: t.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
     width: { default: null, [breakpoints.phone]: '100%' },
   },
   // ---- decided, it is one line
@@ -94,7 +94,7 @@ const s = stylex.create({
     fontSize: 13,
     lineHeight: '20px',
     color: t.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   turned: { transform: 'rotate(180deg)' },
   // keys the plugin has for what came of it; with none there is no foot

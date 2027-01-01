@@ -39,7 +39,7 @@ const styles = stylex.create({
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.divider,
   },
-  names: { margin: 0, textWrap: 'pretty' },
+  names: { margin: 0, textWrap: 'var(--q-tidy-wrap)' },
 })
 
 export default function AccountRolesPage() {

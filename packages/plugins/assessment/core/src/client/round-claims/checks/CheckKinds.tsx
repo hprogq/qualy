@@ -55,7 +55,7 @@ const styles = stylex.create({
     fontSize: 12.5,
     lineHeight: '18px',
     color: tokens.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   many: { flexShrink: 0, fontWeight: 600, fontVariantNumeric: 'tabular-nums' },
   panel: {

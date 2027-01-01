@@ -30,7 +30,11 @@ const styles = stylex.create({
   },
   voteHead: { display: 'flex', gap: 10 },
   voter: { fontWeight: 500 },
-  quiet: { color: tokens.surfaceMutedForeground, textWrap: 'pretty', overflowWrap: 'anywhere' },
+  quiet: {
+    color: tokens.surfaceMutedForeground,
+    textWrap: 'var(--q-tidy-wrap)',
+    overflowWrap: 'anywhere',
+  },
   key: {
     display: 'inline-flex',
     minHeight: { default: 26, [breakpoints.phone]: 44 },

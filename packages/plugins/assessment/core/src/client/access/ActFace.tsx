@@ -37,7 +37,7 @@ const styles = stylex.create({
     backgroundColor: tokens.surfaceInset,
   },
   noteName: { marginBlockStart: { default: 8, ':first-child': 0 }, fontWeight: 600 },
-  noteSays: { fontSize: 13, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  noteSays: { fontSize: 13, overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
   one: {
     display: 'flex',
     boxSizing: 'border-box',

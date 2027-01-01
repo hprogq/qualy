@@ -36,7 +36,7 @@ const s = stylex.create({
   passed: { display: 'inline-flex', alignItems: 'center', gap: 7 },
   ok: { flexShrink: 0, color: t.success },
   quiet: { margin: 0, color: t.mutedForeground },
-  words: { margin: 0, whiteSpace: 'pre-line', textWrap: 'pretty' },
+  words: { margin: 0, whiteSpace: 'pre-line', textWrap: 'var(--q-tidy-wrap)' },
   // as tall as a finger needs on a phone, said by the stylesheet so the
   // first frame already is
   key: {

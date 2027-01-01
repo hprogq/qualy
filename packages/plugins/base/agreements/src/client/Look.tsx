@@ -22,12 +22,12 @@ import * as m from '#messages'
 // has not agreed to all of it.
 
 const styles = stylex.create({
-  says: { display: 'block', lineHeight: '22px', textWrap: 'pretty' },
+  says: { display: 'block', lineHeight: '22px', textWrap: 'var(--q-tidy-wrap)' },
   risen: {
     margin: 0,
     marginBlockEnd: 16,
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   wide: { width: '100%', height: 46, fontSize: 15 },
 })

@@ -56,7 +56,7 @@ const styles = stylex.create({
       [sheaf.hand]: '25px',
     },
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   note: {
     margin: 0,

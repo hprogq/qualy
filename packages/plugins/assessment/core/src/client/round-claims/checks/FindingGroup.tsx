@@ -50,13 +50,18 @@ const styles = stylex.create({
   turned: { transform: 'rotate(90deg)' },
   onward: { marginInlineStart: -8, marginInlineEnd: 0 },
   named: { minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 170 },
-  name: { display: 'block', fontWeight: 500, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  name: {
+    display: 'block',
+    fontWeight: 500,
+    overflowWrap: 'anywhere',
+    textWrap: 'var(--q-tidy-wrap)',
+  },
   about: {
     display: 'block',
     fontSize: 13,
     lineHeight: '20px',
     color: tokens.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   bits: {
     display: { default: 'flex', [breakpoints.phone]: 'none' },

@@ -99,7 +99,7 @@ const styles = stylex.create({
     fontSize: { default: 15, [breakpoints.phone]: 16 },
     lineHeight: '24px',
     fontWeight: 600,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   titleSays: {
     marginInlineStart: 10,

@@ -21,7 +21,7 @@ const styles = stylex.create({
     margin: 0,
     marginBlockStart: 2,
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   rows: { marginBlockStart: 14 },
   row: {
@@ -45,10 +45,10 @@ const styles = stylex.create({
     borderBlockStartColor: tokens.divider,
   },
   what: { color: tokens.mutedForeground },
-  follow: { margin: 0, textWrap: 'pretty' },
+  follow: { margin: 0, textWrap: 'var(--q-tidy-wrap)' },
   // ---- what a reviewer is offered ----
   title: { margin: 0, fontSize: 14, lineHeight: '22px', fontWeight: 600 },
-  many: { margin: 0, marginBlockStart: 8, textWrap: 'pretty' },
+  many: { margin: 0, marginBlockStart: 8, textWrap: 'var(--q-tidy-wrap)' },
   spans: {
     display: 'flex',
     flexWrap: 'wrap',

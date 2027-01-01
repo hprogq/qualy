@@ -139,7 +139,7 @@ const styles = stylex.create({
   },
   whereText: {
     minWidth: 0,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   whereTextClosed: {
     overflow: 'hidden',

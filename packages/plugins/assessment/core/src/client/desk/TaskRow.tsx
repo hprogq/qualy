@@ -68,7 +68,7 @@ const styles = stylex.create({
     lineHeight: '22px',
     color: tokens.surfaceMutedForeground,
     overflowWrap: 'anywhere',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   left: {
     flexShrink: 0,

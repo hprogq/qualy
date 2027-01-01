@@ -26,7 +26,7 @@ const styles = stylex.create({
   },
   words: { minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 240 },
   title: { margin: 0, fontWeight: 600 },
-  says: { margin: 0, color: tokens.surfaceMutedForeground, textWrap: 'pretty' },
+  says: { margin: 0, color: tokens.surfaceMutedForeground, textWrap: 'var(--q-tidy-wrap)' },
 })
 
 export function LostNotice({

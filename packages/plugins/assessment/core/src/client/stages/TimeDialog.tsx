@@ -71,7 +71,12 @@ const styles = stylex.create({
     marginBlockEnd: 12,
     cursor: 'pointer',
   },
-  wrong: { margin: 0, marginBlockStart: 12, color: tokens.warningForeground, textWrap: 'pretty' },
+  wrong: {
+    margin: 0,
+    marginBlockStart: 12,
+    color: tokens.warningForeground,
+    textWrap: 'var(--q-tidy-wrap)',
+  },
 })
 
 /** by how many days a time is put off with one press */

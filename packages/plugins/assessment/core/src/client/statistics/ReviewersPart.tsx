@@ -32,7 +32,12 @@ const styles = stylex.create({
   body: { display: 'flex', flexWrap: 'wrap', columnGap: 48, rowGap: 18 },
   chart: { marginBlockStart: 10 },
   told: { paddingBlockStart: 16 },
-  says: { fontSize: 13, lineHeight: '20px', color: tokens.mutedForeground, textWrap: 'pretty' },
+  says: {
+    fontSize: 13,
+    lineHeight: '20px',
+    color: tokens.mutedForeground,
+    textWrap: 'var(--q-tidy-wrap)',
+  },
   head: { fontWeight: 600 },
   // the unit gives way to it
   whole: { flexShrink: 0 },

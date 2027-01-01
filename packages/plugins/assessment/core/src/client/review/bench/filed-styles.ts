@@ -49,7 +49,7 @@ export const lines = stylex.create({
     fontSize: { default: 13.5, [breakpoints.phone]: 15 },
     color: tokens.mutedForeground,
     overflowWrap: 'anywhere',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   mark: { paddingBlock: 6 },
   says: {
@@ -58,7 +58,7 @@ export const lines = stylex.create({
     paddingInlineEnd: { default: 16, [breakpoints.phone]: 0 },
     overflowWrap: 'anywhere',
     whiteSpace: 'pre-wrap',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   across: { gridColumnStart: 3, gridColumnEnd: -1, paddingInlineEnd: 0 },
   /** what is said beside it, over all the width there is under it */

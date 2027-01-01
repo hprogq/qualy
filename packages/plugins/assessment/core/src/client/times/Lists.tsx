@@ -88,7 +88,7 @@ const styles = stylex.create({
     fontSize: { default: 13, [breakpoints.phone]: 14.5 },
     lineHeight: { default: '19px', [breakpoints.phone]: '22px' },
   },
-  actName: { minWidth: 0, fontWeight: 500, textWrap: 'pretty' },
+  actName: { minWidth: 0, fontWeight: 500, textWrap: 'var(--q-tidy-wrap)' },
   shut: { fontWeight: 400, color: tokens.mutedForeground },
   actNow: {
     marginInlineStart: 'auto',

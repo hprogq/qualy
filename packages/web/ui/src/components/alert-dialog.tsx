@@ -144,7 +144,7 @@ const styles = stylex.create({
     overscrollBehavior: 'contain',
     fontSize: 14,
     lineHeight: '1.25rem',
-    textWrap: { default: 'pretty', [breakpoints.phone]: 'balance' },
+    textWrap: { default: 'var(--q-tidy-wrap)', [breakpoints.phone]: 'balance' },
     color: tokens.mutedForeground,
   },
 })

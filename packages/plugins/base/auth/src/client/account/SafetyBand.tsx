@@ -37,8 +37,8 @@ const styles = stylex.create({
     fontSize: 14,
     lineHeight: '22px',
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
   },
+  tidy: { textWrap: 'var(--q-tidy-wrap)' },
   steps: {
     marginInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
     paddingBlockEnd: 8,
@@ -100,7 +100,7 @@ export function SafetyBand({ safety, own, acts }: { safety: Safety; own: Own; ac
         <SafetyRing safety={safety} size={92} />
         <div {...stylex.props(styles.words)}>
           <h3 {...stylex.props(styles.title)}>{m.safety_title()}</h3>
-          <p {...stylex.props(styles.says)}>
+          <p {...stylex.props(styles.says, styles.tidy)}>
             {safety.steps.length === 0 ? m.safety_whole() : m.safety_more()}
           </p>
         </div>

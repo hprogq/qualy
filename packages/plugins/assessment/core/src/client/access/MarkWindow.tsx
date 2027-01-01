@@ -82,7 +82,7 @@ const styles = stylex.create({
     lineHeight: '20px',
   },
   noteAt: { color: tokens.mutedForeground },
-  why: { overflowWrap: 'anywhere', textWrap: 'pretty' },
+  why: { overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
   still: { marginBlockStart: 11, fontSize: 13, color: tokens.mutedForeground },
   acts: {
     display: 'flex',

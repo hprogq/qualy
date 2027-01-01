@@ -36,7 +36,7 @@ const styles = stylex.create({
     fontSize: 'inherit',
     lineHeight: 'inherit',
     overflowWrap: 'anywhere',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   p: { margin: 0, marginBlockStart: { default: GAP, ':first-child': 0 } },
   heading: {

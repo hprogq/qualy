@@ -97,7 +97,7 @@ const styles = stylex.create({
     borderRadius: 4,
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
   },
-  words: { display: 'block', textWrap: 'pretty', overflowWrap: 'anywhere' },
+  words: { display: 'block', textWrap: 'var(--q-tidy-wrap)', overflowWrap: 'anywhere' },
   small: {
     display: 'block',
     overflow: 'hidden',

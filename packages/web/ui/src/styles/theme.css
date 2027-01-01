@@ -25,6 +25,18 @@
       --q-input-fz: var(--mantine-font-size-md);
     }
   }
+  /* How running text is broken into lines. `pretty` keeps a last word from
+     standing alone. WebKit evens out every line of a paragraph with it, and in
+     Chinese, which can break anywhere, each of them then ends a few letters
+     early: on a phone a reply left a quarter of the width empty. */
+  :root {
+    --q-tidy-wrap: pretty;
+  }
+  @supports (font: -apple-system-body) {
+    :root {
+      --q-tidy-wrap: wrap;
+    }
+  }
   /* The Qualy DOM baseline.
    *
    * Native elements are semantic primitives here: a row that opens a panel is

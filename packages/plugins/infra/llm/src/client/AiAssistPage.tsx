@@ -69,7 +69,7 @@ const STANDS: Record<Stage, { readonly tone: 'ok' | 'warn' | 'off'; readonly say
   }
 
 const styles = stylex.create({
-  says: { margin: 0, textWrap: 'pretty' },
+  says: { margin: 0, textWrap: 'var(--q-tidy-wrap)' },
 })
 
 /** a change waiting for the reader's word, with what the server had to say about it */

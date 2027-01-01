@@ -37,7 +37,11 @@ const styles = stylex.create({
   glyphNone: { width: 20, height: 20, strokeWidth: 1.8 },
   words: { minWidth: 200, flexGrow: 1, flexBasis: '0%' },
   title: { fontWeight: 600, lineHeight: '22px' },
-  says: { lineHeight: '22px', color: tokens.surfaceMutedForeground, textWrap: 'pretty' },
+  says: {
+    lineHeight: '22px',
+    color: tokens.surfaceMutedForeground,
+    textWrap: 'var(--q-tidy-wrap)',
+  },
 })
 
 export function Quiet({

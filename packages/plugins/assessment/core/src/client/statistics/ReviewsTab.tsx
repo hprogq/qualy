@@ -49,7 +49,7 @@ const styles = stylex.create({
     color: tokens.warningForeground,
     backgroundColor: `color-mix(in oklab, ${tokens.warning} 9%, ${tokens.surface})`,
     boxShadow: `0 0 0 1px color-mix(in oklab, ${tokens.warning} 38%, ${tokens.surface})`,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   none: { margin: 0, paddingBlock: 24, color: tokens.mutedForeground },
 })

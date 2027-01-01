@@ -91,7 +91,7 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
   at: { backgroundColor: { default: tokens.surfaceMuted, ':hover': tokens.surfaceMuted } },
-  says: { minWidth: 0, paddingBlock: 5, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  says: { minWidth: 0, paddingBlock: 5, overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
   arrow: { width: 14, height: 14, color: tokens.mutedForeground },
   caution: {
     margin: 0,

@@ -27,7 +27,7 @@ const styles = stylex.create({
     paddingLeft: 12,
     fontSize: 14,
     lineHeight: 1.625,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
     color: tokens.mutedForeground,
   },
 })

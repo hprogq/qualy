@@ -78,7 +78,7 @@ const styles = stylex.create({
     fontSize: { default: 13, [breakpoints.phone]: 14 },
     lineHeight: '20px',
     color: tokens.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   radio: {
     width: { default: 18, [breakpoints.phone]: 22 },

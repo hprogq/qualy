@@ -14,7 +14,7 @@ const styles = stylex.create({
     fontSize: { default: 14, [breakpoints.phone]: 15 },
     lineHeight: '22px',
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   under: { marginBlockStart: 14 },
   fine: {

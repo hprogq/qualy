@@ -69,7 +69,7 @@ const styles = stylex.create({
     cursor: 'grab',
   },
   glyph: { width: 15, height: 15 },
-  text: { margin: 0, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  text: { margin: 0, overflowWrap: 'anywhere', textWrap: 'var(--q-tidy-wrap)' },
   column: { display: { default: 'block', [breakpoints.phone]: 'none' } },
   who: {
     display: { default: 'flex', [breakpoints.phone]: 'none' },

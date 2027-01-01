@@ -26,7 +26,7 @@ const styles = stylex.create({
     fontSize: 16,
     lineHeight: '27px',
     fontWeight: 500,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   promises: {
     display: 'grid',

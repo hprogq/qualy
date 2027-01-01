@@ -34,7 +34,7 @@ const styles = stylex.create({
     fontSize: 14.5,
     lineHeight: '25px',
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   reads: { margin: 0, padding: 0, listStyle: 'none' },
   read: {

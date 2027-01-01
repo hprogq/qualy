@@ -24,7 +24,12 @@ const styles = stylex.create({
     columnGap: 10,
   },
   changed: { fontWeight: 600 },
-  note: { fontSize: 13, lineHeight: '20px', color: tokens.mutedForeground, textWrap: 'pretty' },
+  note: {
+    fontSize: 13,
+    lineHeight: '20px',
+    color: tokens.mutedForeground,
+    textWrap: 'var(--q-tidy-wrap)',
+  },
   // where there is no room beside the words they go under them together
   keys: { display: 'flex', flexShrink: 0, gap: 8, marginInlineStart: 'auto' },
 })

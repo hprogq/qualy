@@ -60,7 +60,7 @@ const styles = stylex.create({
     margin: 0,
     gridColumn: { default: 'auto', [breakpoints.phone]: '1 / -1' },
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   tally: {
     flexShrink: 0,
@@ -109,7 +109,7 @@ const styles = stylex.create({
     lineHeight: '21px',
     verticalAlign: 'middle',
     overflowWrap: 'anywhere',
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   first: { paddingInlineStart: 26 },
   last: { paddingInlineEnd: 22 },

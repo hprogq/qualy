@@ -161,7 +161,7 @@ const styles = stylex.create({
     margin: 0,
     maxWidth: '26rem',
     color: tokens.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
     overflowWrap: 'anywhere',
   },
   descriptionPage: { fontSize: 14, lineHeight: 1.6 },

@@ -31,7 +31,7 @@ const s = stylex.create({
     fontSize: 15,
     lineHeight: '25px',
     color: t.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   tips: {
     margin: 0,
@@ -57,7 +57,7 @@ const s = stylex.create({
     fontSize: 14,
     lineHeight: '23px',
     color: t.surfaceMutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   two: {
     display: 'grid',
@@ -94,7 +94,7 @@ const s = stylex.create({
     fontSize: 13,
     lineHeight: '20px',
     color: t.mutedForeground,
-    textWrap: 'pretty',
+    textWrap: 'var(--q-tidy-wrap)',
   },
   back: { height: 30, flexShrink: 0, paddingInline: 11, borderRadius: 8 },
 })

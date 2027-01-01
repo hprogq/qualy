@@ -40,7 +40,7 @@ const styles = stylex.create({
     lineHeight: '22px',
   },
   name: { display: 'flex', alignItems: 'center', gap: 7, color: tokens.mutedForeground },
-  value: { margin: 0, textWrap: 'pretty' },
+  value: { margin: 0, textWrap: 'var(--q-tidy-wrap)' },
   dot: { width: 8, height: 8, flexShrink: 0, borderRadius: 4 },
   shuts: { backgroundColor: `color-mix(in oklab, ${tokens.foreground} 36%, transparent)` },
   opens: { backgroundColor: tokens.success },
