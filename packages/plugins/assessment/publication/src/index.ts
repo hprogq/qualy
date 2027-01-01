@@ -1,3 +1,4 @@
+import { Layer } from 'effect'
 import { Plugin } from '@qualy/plugin-kit'
 import { Api } from '@qualy/api-kit/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
@@ -26,6 +27,7 @@ import { MANAGE, permissions } from './permissions.ts'
 import { publicationApiHandlers } from './server/http.ts'
 import { keptPublications } from './server/keeping.ts'
 import { publicationsLayer } from './server/publications.ts'
+import { toldLayer } from './server/told.ts'
 import { helpTopics, partHelp } from './help.ts'
 
 // Publishing what a round came to: a complete copy of it as of one moment,
@@ -62,7 +64,7 @@ const plugin = Plugin.define(
   }),
   Access.permissions('assessment-publication', permissions),
   Audit.actions('assessment-publication', publicationActions),
-  Plugin.layer(publicationsLayer),
+  Plugin.layer(toldLayer.pipe(Layer.provideMerge(publicationsLayer))),
   // a round's statistics can be read of what was published of it
   Kept.rounds(keptPublications),
   Api.group(publicationApiGroup, publicationApiHandlers),

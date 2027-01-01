@@ -3,6 +3,7 @@ import { createTestContext, postgresAvailable } from '@qualy/plugin-database/tes
 import { openWorkbook, readTable } from '@qualy/spreadsheet'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Audience } from '../src/audience.ts'
+import { PublicationReading } from '../src/plugin.ts'
 import {
   confirmed,
   decided,
@@ -33,6 +34,41 @@ describe.runIf(postgresAvailable)('what whoever publishes reads', () => {
   })
   afterAll(async () => {
     await db?.dispose()
+  })
+
+  it('is told of to another plugin as far as the one who asks may read it', async () => {
+    const told = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const w = yield* world('read-told')
+          const own = yield* PublicationReading
+          const first = yield* drafted(w)
+          const li = w.principal(w.users.li)
+          const list = (as: typeof li) => own.list(w.batchId, { page: 1, limit: 20 }, as)
+          const before = yield* list(li)
+          yield* confirmed(w, first)
+          yield* w.judge(w.entries.waiting, { decision: 'approve' })
+          return {
+            before,
+            first,
+            shown: yield* list(li),
+            all: yield* list(w.admin),
+            moved: yield* own.differences(first, 'now', { page: 1, limit: 20 }, w.admin),
+            refused: yield* refused(own.differences(first, 'now', { page: 1, limit: 20 }, li)),
+          }
+        }),
+      ),
+    )
+    // a draft is nobody's but theirs who make it
+    expect(told.before).toMatchObject({ publishes: false, items: [] })
+    expect(told.shown).toMatchObject({ publishes: false, items: [{ id: told.first }] })
+    expect(told.shown.items[0]!.ownTotal).toMatch(/^\d+\.\d\d$/u)
+    expect(told.all).toMatchObject({ publishes: true, total: 1, items: [{ state: 'open' }] })
+    expect(told.moved.total).toBe(1)
+    expect(told.moved.items[0]).toMatchObject({ kind: 'changed' })
+    expect(told.moved.items[0]!.items[0]!.title).not.toBe('')
+    expect(told.refused).toBe('ACCESS_DENIED')
   })
 
   it('goes unit by unit, and lists people by what they came to, who moved and who looked', async () => {

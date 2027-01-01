@@ -31,6 +31,7 @@
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json",
     "./permissions": "./src/permissions.ts",
+    "./plugin": "./src/plugin.ts",
     "./testkit": "./src/testkit.ts"
   },
   "imports": {

@@ -41,6 +41,7 @@ import { publicationActions } from '../../src/actions.ts'
 import { entities } from '../../src/db/entities.ts'
 import { permissions } from '../../src/permissions.ts'
 import { Publications, publicationsLayer } from '../../src/server/publications.ts'
+import { toldLayer } from '../../src/server/told.ts'
 
 export const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
 
@@ -91,7 +92,8 @@ const servicesFor = (url: string, connections?: number) =>
   )
 
 export const stackFor = (url: string, connections?: number) =>
-  publicationsLayer.pipe(
+  toldLayer.pipe(
+    Layer.provideMerge(publicationsLayer),
     Layer.provideMerge(Layer.merge(configurationAccessLayer, roundHistoryLayer)),
     Layer.provideMerge(assessmentTestLayer({ itemTypes: [evidenceDriver, constantDriver] })),
     Layer.provideMerge(servicesFor(url, connections)),
