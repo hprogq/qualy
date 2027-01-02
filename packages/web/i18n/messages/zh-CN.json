@@ -115,7 +115,5 @@
   "span_hours": "{hours} 小时",
   "span_minutes": "{minutes} 分钟",
   "span_moment": "不足 1 分钟",
-  "page_nowhereTitle": "无法访问此页面",
-  "page_nowhereHint": "网址可能有误，或尚未开放。请核对网址，或重新选择机构",
-  "page_nowhereChoose": "选择机构"
+  "page_nowhereHint": "网址可能有误或已停用，请核对后重试"
 }

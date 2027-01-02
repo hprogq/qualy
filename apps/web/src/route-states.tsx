@@ -82,19 +82,20 @@ export function useRouteSlots(homePath: string | undefined): RouteStates {
           {...(standalone ? { xstyle: styles.standalone } : {})}
         />
       ),
-      // No tenant is at this address, or none that is open: which of the
-      // two is not said, and the way out is to the ones there are.
+      // No tenant is at this address, or none that is open: which of the two
+      // is not said, nor that an address is a tenant's at all. Home is the
+      // deployment's own address.
       nowhere: (entrance) => (
         <ResourceState
           kind="missing"
-          title={commonMessages.page_nowhereTitle()}
+          title={commonMessages.page_notFoundTitle()}
           description={commonMessages.page_nowhereHint()}
           actions={
             entrance === undefined
               ? []
               : [
                   <Button key="entrance" asChild>
-                    <a href={entrance}>{commonMessages.page_nowhereChoose()}</a>
+                    <a href={entrance}>{commonMessages.action_goHome()}</a>
                   </Button>,
                 ]
           }
