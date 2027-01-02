@@ -14,6 +14,8 @@ const WAITS_MS = 1500
 const left = new Map<string, number>()
 let step: string | undefined
 let page: string | undefined
+/** whether anything has been scrolled since a page last began at its beginning */
+let gone = false
 /** lets go of a page that is waited for; none while nobody waits */
 let letGo: (() => void) | undefined
 
@@ -61,7 +63,10 @@ export const arrived = (how: 'POP' | 'PUSH' | 'REPLACE', key: string, pathname: 
   const top = how === 'POP' ? (left.get(key) ?? 0) : 0
   if (top > 0) putBack(top)
   // the frame around two pages is one: the next begins at its beginning
-  else if (from !== undefined && another) {
+  // - where the one before was scrolled at all: to look for what scrolls is to
+  // have the whole of the new page laid out, which has only just been put there
+  else if (from !== undefined && another && gone) {
+    gone = false
     const port = portOf()
     if (port !== undefined) port.scrollTop = 0
   }
@@ -70,8 +75,9 @@ export const arrived = (how: 'POP' | 'PUSH' | 'REPLACE', key: string, pathname: 
 /** hears every page being scrolled, for as long as the document is there */
 export const keepPlaces = (): (() => void) => {
   const scrolled = ({ target }: Event) => {
-    if (step === undefined || letGo !== undefined) return
-    if (target instanceof HTMLElement && target.matches(PORTS)) left.set(step, target.scrollTop)
+    if (!(target instanceof HTMLElement) || !target.matches(PORTS)) return
+    gone ||= target.scrollTop > 0
+    if (step !== undefined && letGo === undefined) left.set(step, target.scrollTop)
   }
   document.addEventListener('scroll', scrolled, { capture: true, passive: true })
   return () => document.removeEventListener('scroll', scrolled, true)
