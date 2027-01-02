@@ -20,6 +20,7 @@ import {
   holds,
   keyOf,
   load,
+  loadAll,
   offered,
   type Ready,
   type Row,
@@ -69,6 +70,19 @@ export const makeFeatures = Effect.gen(function* () {
         .select('conditions')
         .$if(lock, (q) => q.forShare())
         .executeTakeFirst(),
+    )
+  const seenAll = (as: Principal, features: readonly string[]) =>
+    Effect.map(
+      db.query((k) =>
+        k
+          .selectFrom('LlmUserNotice')
+          .where('tenantId', '=', as.tenantId)
+          .where('userId', '=', as.userId)
+          .where('feature', 'in', features)
+          .select(['feature', 'conditions'])
+          .execute(),
+      ),
+      (rows) => new Map(rows.map((row) => [row.feature, row])),
     )
   /**
    * Whether somebody may do what stands under this permission: by a role, or
@@ -355,16 +369,22 @@ export const makeFeatures = Effect.gen(function* () {
       Effect.gen(function* () {
         const parent = current.get(service)
         const may = mayUseAny(as)
-        const row = yield* load(as.tenantId, service, lock)
+        const all = capabilities(service)
+        // Every page asks this, so what is only looked at is read at once. What
+        // is held for a write is taken one by one, in the same order by everybody.
+        const codes = all.map(({ code }) => code)
+        const rows = lock ? null : yield* loadAll(as.tenantId, [service, ...codes])
+        const notices = lock || !codes.length ? null : yield* seenAll(as, codes)
+        const row = rows ? rows.get(service) : yield* load(as.tenantId, service, lock)
         const active =
           !!parent &&
           !!row?.enabled &&
           covers(decode(row.conditions), parent.terms) &&
           (yield* may(parent.feature))
         const items = []
-        for (const cap of capabilities(service)) {
-          const grant = yield* seen(as, cap.code, lock)
-          const tenant = yield* load(as.tenantId, cap.code, lock)
+        for (const cap of all) {
+          const grant = notices ? notices.get(cap.code) : yield* seen(as, cap.code, lock)
+          const tenant = rows ? rows.get(cap.code) : yield* load(as.tenantId, cap.code, lock)
           const scope = scopeFor(cap.code, tenant)
           const state = yield* standing(cap, scope?.config, tenant, may)
           const usable = active && state === 'open'

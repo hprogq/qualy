@@ -310,6 +310,19 @@ export const load = (tenantId: string, feature: string, lock = false) =>
     return (lock ? query.forShare() : query).executeTakeFirst()
   })
 export type Row = Effect.Success<ReturnType<typeof load>>
+/** the same of many at once, by their codes, for whoever only looks */
+export const loadAll = (tenantId: string, features: readonly string[]) =>
+  Effect.map(
+    db.query((k) =>
+      k
+        .selectFrom('LlmFeature')
+        .where('tenantId', '=', tenantId)
+        .where('feature', 'in', features)
+        .selectAll()
+        .execute(),
+    ),
+    (rows) => new Map(rows.map((row) => [row.feature, row])),
+  )
 export const snapshot = (
   feature: AiFeature,
   current: Ready | undefined,
