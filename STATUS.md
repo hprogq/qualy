@@ -75,7 +75,7 @@
 - **旧的 EdgeOne 文件签名公钥需要移除。** 服务端已改用新私钥 `download-20270102`；边缘函数的 `VERIFY_KEYS` 还信任泄露过的 `download-20261027`，需由用户在控制台去掉。
 - 生产数据库启用 `pg_stat_statements`（含 `track_planning`），扩展装在 `monitoring` schema，设置写在数据卷的 `postgresql.auto.conf`；查看与开关方式见 `deploy/README.md` 的 Statement statistics。
 - EO 站点为个人版，主站和文件域名分别配置五分钟流量封顶，见 [EO 切换记录](docs/notes/edgeone-rollout.md)。
-- GitHub 的地址从宿主机时通时断，由定时任务 `github-hosts` 自动换成可用的地址，见[排查记录](docs/notes/github-oauth-connectivity.md)。
+- **GitHub 登录不稳定。** 单个地址失效由定时任务 `github-hosts` 自动替换；宿主机到 GitHub 的线路会整段中断，这时无法登录，见[排查记录](docs/notes/github-oauth-connectivity.md)。
 - 演示邮箱域为 `demo.hprogq.cn`；演示基线的复原方式见[演示数据说明](docs/notes/demo-data.md)。
 
 ## 已知问题
