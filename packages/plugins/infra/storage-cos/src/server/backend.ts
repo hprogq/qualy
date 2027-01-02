@@ -283,7 +283,9 @@ export const cosBackend = (
         })),
       ),
 
-    // private as the bucket is, and nothing else written to the key before it
+    // private, and nothing else written to the key before it. Both are said in
+    // the request although the bucket is private: the account the server writes
+    // with may only write that says so, as what a browser is lent may
     write: ({ key, mime, bytes }) =>
       Effect.tryPromise({
         try: () =>
@@ -292,7 +294,7 @@ export const cosBackend = (
             Body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
             ContentLength: bytes.byteLength,
             ContentType: mime,
-            Headers: { 'x-cos-forbid-overwrite': 'true' },
+            Headers: { 'x-cos-forbid-overwrite': 'true', 'x-cos-acl': 'private' },
           }),
         catch: (cause) => backendFailure('write', cause),
       }).pipe(Effect.asVoid),

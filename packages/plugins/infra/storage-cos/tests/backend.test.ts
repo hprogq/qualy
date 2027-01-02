@@ -89,9 +89,9 @@ describe('what the store is asked, and what comes back', () => {
       Key: 'attachments/t/a',
       ContentLength: 3,
       ContentType: 'image/jpeg',
-      Headers: { 'x-cos-forbid-overwrite': 'true' },
+      // both, or the account the server writes with is refused
+      Headers: { 'x-cos-forbid-overwrite': 'true', 'x-cos-acl': 'private' },
     })
-    expect(asked).not.toHaveProperty('ACL')
     expect(Buffer.from(asked['Body'] as Uint8Array)).toEqual(Buffer.from([1, 2, 3]))
 
     answers('putObject', async () => {
