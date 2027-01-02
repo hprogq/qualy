@@ -2,12 +2,13 @@
 
 import * as stylex from '@stylexjs/stylex'
 import { ArrowRightIcon, Building2Icon, WifiOffIcon } from 'lucide-react'
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { RECENT_TENANT_COOKIE, RECENT_TENANT_MAX_AGE } from '@qualy/auth-contract/recent-tenant'
 import { Turning } from '@qualy/ui/sheaf'
 import { sheaf } from '@qualy/ui/sheaf/widths.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as commonMessages from '@qualy/web-i18n/messages'
+import { useFadedEnds } from '@qualy/ui/use-faded-ends'
 import { useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import * as m from '#messages'
@@ -45,9 +46,6 @@ const styles = stylex.create({
     overscrollBehavior: 'contain',
     scrollbarWidth: 'thin',
     borderRadius: 14,
-    // it goes on under its lower edge, and the last of them comes clear of that
-    paddingBlockEnd: 28,
-    maskImage: 'linear-gradient(to bottom, black calc(100% - 36px), transparent)',
   },
   row: {
     display: 'flex',
@@ -152,6 +150,9 @@ export default function TenantsPage({ rendered }: { rendered?: RenderedTenants }
   }
 
   const many = tenants.length > SEARCHABLE
+  const list = useRef<HTMLUListElement>(null)
+  // one that scrolls says by its ends that it goes on
+  useFadedEnds(list, !many)
   return (
     <AuthShell waiting={going !== null}>
       <div {...stylex.props(pageStyles.panel)}>
@@ -185,7 +186,7 @@ export default function TenantsPage({ rendered }: { rendered?: RenderedTenants }
           <>
             <p {...stylex.props(doorstep.hint)}>{m.tenants_hint()}</p>
             {many && <SearchField label={m.tenants_search()} value={search} onChange={setSearch} />}
-            <ul {...stylex.props(styles.list, many && styles.long)}>
+            <ul ref={list} {...stylex.props(styles.list, many && styles.long)}>
               {shown.map(({ name, address }) => (
                 <li key={address}>
                   <a
