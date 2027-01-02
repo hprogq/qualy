@@ -55,6 +55,34 @@ const toldOf = (columns: readonly Column[], row: Row): Told => {
   return told
 }
 
+/** more than this to read anew is read a little at a time */
+const AT_ONCE = 1_000
+/** how long the page is kept from answering for it */
+const SLICE_MS = 8
+
+const unread = ({ columns }: Sheet, row: Row) => known.get(row)?.columns !== columns
+
+/** whether so much of a list is still to be read that the page would stand still for it */
+export const isLongRead = (sheet: Sheet): boolean => {
+  if (sheet.rows.length <= AT_ONCE) return false
+  let many = 0
+  for (const row of sheet.rows) if (unread(sheet, row) && ++many > AT_ONCE) return true
+  return false
+}
+
+/** reads every row, and lets the page answer in between; false where it was called off */
+export const readThrough = async (sheet: Sheet, signal: AbortSignal): Promise<boolean> => {
+  let until = performance.now() + SLICE_MS
+  for (const row of sheet.rows) {
+    toldOf(sheet.columns, row)
+    if (performance.now() < until) continue
+    await new Promise((resolve) => setTimeout(resolve))
+    if (signal.aborted) return false
+    until = performance.now() + SLICE_MS
+  }
+  return !signal.aborted
+}
+
 /** the columns of a row whose cell is not what the column is for */
 export const oddIn = (columns: readonly Column[], row: Row): ReadonlySet<string> =>
   toldOf(columns, row).odd

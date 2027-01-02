@@ -1,5 +1,5 @@
 'use client'
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import {
   BanIcon,
@@ -53,7 +53,7 @@ import { RenameDialog } from './dictionaries/RenameDialog.tsx'
 import { barStyles } from './dictionaries/rows/bar-styles.ts'
 import { RowsPane } from './dictionaries/rows/RowsPane.tsx'
 import { SharingDialog } from './dictionaries/SharingDialog.tsx'
-import { findingsOf } from './dictionaries/sheet/findings.ts'
+import { useFindings } from './dictionaries/sheet/use-findings.ts'
 import { useSaving } from './dictionaries/sheet/use-saving.ts'
 import { useMoment, useSheet } from './dictionaries/sheet/use-sheet.ts'
 import { useDictionaryActs } from './dictionaries/use-dictionary-acts.ts'
@@ -135,8 +135,7 @@ function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
   const { sheet: now, unsaved } = useMoment(own.store)
   const listed = older === undefined ? own : past
   const sheet = listed.store === null ? listed.sheet : older === undefined ? now : listed.sheet
-  const settled = useDeferredValue(sheet)
-  const findings = useMemo(() => (settled === null ? null : findingsOf(settled)), [settled])
+  const { findings, behind } = useFindings(sheet)
   const saving = useSaving(dictionaryId, own.store)
   const store = keeps && older === undefined ? own.store : null
 
@@ -180,6 +179,8 @@ function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
   const publishable =
     store !== null &&
     rows > 0 &&
+    // not before it is known what is still undecided
+    !behind &&
     undecided === 0 &&
     (current === null || unsaved || changes > 0) &&
     saving.busy === null

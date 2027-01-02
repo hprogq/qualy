@@ -80,6 +80,15 @@ const numberOf = (said: string): string | null => {
 
 const two = (value: string) => value.padStart(2, '0')
 
+const daysIn = (year: number, month: number) =>
+  month === 2
+    ? year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+      ? 29
+      : 28
+    : month === 4 || month === 6 || month === 9 || month === 11
+      ? 30
+      : 31
+
 /** a day however its parts are parted, or a month where no day is named */
 const dateOf = (said: string): string | null => {
   const found =
@@ -88,11 +97,10 @@ const dateOf = (said: string): string | null => {
     ) ?? /^(\d{4})(\d{2})(\d{2})$/u.exec(said)
   if (found === null) return null
   const [, year = '', month = '', day] = found
-  const written = [year, two(month), ...(day === undefined ? [] : [two(day)])].join('-')
-  const whole = day === undefined ? `${written}-01` : written
-  // the thirtieth of February is no day, and a parser that is polite about it moves it on
-  const moment = new Date(`${whole}T00:00:00Z`)
-  return !Number.isNaN(moment.getTime()) && moment.toISOString().startsWith(whole) ? written : null
+  const [y, m, d] = [Number(year), Number(month), day === undefined ? 1 : Number(day)]
+  // the thirtieth of February is no day
+  if (m < 1 || m > 12 || d < 1 || d > daysIn(y, m)) return null
+  return [year, two(month), ...(day === undefined ? [] : [two(day)])].join('-')
 }
 
 /** what a cell says in a column of a kind */

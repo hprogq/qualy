@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Column } from '../src/dictionaries/columns.ts'
 import { changesOf, keptOf, partsOf } from '../src/client/dictionaries/sheet/changes.ts'
-import { changeOf, findingsOf } from '../src/client/dictionaries/sheet/findings.ts'
+import {
+  changeOf,
+  findingsOf,
+  isLongRead,
+  readThrough,
+} from '../src/client/dictionaries/sheet/findings.ts'
 import {
   blankRows,
   changeColumn,
@@ -282,6 +287,25 @@ describe('what is the matter with it', () => {
       null,
       null,
     ])
+  })
+
+  it('reads a long list a little at a time, and no row of it twice', async () => {
+    const columns: Column[] = [{ key: 'd', name: 'd', kind: 'date', prime: true }]
+    const rows = Array.from({ length: 5_000 }, (_, n): Row => {
+      const cells = { d: n % 2 === 0 ? '2027-1-1' : '2027-02-30' }
+      return { key: String(n), position: n, cells, was: cells }
+    })
+    const long: Sheet = { columns, rows, imports: [] }
+    expect(isLongRead(long)).toBe(true)
+    // one that is called off says so, and what was read of it stays read
+    const off = new AbortController()
+    off.abort()
+    expect(await readThrough(long, off.signal)).toBe(false)
+    expect(await readThrough(long, new AbortController().signal)).toBe(true)
+    expect(isLongRead(long)).toBe(false)
+    expect(findingsOf(long).odd).toBe(2_500)
+    // another kind of column is another reading of every row
+    expect(isLongRead({ ...long, columns: [{ ...columns[0]!, kind: 'text' }] })).toBe(true)
   })
 
   it('takes no longer than a glance for the longest list there may be', () => {
