@@ -190,7 +190,8 @@ const make = Effect.gen(function* () {
                 charter: string
                 code: string | null
                 withdrawn: boolean
-                at: Date | null
+                // a statement of its own brings a time as the driver writes it
+                at: string | null
               }>`
                 select distinct on (e.charter_id) e.charter_id as "charterId", e.title as charter,
                   e.code, c.withdrawn_at is not null as withdrawn, e.published_at as at
@@ -211,7 +212,7 @@ const make = Effect.gen(function* () {
                   ...one,
                   unit: null,
                   standing: withdrawn ? 'withdrawn' : 'in-force',
-                  publishedAt: at,
+                  publishedAt: at === null ? null : new Date(at),
                 })),
               total: all.length,
               pages: Math.max(1, Math.ceil(all.length / LISTED)),

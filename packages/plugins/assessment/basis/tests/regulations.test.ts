@@ -112,6 +112,9 @@ describe.runIf(postgresAvailable)('the regulations somebody asks about', () => {
       total: 1,
       items: [{ charter: '培训管理办法', standing: 'in-force', unit: null }],
     })
+    // whoever it is told to asks it for the day, as they do a keeper's
+    for (const one of [...seen.filed.items, seen.kept.items[0]!])
+      expect(one.publishedAt).toBeInstanceOf(Date)
     expect(seen.none).toMatchObject({ total: 0, items: [] })
     expect(seen.read).toMatchObject({ withdrawn: true, whole: true })
   })
