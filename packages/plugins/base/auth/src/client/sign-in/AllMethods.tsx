@@ -8,8 +8,7 @@ import * as m from '#messages'
 import { goingTo } from './gapped.ts'
 import { LoginMethodGlyph } from './glyph.tsx'
 import { pageStyles } from './page-styles.ts'
-import { BackButton, Stay } from './parts.tsx'
-import { NoMatch, SearchField } from './SearchField.tsx'
+import { BackButton, NoMatch, SearchField, Stay } from './parts.tsx'
 
 // Every way in there is, to be found by name.
 

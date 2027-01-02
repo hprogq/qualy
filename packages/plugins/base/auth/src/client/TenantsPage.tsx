@@ -15,8 +15,7 @@ import { authApi } from './api.ts'
 import { doorstep } from './password/form-styles.ts'
 import { AuthShell } from './sign-in/AuthShell.tsx'
 import { pageStyles } from './sign-in/page-styles.ts'
-import { Block } from './sign-in/parts.tsx'
-import { NoMatch, SearchField } from './sign-in/SearchField.tsx'
+import { Block, NoMatch, SearchField } from './sign-in/parts.tsx'
 
 // Which tenant is theirs, asked of whoever comes to the deployment's own
 // address, in the frame the sign-in page stands in. Each tenant has an
@@ -46,6 +45,9 @@ const styles = stylex.create({
     overscrollBehavior: 'contain',
     scrollbarWidth: 'thin',
     borderRadius: 14,
+    // it goes on under its lower edge, and the last of them comes clear of that
+    paddingBlockEnd: 28,
+    maskImage: 'linear-gradient(to bottom, black calc(100% - 36px), transparent)',
   },
   row: {
     display: 'flex',
