@@ -234,20 +234,15 @@ export const checkDemoCoverage = Effect.fnUntraced(function* (accounts: DemoAcco
           { limit: '10' },
           principalOf(t, person.id),
         )
-        const answered = yield* assessment.listReviewQueue(
-          t,
-          batch.id,
-          { filter: JSON.stringify({ round: ['added'] }) },
-          principalOf(t, person.id),
-        )
-        console.log(
-          `    material requests: awaiting response ${asked.total}, answered ${answered.total}`,
-        )
+        // by what happened to them: the queue calls one that was passed on by
+        // that, whatever was answered before
+        const answered = histories.filter((row) => row.answered).length
+        console.log(`    material requests: awaiting response ${asked.total}, answered ${answered}`)
         check(
           asked.total > 0,
           `${batch.name}: counsellor has material requests awaiting a response`,
         )
-        check(answered.total > 0, `${batch.name}: counsellor can review answered material requests`)
+        check(answered > 0, `${batch.name}: counsellor can review answered material requests`)
       }
     }
   }
