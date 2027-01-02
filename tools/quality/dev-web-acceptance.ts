@@ -684,11 +684,8 @@ export const acquire = (prepared, context) => web.acquire({
   assert.equal(ended.status(), 200)
   await page.waitForURL(`${site}/login`)
   await page.waitForLoadState('networkidle')
-  assert.equal(
-    await page.locator('[data-last="true"]').count(),
-    1,
-    'The last login method must survive logout as a server-rendered preference',
-  )
+  // one way in, so the page is its form: there is no list to mark the last one in
+  await page.locator('input[type="password"]').waitFor()
   assert.deepEqual(unsupported, [])
   assert.deepEqual(errors, [])
   // The real renderer can fail before it has a router payload (for example
