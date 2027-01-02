@@ -221,6 +221,8 @@ host key(不用 runner 自带的 known_hosts)。发布制品(tag)与批准部署
   `spares`、`next` 等相同,只写要改的,重建 server 容器后生效。服务商中断时立即更换:`QUALY_LLM_MODELS={"profile":"tokenhub/hy4"}`;预定日期更换:
   `QUALY_LLM_MODELS={"next":{"from":"2027-01-15","profile":"tokenhub/hy4"}}`。换到新的服务商后,机构管理员和每个用户要重新同意,见
   [更换服务商](architecture/assistant.md#8-网关)。写错时 server 拒绝启动并指出原因。
+  机构开通 AI 之前,部署要写明系统运营方:`QUALY_OPERATOR_ID`(稳定标识,协议绑定它,不显示)、`QUALY_OPERATOR_NAME`、`QUALY_OPERATOR_CONTACT`,
+  三项同时填写。修改名称和联系方式不需要重新确认协议,修改标识需要。
   PostgreSQL 需要 `vector` 扩展,镜像 `pgvector/pgvector` 已带。
 - `tools`(profile `tools`):当前 release 的 server 镜像 + 部署的 `.env` + `storage` 与 `web_releases` 卷,只跑一次性命令
   (`docker compose run --rm tools <命令>`),`QUALY_MIGRATIONS=off`。备份、恢复、基线导入与运维 CLI(`auth set-password`、

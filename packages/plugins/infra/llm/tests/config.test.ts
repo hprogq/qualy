@@ -57,6 +57,28 @@ describe('gateway configuration', () => {
     })
   })
 
+  it('takes whoever runs the deployment whole or not at all', async () => {
+    const said = {
+      QUALY_OPERATOR_ID: 'example-operator',
+      QUALY_OPERATOR_NAME: 'Example Operator',
+      QUALY_OPERATOR_CONTACT: 'ai@example.test',
+    }
+    const manifest = { profile: 'bailian/qwen4-max' }
+    const whole = await configured(manifest, said)
+    if (!Exit.isSuccess(whole)) throw new Error(Cause.pretty(whole.cause))
+    expect(whole.value.operatorId).toBe('example-operator')
+    expect(whole.value.operator?.name).toBe('Example Operator')
+    // without the identifier nobody could open anything, and nothing would say why
+    for (const missing of Object.keys(said)) {
+      const { [missing as keyof typeof said]: _, ...rest } = said
+      const exit = await configured(manifest, rest)
+      expect(Exit.isFailure(exit) ? Cause.pretty(exit.cause) : 'it started', missing).toContain(
+        'QUALY_OPERATOR',
+      )
+    }
+    expect(Exit.isSuccess(await configured(manifest, {}))).toBe(true)
+  })
+
   it('lets a deployment name other models beside the manifest, and refuses what nobody knows', async () => {
     const manifest = {
       profile: 'bailian/qwen4-max',

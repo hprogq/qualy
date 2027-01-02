@@ -192,6 +192,8 @@ const bytesPerSecond = (megabits: string): Effect.Effect<number | null> => {
 }
 
 const OperatorSettings = Schema.Struct({
+  /** what an agreement is bound to: it stays while the name and the address are put right */
+  QUALY_OPERATOR_ID: Schema.String,
   QUALY_OPERATOR_NAME: Schema.String.check(Schema.isMaxLength(120)),
   QUALY_OPERATOR_CONTACT: Schema.String.check(Schema.isMaxLength(120)),
   QUALY_OPERATOR_ROLE: Schema.Literals(['', 'entrusted', 'same']),
@@ -200,6 +202,17 @@ const OperatorSettings = Schema.Struct({
     (settings) =>
       (settings.QUALY_OPERATOR_NAME === '') === (settings.QUALY_OPERATOR_CONTACT === ''),
     { expected: 'QUALY_OPERATOR_NAME and QUALY_OPERATOR_CONTACT together, or neither' },
+  ),
+  // named without it, nothing could be agreed to and no tenant could open AI,
+  // with nothing anywhere to say why
+  Schema.makeFilter(
+    (settings) =>
+      settings.QUALY_OPERATOR_NAME === '' ||
+      /^[a-z0-9][a-z0-9._-]{0,126}$/i.test(settings.QUALY_OPERATOR_ID),
+    {
+      expected:
+        'QUALY_OPERATOR_ID beside QUALY_OPERATOR_NAME: a lasting identifier of letters, digits, dots and hyphens',
+    },
   ),
   Schema.makeFilter(
     (settings) =>
@@ -215,6 +228,7 @@ const readOperator = Effect.gen(function* () {
       Effect.map((value) => value.trim()),
     )
   const settings = yield* Schema.decodeEffect(OperatorSettings)({
+    QUALY_OPERATOR_ID: yield* read('QUALY_OPERATOR_ID'),
     QUALY_OPERATOR_NAME: yield* read('QUALY_OPERATOR_NAME'),
     QUALY_OPERATOR_CONTACT: yield* read('QUALY_OPERATOR_CONTACT'),
     QUALY_OPERATOR_ROLE: (yield* read('QUALY_OPERATOR_ROLE')) as never,
