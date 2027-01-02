@@ -1,7 +1,7 @@
 import { defineEntity } from '@mikro-orm/core'
 
 // The tables the model gateway owns: one row per call it let through, what
-// each institution opened under which terms, every change to that and what
+// each tenant opened under which terms, every change to that and what
 // was shown for it, and which terms each person has seen.
 //
 // No foreign keys to tenants. The ledger and the confirmations outlive the
@@ -126,7 +126,7 @@ export const LlmUserNotice = defineEntity({
 /**
  * From when on what somebody spent counts against their own limit, where an
  * administrator let it begin anew. The calls stay on record as they are, and
- * count for the institution as before.
+ * count for the tenant as before.
  */
 export const LlmPersonReset = defineEntity({
   name: 'LlmPersonReset',
@@ -137,7 +137,7 @@ export const LlmPersonReset = defineEntity({
     resetAt: p.datetime(),
   },
 })
-/** somebody whom no limit of their own holds, only what the institution may spend */
+/** somebody whom no limit of their own holds, only what the tenant may spend */
 export const LlmPersonExemption = defineEntity({
   name: 'LlmPersonExemption',
   tableName: 'llm_person_exemptions',

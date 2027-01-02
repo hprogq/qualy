@@ -5,7 +5,7 @@ import type { ShareView } from '../api.ts'
 import * as m from '#messages'
 
 // How much of what may be spent is gone, as a share: what it comes to in
-// money is between the institution and whoever runs the system.
+// money is between the tenant and whoever runs the system.
 
 const PIECES = 24
 

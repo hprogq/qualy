@@ -9,7 +9,7 @@ import {
 } from '../structure/lines.ts'
 import { readOut } from './tree.ts'
 
-// The pieces of a file as the clauses an institution refers to, each of them
+// The pieces of a file as the clauses a tenant refers to, each of them
 // down to the last number: 第五条, （四）in it, and （2）in that.
 //
 // What stands above articles - chapters, sections, anything that only names

@@ -4,7 +4,7 @@ import { Db } from '@qualy/plugin-database/plugin'
 import { entities, foreignKeys } from './db/entities.ts'
 import { serviceLayer } from './server/index.ts'
 
-// What institutions are given of their own, where the deployment says how much
+// What tenants are given of their own, where the deployment says how much
 // everybody may have, and the list of everything there is to be given.
 //
 // Beneath all that holds somebody to a limit: each of those names this plugin

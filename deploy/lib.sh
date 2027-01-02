@@ -337,16 +337,16 @@ require_image() {
 }
 
 # The name this deployment is reached by, as a browser sends it. A color asked
-# by this host's own address is at no institution's and answers that nothing is
+# by this host's own address is at no tenant's and answers that nothing is
 # there: only its health and its release are told to anybody.
 public_host() {
   env_get QUALY_PUBLIC_URL | sed -e 's#^[a-z]*://##' -e 's#/.*$##'
 }
 
-# the addresses of the institutions a color lists, one to a line; none while
+# the addresses of the tenants a color lists, one to a line; none while
 # there are none, or when it is a release from before they had any
-institution_addresses() {
-  curl -fsS --max-time 10 -H "Host: $(public_host)" "$1/api/auth/institutions" 2> /dev/null |
+tenant_addresses() {
+  curl -fsS --max-time 10 -H "Host: $(public_host)" "$1/api/auth/tenants" 2> /dev/null |
     tr ',' '\n' | sed -n 's/.*"address":"\([^"]*\)".*/\1/p'
 }
 
@@ -621,8 +621,8 @@ take_over() {
     return 1
   fi
   # the first requests pay for what the process loads lazily; better here, and
-  # as a visitor makes them: to choose an institution, and to sign in to one
-  for site in $(public_host) $(institution_addresses "$address" | head -n 1); do
+  # as a visitor makes them: to choose a tenant, and to sign in to one
+  for site in $(public_host) $(tenant_addresses "$address" | head -n 1); do
     site=${site#*://}
     curl -fsSL --max-time 10 -H "Host: $site" "$address/login" > /dev/null 2>&1 || true
     curl -fsS --max-time 10 -H "Host: $site" "$address/api/app/manifest" > /dev/null 2>&1 || true

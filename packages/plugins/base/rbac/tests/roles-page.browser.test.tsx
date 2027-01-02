@@ -272,7 +272,7 @@ describe('all the roles', () => {
     await expect.element(page.getByText('2 处修改未保存')).not.toBeInTheDocument()
   })
 
-  it('of the whole institution are a table of their own, where one carries everything', async () => {
+  it('of the whole tenant are a table of their own, where one carries everything', async () => {
     await open()
     await page.getByRole('tab', { name: '机构级' }).click()
     await expect.element(tick('编写公式', '公式编写')).toBeVisible()

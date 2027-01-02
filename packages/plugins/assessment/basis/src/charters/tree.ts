@@ -42,7 +42,7 @@ export const allOver = <C extends Standing>(clauses: readonly C[], at: number): 
 }
 
 /**
- * The clauses an institution counts and names: those that stand under no
+ * The clauses a tenant counts and names: those that stand under no
  * other clause, whatever sections they are in.
  */
 export const isTop = <C extends Standing & { readonly kind: 'section' | 'clause' }>(
@@ -58,7 +58,7 @@ interface Sorted extends Standing {
   readonly kind: 'section' | 'clause'
 }
 
-/** how many clauses an institution would count: its articles, or its paragraphs where nobody numbered any */
+/** how many clauses a tenant would count: its articles, or its paragraphs where nobody numbered any */
 export const countOf = (clauses: readonly (Sorted & { readonly label: string })[]): number => {
   const tops = clauses.filter((_, at) => isTop(clauses, at))
   const numbered = tops.filter(({ label }) => label !== '')

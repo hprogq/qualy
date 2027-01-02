@@ -212,7 +212,7 @@ const people = directory.read({
 })
 
 const reach = {
-  /** none for all of the institution */
+  /** none for all of the tenant */
   at: S.optional(S.String),
   andBelow: S.Boolean,
 }

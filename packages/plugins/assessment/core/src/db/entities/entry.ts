@@ -20,7 +20,7 @@ export const Entry = defineEntity({
     participantId: p.uuid(),
     currentRevisionId: p.uuid().nullable(),
     /**
-     * The version last handed to the institution (ruling of 2026-09-29):
+     * The version last handed to the tenant (ruling of 2026-09-29):
      * set by submitting, by a rule approving at submission, and by an
      * administrative write, never cleared. Its owner reads the current
      * version, which after a return is the one on their desk; everybody
@@ -30,7 +30,7 @@ export const Entry = defineEntity({
     lastSubmittedRevisionId: p.uuid().nullable(),
     // the latest round, while one is open; history stays on the instances
     currentReviewInstanceId: p.uuid().nullable(),
-    // what the institution currently recognises this claim as. An approved
+    // what the tenant currently recognises this claim as. An approved
     // entry has one; a reopened or overturned one keeps the last, because
     // "what was decided" does not stop being true while it is reconsidered
     currentRecognitionId: p.uuid().nullable(),
@@ -253,7 +253,7 @@ export const EntryRevision = defineEntity({
 })
 
 /**
- * What the institution decided, each time it decided it.
+ * What the tenant decided, each time it decided it.
  *
  * Not a corrected filing: the student's evidence stays exactly as they wrote
  * it, forever, and this is the separate fact of what review made of it. The

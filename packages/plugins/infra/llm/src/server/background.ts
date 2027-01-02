@@ -38,8 +38,8 @@ import type { Outflow } from './pace.ts'
 import type { Reach } from './providers.ts'
 import type { Ranked } from './rerank.ts'
 
-// What an ability asks with nobody there to ask it: for an institution, under
-// what that institution opened. One question and its answer at a time, of
+// What an ability asks with nobody there to ask it: for a tenant, under
+// what that tenant opened. One question and its answer at a time, of
 // whichever kind of model the step is for.
 
 /** what every such question says, whatever is asked */

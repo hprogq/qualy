@@ -1,6 +1,6 @@
 // The questions, word for word, and nothing worked out in them.
 //
-// None of them says what kind of file it may be, or what institutions have
+// None of them says what kind of file it may be, or what tenants have
 // in theirs: whatever somebody keeps here is asked about the same way. One
 // that is changed gets another number, and answers kept under the old one
 // still say what was asked.

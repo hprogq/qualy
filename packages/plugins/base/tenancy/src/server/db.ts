@@ -4,11 +4,11 @@ import { Db } from '@qualy/plugin-database/plugin'
 import { entities as orgEntities } from '@qualy/plugin-org/db'
 import { entities } from '../db/entities.ts'
 
-// The institutions themselves, and the record of what was done to them.
+// The tenants themselves, and the record of what was done to them.
 
 const db = Db.scope([...orgEntities, ...entities] as const)
 
-export interface Institution {
+export interface Tenant {
   readonly id: string
   readonly slug: string
   readonly name: string
@@ -20,7 +20,7 @@ export interface Institution {
 
 const columns = ['id', 'slug', 'name', 'enabled', 'listed', 'expiresAt', 'createdAt'] as const
 
-const toInstitution = (row: {
+const toTenant = (row: {
   id: string
   slug: string
   name: string
@@ -28,21 +28,21 @@ const toInstitution = (row: {
   listed: boolean
   expiresAt: unknown
   createdAt: unknown
-}): Institution => ({
+}): Tenant => ({
   ...row,
   expiresAt: row.expiresAt == null ? null : new Date(row.expiresAt as Date),
   createdAt: new Date(row.createdAt as Date),
 })
 
-export const allInstitutions = db
+export const allTenants = db
   .query((k) => k.selectFrom('Tenant').select(columns).orderBy('slug').execute())
   .pipe(
     Effect.orDie,
-    Effect.map((rows) => rows.map(toInstitution)),
+    Effect.map((rows) => rows.map(toTenant)),
   )
 
 /** one of them, held until the surrounding transaction ends when it is to be changed */
-export const institutionBySlug = (slug: string, hold = false) =>
+export const tenantBySlug = (slug: string, hold = false) =>
   db
     .query((k) =>
       k
@@ -54,7 +54,7 @@ export const institutionBySlug = (slug: string, hold = false) =>
     )
     .pipe(
       Effect.orDie,
-      Effect.map((row) => (row === undefined ? undefined : toInstitution(row))),
+      Effect.map((row) => (row === undefined ? undefined : toTenant(row))),
     )
 
 /** how many others go by this name, which nothing forbids */
@@ -74,7 +74,7 @@ export const namesakes = (name: string, exceptId?: string) =>
       Effect.map((rows) => rows.map(({ slug }) => slug)),
     )
 
-export const insertInstitution = (input: {
+export const insertTenant = (input: {
   slug: string
   name: string
   listed: boolean
@@ -89,11 +89,11 @@ export const insertInstitution = (input: {
         .returning(columns)
         .executeTakeFirstOrThrow(),
     )
-    .pipe(Effect.orDie, Effect.map(toInstitution))
+    .pipe(Effect.orDie, Effect.map(toTenant))
 
-export const updateInstitution = (
+export const updateTenant = (
   id: string,
-  fields: Partial<Pick<Institution, 'slug' | 'name' | 'enabled' | 'listed' | 'expiresAt'>>,
+  fields: Partial<Pick<Tenant, 'slug' | 'name' | 'enabled' | 'listed' | 'expiresAt'>>,
 ) =>
   db
     .query((k) =>
@@ -105,8 +105,8 @@ export const updateInstitution = (
     )
     .pipe(Effect.orDie, Effect.asVoid)
 
-/** takes an institution and everything that hangs on it away */
-export const deleteInstitution = (id: string) =>
+/** takes a tenant and everything that hangs on it away */
+export const deleteTenant = (id: string) =>
   db.query((k) => k.deleteFrom('Tenant').where('id', '=', id).execute()).pipe(Effect.orDie)
 
 export interface Operation {
@@ -128,7 +128,7 @@ export const recordOperation = (operation: {
     .query((k) => k.insertInto('TenantOperation').values(operation).execute())
     .pipe(Effect.orDie, Effect.asVoid)
 
-/** whatever was done to an institution that ever had this slug, whichever it has by now */
+/** whatever was done to a tenant that ever had this slug, whichever it has by now */
 const concerning = (slug: string | undefined) =>
   slug === undefined
     ? sql<boolean>`true`

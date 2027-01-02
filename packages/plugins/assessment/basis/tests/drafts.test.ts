@@ -341,7 +341,7 @@ describe.runIf(postgresAvailable)('what a model proposes', () => {
     ])
     expect(result.drafts.questions).toHaveLength(1)
     const asked = provider.requests.map(wordsOf).find((text) => text.includes('起草审核要点'))!
-    // the institution's own words for things, and the question as it is set up
+    // the tenant's own words for things, and the question as it is set up
     expect(asked).toContain('参加各类培训')
     expect(asked).toContain('举办单位')
     expect(asked).toContain('按培训证明上的学时认定。')

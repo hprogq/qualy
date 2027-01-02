@@ -6,7 +6,7 @@ import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { setAside } from './server/db.ts'
 
-// Holding a claim against its material, as an institution is told of it
+// Holding a claim against its material, as a tenant is told of it
 // before it opens it: what is read, on what it rests, how long it is kept.
 
 const m = messageRefs<typeof M>(import.meta.url)

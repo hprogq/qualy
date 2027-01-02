@@ -185,7 +185,7 @@ const Changed = S.Struct({
   /** its number in this conversation, which every interface about it takes */
   change: S.Int,
   status: ChangeStatus,
-  /** what is to be done, in the words of the institution's terms */
+  /** what is to be done, in the words of the tenant's terms */
   operation: S.String,
   /** one thing, or several that are decided on together */
   lines: S.NonEmptyArray(Line),

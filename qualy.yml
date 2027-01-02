@@ -14,7 +14,7 @@ plugins:
   # Values kept encrypted, such as a login entrance's client secret. The master
   # key is QUALY_SECRETS_MASTER_KEY and is never configured here.
   '@qualy/plugin-secrets': {}
-  # What an institution is given of its own, where everybody else has what is
+  # What a tenant is given of its own, where everybody else has what is
   # configured below: `qualy tenant set`.
   '@qualy/plugin-allowances': {}
 
@@ -22,7 +22,7 @@ plugins:
   '@qualy/plugin-web': {}
   '@qualy/plugin-layout-default': {}
 
-  # The institutions of this deployment, looked after by commands on the server
+  # The tenants of this deployment, looked after by commands on the server
   # alone: `qualy tenant`.
   '@qualy/plugin-tenancy': {}
   '@qualy/plugin-org': {}
@@ -96,7 +96,7 @@ plugins:
     enabled: false
 
   # The model gateway: every call a plugin makes to a language model goes
-  # through it, is checked against what the institution opened, the data class
+  # through it, is checked against what the tenant opened, the data class
   # the model may receive here and the budgets below, and is written to its
   # ledger before it leaves. Which model answers is named here; a deployment
   # names others in the same words with QUALY_LLM_MODELS. Keys come from the
@@ -130,8 +130,8 @@ plugins:
         # list price with the models named here (a model that takes their
         # place has a number of its own, src/profiles.ts), and a question of
         # the usual kind comes to about six. The most one call may be let
-        # through at, and what an institution and each person of it may use;
-        # an institution can be given another limit: `qualy tenant set`.
+        # through at, and what a tenant and each person of it may use;
+        # a tenant can be given another limit: `qualy tenant set`.
         call: 200
         tenant: 40000
         person: 1000

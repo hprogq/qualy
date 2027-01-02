@@ -34,7 +34,7 @@ import { LlmConfig, type LlmSettings } from '../../src/server/config.ts'
 import { type TenantDetails } from '../../src/server/disclosure.ts'
 
 // The gateway, what is open and the people who may touch that, on a scratch
-// database: what the suites about an institution's use of models start from.
+// database: what the suites about a tenant's use of models start from.
 
 export { testAccess as access, testSettings as settings }
 
@@ -207,7 +207,7 @@ export const seed = (slug: string, name = slug) =>
 export const DETAILS: TenantDetails = {
   legalName: '示例机构',
   department: '信息部',
-  contact: 'ai@institution.example',
+  contact: 'ai@tenant.example',
 }
 
 export const auditCodes = (tenantId: string) =>

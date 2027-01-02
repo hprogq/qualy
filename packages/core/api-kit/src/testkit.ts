@@ -4,11 +4,11 @@ import { RequestContext, type RequestContextShape } from './request.ts'
 
 // Requests, for a suite that has none of its own.
 //
-// Whoever is anonymous is at the institution whose address they came to, and
-// nowhere outside a request: there is no institution to fall back on. So a
+// Whoever is anonymous is at the tenant whose address they came to, and
+// nowhere outside a request: there is no tenant to fall back on. So a
 // suite says which one it is at, in one of two ways.
 
-/** a server of a suite's own, reached by this machine's IP address, at one institution */
+/** a server of a suite's own, reached by this machine's IP address, at one tenant */
 export const servedAt = (slug: string): Addresses => ({
   base: new URL('http://localhost'),
   atIp: slug,
@@ -30,9 +30,9 @@ export const requestAt = (
   endpoint: undefined,
   bindEndpoint: () => Effect.void,
   ...said,
-  addressed: typeof at === 'string' ? { kind: 'institution', slug: at } : at,
+  addressed: typeof at === 'string' ? { kind: 'tenant', slug: at } : at,
 })
 
-/** everything run over this layer is asked by somebody at that institution */
+/** everything run over this layer is asked by somebody at that tenant */
 export const askedAt = (...asked: Parameters<typeof requestAt>): Layer.Layer<RequestContext> =>
   Layer.succeed(RequestContext, requestAt(...asked))

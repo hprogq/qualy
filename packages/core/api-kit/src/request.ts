@@ -55,7 +55,7 @@ export interface RequestContextShape {
    */
   readonly publicHost: string | undefined
   /**
-   * Which institution that address is one of (`./address.ts`), known before
+   * Which tenant that address is one of (`./address.ts`), known before
    * anybody is asked who they are, and whether or not there is one of that
    * name.
    */
@@ -836,7 +836,7 @@ export const requestContext = (options?: {
           ? { kind: 'nowhere' }
           : addressedAt(options.addresses, publicHost)
       // on the trace, where a name nobody has costs nothing; never a metric's label
-      if (addressed.kind === 'institution' && Option.isSome(span) && span.value._tag === 'Span')
+      if (addressed.kind === 'tenant' && Option.isSome(span) && span.value._tag === 'Span')
         span.value.attribute('qualy.tenant', addressed.slug)
       const provided = Effect.provideService(httpApp, RequestContext, {
         requestId: randomUUID(),

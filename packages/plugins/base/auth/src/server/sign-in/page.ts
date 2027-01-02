@@ -68,12 +68,12 @@ export const makeSignInPage = (
 
   return {
     /**
-     * The institutions of this deployment, by name and address and nothing
+     * The tenants of this deployment, by name and address and nothing
      * else: what somebody who has not said which is theirs chooses from. All
      * of them that are open and not kept off the list, in the reader's order.
      */
-    institutions: bound(
-      Effect.fn('Auth.signIn.institutions')(function* (locale: SupportedLocale) {
+    tenants: bound(
+      Effect.fn('Auth.signIn.tenants')(function* (locale: SupportedLocale) {
         const offered: { readonly name: string; readonly address: string }[] = []
         for (const tenant of yield* listedTenants().pipe(Effect.orDie)) {
           const address = yield* publicOrigin.resolve(tenant).pipe(Effect.option)

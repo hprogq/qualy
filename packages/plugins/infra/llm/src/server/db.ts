@@ -49,7 +49,7 @@ const microsOf = (value: unknown): bigint => BigInt(String(value ?? 0))
 /** in credits: what it came to where that is known, the reservation where the call is still out */
 const charged = sql<string>`coalesce(sum(coalesce(credit_micros, reserved_credit_micros)), 0)`
 
-/** whose calls are added up: all of an institution, or those one person of it waited for */
+/** whose calls are added up: all of a tenant, or those one person of it waited for */
 export interface Spender {
   readonly tenantId: string
   readonly userId?: string | undefined

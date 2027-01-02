@@ -114,7 +114,7 @@ export function TextPane({
   readonly sight: Sight
   readonly title: string
   readonly facts: readonly string[]
-  /** how many clauses an institution would count */
+  /** how many clauses a tenant would count */
   readonly count: number
   /** the file stands beside the text while that is read */
   readonly beside: boolean

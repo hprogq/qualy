@@ -104,7 +104,7 @@ describe('the reader’s ways in', () => {
     })
     await expect.element(ways()).toBeVisible()
     expect(wayOf('local').textContent).toContain('需要先填写邮箱')
-    // their number is the institution's to give: said, and nothing to press
+    // their number is the tenant's to give: said, and nothing to press
     expect(wayOf('cas').textContent).toContain('需要学工号，请联系所属单位')
     expect(wayOf('cas').querySelector('a, button')).toBeNull()
   })

@@ -7,7 +7,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import type { CharterNotFound, CharterRefused, CharterUploadRefused } from './errors.ts'
 
-// What other plugins may have of the regulations of an institution.
+// What other plugins may have of the regulations of a tenant.
 
 /** a clause by the one name it has among all of them */
 export interface CitedClause {
@@ -57,7 +57,7 @@ export interface RegulationPage {
 export interface ListedCharter {
   readonly charterId: string
   readonly charter: string
-  /** its number among the papers of the institution */
+  /** its number among the papers of the tenant */
   readonly code: string | null
   /** whose it is; only said to whoever keeps charters */
   readonly unit: string | null

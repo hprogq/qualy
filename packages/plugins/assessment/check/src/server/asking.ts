@@ -17,7 +17,7 @@ import type { PromptOf } from './prompts.ts'
 
 /**
  * There is nothing more to do for this look, and nothing is wrong: consent
- * was taken back, the institution closed it, another look took its place.
+ * was taken back, the tenant closed it, another look took its place.
  */
 export class LookOver extends Schema.TaggedError<LookOver>()('LookOver', {
   reason: Schema.String,

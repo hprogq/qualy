@@ -317,14 +317,14 @@ jobs:
         env:
           DATABASE_URL: postgres://qualy:qualy@localhost:5432/qualy
         run: pnpm qualy deploy
-      # An institution, as a deployment makes one, and its administrator, who
+      # A tenant, as a deployment makes one, and its administrator, who
       # the policy check below signs in as: the pages worth opening under an
       # enforced policy are the signed-in ones (the only Workers in the tree
       # are the code editor's, and worker-src is the directive most likely to
       # be broken), and without one that check reached the login page alone
       # and reported coverage it did not have. The two checks come by an IP
-      # address, which is this institution's because QUALY_TENANT says so.
-      - name: an institution and its administrator
+      # address, which is this tenant's because QUALY_TENANT says so.
+      - name: a tenant and its administrator
         env:
           DATABASE_URL: postgres://qualy:qualy@localhost:5432/qualy
           QUALY_ADMIN_EMAIL: admin@ci.example

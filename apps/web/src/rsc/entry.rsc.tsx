@@ -348,7 +348,7 @@ export interface RenderContext extends RenderCorrelation {
   readonly dispatchApi?: RenderRequest['dispatchApi']
   /**
    * The host the reader addressed, as the host serving this resolved it: every
-   * read goes out to the same one, for it says which institution they are at.
+   * read goes out to the same one, for it says which tenant they are at.
    */
   readonly publicHost?: string | undefined
   /** The matched manifest route template, never the request URL. */

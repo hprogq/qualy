@@ -145,7 +145,7 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
       place?: Place,
     ) {
       // an address that leads nowhere shows nothing, whoever comes to it
-      const elsewhere = principal !== undefined || place?.kind === 'institution' ? undefined : place
+      const elsewhere = principal !== undefined || place?.kind === 'tenant' ? undefined : place
       if (elsewhere?.kind === 'nowhere')
         return {
           viewer: 'anonymous' as const,

@@ -17,7 +17,7 @@ import { LlmFeatures } from './features.ts'
 
 // How much of what one person may spend is gone: for themselves, and for
 // whoever administers AI here, who can let it begin anew. A share and never an
-// amount, like the institution's own; what they asked is told to nobody.
+// amount, like the tenant's own; what they asked is told to nobody.
 
 const make = Effect.gen(function* () {
   const settings = yield* LlmConfig
@@ -92,7 +92,7 @@ const make = Effect.gen(function* () {
     ) {
       const { tenantId } = as
       // whoever was let go past it is held again whether or not their own page
-      // can be read: the list they stand in is the institution's
+      // can be read: the list they stand in is the tenant's
       yield* rbac.require(as, MANAGE)
       const known = limited ? null : yield* person(as, userId)
       const now = yield* Clock.currentTimeMillis

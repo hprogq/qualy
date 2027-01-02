@@ -27,42 +27,42 @@ import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import {
   AdministratorMoved,
-  InstitutionChanged,
-  InstitutionCreated,
-  InstitutionDisabled,
-  InstitutionEnabled,
+  TenantChanged,
+  TenantCreated,
+  TenantDisabled,
+  TenantEnabled,
   PasswordLinkIssued,
   UsageCountedAnew,
 } from '../actions.ts'
 import { amountSaid, dateSaid } from '../words.ts'
 import {
-  allInstitutions,
+  allTenants,
   countOperations,
-  deleteInstitution,
-  insertInstitution,
-  institutionBySlug,
+  deleteTenant,
+  insertTenant,
+  tenantBySlug,
   namesakes,
   operationsPage,
   recordOperation,
-  updateInstitution,
-  type Institution,
+  updateTenant,
+  type Tenant,
 } from './db.ts'
 
-// The institutions of a deployment, made and looked after from its own shell.
+// The tenants of a deployment, made and looked after from its own shell.
 //
 // There is no page for this and no endpoint, and no account anywhere may do
 // it: whoever can run a command on the machine could reach the database
 // anyway, and nobody else can. So nothing here asks for a permission, and
-// everything here is written down twice - in the institution's own trail, for
+// everything here is written down twice - in the tenant's own trail, for
 // its administrators, and among the operations of the deployment.
 //
-// An institution is made closed. What was made can be looked at, corrected
+// A tenant is made closed. What was made can be looked at, corrected
 // and deleted again before anybody has been let in, and opening it is a
 // command of its own.
 
 const m = messageRefs<typeof M>(import.meta.url)
 
-export type { Institution, Operation } from './db.ts'
+export type { Tenant, Operation } from './db.ts'
 
 /** not done, and why, in words for whoever typed the command */
 export class TenancyRefused extends Data.TaggedError('TenancyRefused')<{
@@ -108,27 +108,27 @@ const goodSlug = (slug: string) =>
 
 const goodName = (name: string) =>
   name.trim() === '' || name.trim().length > 255
-    ? refuse('an institution needs a name, of 255 letters at most')
+    ? refuse('a tenant needs a name, of 255 letters at most')
     : Effect.succeed(name.trim())
 
 const held = (slug: string) =>
-  Effect.flatMap(institutionBySlug(slug, true), (found) =>
-    found === undefined ? refuse(`there is no institution ${slug}`) : Effect.succeed(found),
+  Effect.flatMap(tenantBySlug(slug, true), (found) =>
+    found === undefined ? refuse(`there is no tenant ${slug}`) : Effect.succeed(found),
   )
 
 export const find = (slug: string) =>
-  Effect.flatMap(institutionBySlug(slug), (found) =>
-    found === undefined ? refuse(`there is no institution ${slug}`) : Effect.succeed(found),
+  Effect.flatMap(tenantBySlug(slug), (found) =>
+    found === undefined ? refuse(`there is no tenant ${slug}`) : Effect.succeed(found),
   )
 
 /** open to everybody now: switched on, and its time not over */
-export const isOpen = ({ enabled, expiresAt }: Institution, now: number) =>
+export const isOpen = ({ enabled, expiresAt }: Tenant, now: number) =>
   enabled && (expiresAt === null || expiresAt.getTime() > now)
 
 /** what became of a command, in both records */
 const record = <Details extends AuditDetailsSchema>(
   run: Run,
-  { id, slug }: Pick<Institution, 'id' | 'slug'>,
+  { id, slug }: Pick<Tenant, 'id' | 'slug'>,
   action: AuditAction<Details>,
   details: Details['Type'],
   lines: readonly string[],
@@ -138,7 +138,7 @@ const record = <Details extends AuditDetailsSchema>(
     yield* (yield* Audit).record(action, {
       tenantId: id,
       // who typed it is among the operations of the deployment, and not for
-      // the people of the institution to read
+      // the people of the tenant to read
       actor: { kind: 'system' },
       source: 'cli',
       details,
@@ -168,16 +168,16 @@ const accountRefusal = (slug: string) => (refused: SystemAccountRefused) => {
       return refuse(`${slug} has no system account somebody could sign in with`)
     case 'no-address':
       return refuse(
-        `${slug} has no address to write a link with: QUALY_PUBLIC_URL is only an IP address, and QUALY_TENANT names no institution or another`,
+        `${slug} has no address to write a link with: QUALY_PUBLIC_URL is only an IP address, and QUALY_TENANT names no tenant or another`,
       )
     case 'mail-not-sent':
       return refuse('the mail could not be sent; hand over the link shown above instead')
   }
 }
 
-// --- what an institution uses ---
+// --- what a tenant uses ---
 
-/** one thing an institution uses, how much of it, and how much it may */
+/** one thing a tenant uses, how much of it, and how much it may */
 export interface Gauge {
   readonly meter: BoundMeter
   /** none for what is only counted */
@@ -215,23 +215,23 @@ export const gaugesOf = Effect.fn('Tenancy.gauges')(function* (tenantId: string)
 })
 
 export const list = Effect.fn('Tenancy.list')(function* () {
-  return yield* Effect.forEach(yield* allInstitutions, (institution) =>
-    Effect.map(gaugesOf(institution.id), (gauges) => ({ institution, gauges })),
+  return yield* Effect.forEach(yield* allTenants, (tenant) =>
+    Effect.map(gaugesOf(tenant.id), (gauges) => ({ tenant, gauges })),
   )
 })
 
 export const show = Effect.fn('Tenancy.show')(function* (slug: string) {
-  const institution = yield* find(slug)
-  const account: SystemAccount | null = yield* (yield* SystemAccounts).find(institution.id)
+  const tenant = yield* find(slug)
+  const account: SystemAccount | null = yield* (yield* SystemAccounts).find(tenant.id)
   return {
-    institution,
+    tenant,
     address: (yield* Places).addressOf(slug),
     account,
-    gauges: yield* gaugesOf(institution.id),
+    gauges: yield* gaugesOf(tenant.id),
   }
 })
 
-/** an amount an institution is to have; null goes back to what everybody has */
+/** an amount a tenant is to have; null goes back to what everybody has */
 export interface Given {
   readonly meter: BoundMeter
   readonly amount: bigint | null
@@ -269,7 +269,7 @@ const give = Effect.fnUntraced(function* (tenantId: string, given: readonly Give
 
 // --- the operations ---
 
-export interface NewInstitution {
+export interface NewTenant {
   readonly slug: string
   readonly name: string
   readonly adminEmail: string
@@ -279,19 +279,19 @@ export interface NewInstitution {
   readonly limits: readonly Given[]
 }
 
-/** makes an institution with all it begins with, and leaves it closed */
-export const create = Effect.fn('Tenancy.create')(function* (run: Run, input: NewInstitution) {
+/** makes a tenant with all it begins with, and leaves it closed */
+export const create = Effect.fn('Tenancy.create')(function* (run: Run, input: NewTenant) {
   const slug = yield* goodSlug(input.slug)
   const name = yield* goodName(input.name)
   const adminName = yield* goodName(input.adminName)
-  const taken = yield* institutionBySlug(slug)
+  const taken = yield* tenantBySlug(slug)
   if (taken !== undefined) return yield* refuse(`${slug} is the address of ${taken.name} already`)
   const org = yield* OrgProvisioning
   const accounts = yield* SystemAccounts
   const roles = yield* RoleProvisioning
-  const institution = yield* transaction(
+  const tenant = yield* transaction(
     Effect.gen(function* () {
-      const made = yield* insertInstitution({
+      const made = yield* insertTenant({
         slug,
         name,
         listed: input.listed,
@@ -307,7 +307,7 @@ export const create = Effect.fn('Tenancy.create')(function* (run: Run, input: Ne
         .pipe(Effect.catchTag('SystemAccountRefused', accountRefusal(slug)))
       yield* roles.appointFirst(made.id, userId)
       const { changes } = yield* give(made.id, input.limits)
-      yield* record(run, made, InstitutionCreated, {}, [
+      yield* record(run, made, TenantCreated, {}, [
         `name: ${name}`,
         `administrator: ${asKept(input.adminEmail)}`,
         ...(input.listed ? [] : ['not listed']),
@@ -317,7 +317,7 @@ export const create = Effect.fn('Tenancy.create')(function* (run: Run, input: Ne
       return made
     }),
   )
-  return { institution, namesakes: yield* namesakes(name, institution.id) }
+  return { tenant, namesakes: yield* namesakes(name, tenant.id) }
 })
 
 /** a link for the first password where nobody set one yet, and a mail with one where it is asked for */
@@ -329,18 +329,18 @@ export interface Invitation {
 
 const invite = Effect.fnUntraced(function* (
   run: Run,
-  institution: Pick<Institution, 'id' | 'slug'>,
+  tenant: Pick<Tenant, 'id' | 'slug'>,
   account: SystemAccount,
   mail: SupportedLocale | undefined,
 ) {
   const accounts = yield* SystemAccounts
-  const refusal = accountRefusal(institution.slug)
+  const refusal = accountRefusal(tenant.slug)
   const link = yield* accounts
-    .link(institution.id)
+    .link(tenant.id)
     .pipe(Effect.catchTag('SystemAccountRefused', refusal))
   yield* record(
     run,
-    institution,
+    tenant,
     PasswordLinkIssued,
     {},
     [`a link to set the password of ${account.email}, good until ${dateSaid(link.until)}`],
@@ -349,7 +349,7 @@ const invite = Effect.fnUntraced(function* (
   const mailed =
     mail === undefined
       ? false
-      : yield* accounts.mail(institution.id, mail).pipe(
+      : yield* accounts.mail(tenant.id, mail).pipe(
           Effect.as(true),
           // the link that was handed over stays good, and is on the screen
           Effect.catchTag('SystemAccountRefused', () => Effect.succeed(false)),
@@ -357,7 +357,7 @@ const invite = Effect.fnUntraced(function* (
   return { email: account.email!, link, mailed } satisfies Invitation
 })
 
-/** opens an institution, and lets the first of it in when nobody has come in yet */
+/** opens a tenant, and lets the first of it in when nobody has come in yet */
 export const enable = Effect.fn('Tenancy.enable')(function* (
   run: Run,
   slug: string,
@@ -367,20 +367,20 @@ export const enable = Effect.fn('Tenancy.enable')(function* (
     Effect.gen(function* () {
       const found = yield* held(slug)
       if (!found.enabled) {
-        yield* updateInstitution(found.id, { enabled: true })
-        yield* record(run, found, InstitutionEnabled, {}, ['open'])
+        yield* updateTenant(found.id, { enabled: true })
+        yield* record(run, found, TenantEnabled, {}, ['open'])
       }
-      return { institution: { ...found, enabled: true }, was: found.enabled }
+      return { tenant: { ...found, enabled: true }, was: found.enabled }
     }),
   )
-  const account = yield* (yield* SystemAccounts).find(opened.institution.id)
+  const account = yield* (yield* SystemAccounts).find(opened.tenant.id)
   return {
     ...opened,
     address: (yield* Places).addressOf(slug),
     invitation:
       account === null || account.ready || account.email === null
         ? undefined
-        : yield* invite(run, opened.institution, account, options.mail),
+        : yield* invite(run, opened.tenant, account, options.mail),
   }
 })
 
@@ -389,13 +389,13 @@ export const disable = Effect.fn('Tenancy.disable')(function* (run: Run, slug: s
   return yield* transaction(
     Effect.gen(function* () {
       const found = yield* held(slug)
-      if (!found.enabled) return { institution: found, was: false, signedOut: 0 }
+      if (!found.enabled) return { tenant: found, was: false, signedOut: 0 }
       // before it is closed: the database ends what is left of them by itself
       // then, and could not say how many there were
       const signedOut = yield* (yield* SystemAccounts).signEverybodyOut(found.id)
-      yield* updateInstitution(found.id, { enabled: false })
-      yield* record(run, found, InstitutionDisabled, {}, [`sessions ended: ${signedOut}`])
-      return { institution: { ...found, enabled: false }, was: true, signedOut }
+      yield* updateTenant(found.id, { enabled: false })
+      yield* record(run, found, TenantDisabled, {}, [`sessions ended: ${signedOut}`])
+      return { tenant: { ...found, enabled: false }, was: true, signedOut }
     }),
   )
 })
@@ -412,7 +412,7 @@ const day = (at: Date | null) =>
   at === null ? null : ({ kind: 'day', at: at.toISOString() } as const)
 const yesNo = (is: boolean): Text => text(is ? m.listed_yes : m.listed_no)
 
-/** changes what an institution is called, where it is, until when, and what it may use */
+/** changes what a tenant is called, where it is, until when, and what it may use */
 export const change = Effect.fn('Tenancy.change')(function* (run: Run, slug: string, asked: Asked) {
   const next = {
     ...(asked.name !== undefined && { name: yield* goodName(asked.name) }),
@@ -425,7 +425,7 @@ export const change = Effect.fn('Tenancy.change')(function* (run: Run, slug: str
   return yield* transaction(
     Effect.gen(function* () {
       const was = yield* held(slug)
-      const is: Institution = { ...was, ...next }
+      const is: Tenant = { ...was, ...next }
       const changes: Change[] = []
       const trail: AuditChange[] = []
       let signedOut = 0
@@ -435,7 +435,7 @@ export const change = Effect.fn('Tenancy.change')(function* (run: Run, slug: str
         yield* org.renameRoot(was.id, was.name, is.name)
       }
       if (is.slug !== was.slug) {
-        const taken = yield* institutionBySlug(is.slug)
+        const taken = yield* tenantBySlug(is.slug)
         if (taken !== undefined)
           return yield* refuse(`${is.slug} is the address of ${taken.name} already`)
         changes.push({ what: 'slug', from: was.slug, to: is.slug })
@@ -454,14 +454,14 @@ export const change = Effect.fn('Tenancy.change')(function* (run: Run, slug: str
         changes.push({ what: 'listed', from: said(was.listed), to: said(is.listed) })
         trail.push({ field: 'listed', from: yesNo(was.listed), to: yesNo(is.listed) })
       }
-      if (changes.length > 0) yield* updateInstitution(was.id, next)
+      if (changes.length > 0) yield* updateTenant(was.id, next)
       const limits = yield* give(was.id, asked.limits)
       changes.push(...limits.changes)
       trail.push(...limits.trail)
       if (changes.length > 0)
-        yield* record(run, is, InstitutionChanged, { changes: trail }, changes.map(asLine))
+        yield* record(run, is, TenantChanged, { changes: trail }, changes.map(asLine))
       return {
-        institution: is,
+        tenant: is,
         changes,
         signedOut,
         namesakes: is.name === was.name ? [] : yield* namesakes(is.name, is.id),
@@ -512,8 +512,8 @@ export const administrator = Effect.fn('Tenancy.administrator')(function* (
 ) {
   const accounts = yield* SystemAccounts
   const refusal = accountRefusal(slug)
-  const institution = yield* find(slug)
-  const before = yield* accounts.find(institution.id)
+  const tenant = yield* find(slug)
+  const before = yield* accounts.find(tenant.id)
   if (before === null) return yield* refuse(`${slug} has no system account`)
   const email = options.email && asKept(options.email)
   const moved = email !== undefined && email !== before.email
@@ -521,11 +521,11 @@ export const administrator = Effect.fn('Tenancy.administrator')(function* (
     yield* transaction(
       Effect.gen(function* () {
         yield* accounts
-          .moveTo(institution.id, email)
+          .moveTo(tenant.id, email)
           .pipe(Effect.catchTag('SystemAccountRefused', refusal))
         yield* record(
           run,
-          institution,
+          tenant,
           AdministratorMoved,
           { changes: [{ field: 'email', from: before.email, to: email }] },
           [asLine({ what: 'email', from: before.email ?? 'none', to: email })],
@@ -533,18 +533,18 @@ export const administrator = Effect.fn('Tenancy.administrator')(function* (
         )
       }),
     )
-  const account = (yield* accounts.find(institution.id))!
+  const account = (yield* accounts.find(tenant.id))!
   if (account.email === null)
     return yield* refuse(`the system account of ${slug} has no address; give it one with --email`)
   return {
-    institution,
+    tenant,
     moved,
-    invitation: yield* invite(run, institution, account, options.mail),
+    invitation: yield* invite(run, tenant, account, options.mail),
   }
 })
 
 /**
- * Whether an institution may be deleted: made and never used. One that was used
+ * Whether a tenant may be deleted: made and never used. One that was used
  * is closed instead - what was decided in it may be asked about later, and
  * nobody's work is taken away by a command.
  */
@@ -565,7 +565,7 @@ export const remove = Effect.fn('Tenancy.remove')(function* (run: Run, slug: str
       yield* held(slug)
       // asked again with the row held: somebody may have opened it meanwhile
       const found = yield* deletable(slug)
-      yield* deleteInstitution(found.id)
+      yield* deleteTenant(found.id)
       // its own trail goes with it, so this is the one record there is
       yield* recordOperation({
         tenantId: found.id,

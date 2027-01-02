@@ -180,7 +180,7 @@ const answering = {
 process.env['QUALY_LLM_MADE_UP_DATA'] = 'true'
 
 const ability = (checking as unknown as { readonly value: AiFeature }).value
-/** an institution that opened everything there is: what it opens is not what is measured */
+/** a tenant that opened everything there is: what it opens is not what is measured */
 const everythingOpen = Layer.succeed(LlmFeatures, {
   declared: (code: string) => (code === ability.code ? ability : undefined),
   refusal: () => Effect.succeed(null),

@@ -114,7 +114,7 @@ assertPresenterAccounts(
   accounts,
   found.map(([, email]) => email),
 )
-// an older baseline has its institution under another name
+// an older baseline has its tenant under another name
 const [slug] = found[0]!
 
 // Sign in privately with the credentials used to generate the baseline.

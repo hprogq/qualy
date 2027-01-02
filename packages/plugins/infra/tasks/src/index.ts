@@ -14,7 +14,7 @@ import { tasksLayer } from './server/service.ts'
 const plugin = Plugin.define(
   '@qualy/plugin-tasks',
   { dependsOn: ['@qualy/plugin-database'] },
-  // whose work it is: that of an institution that is closed waits
+  // whose work it is: that of a tenant that is closed waits
   Db.entities([...entities], { dependsOn: ['@qualy/plugin-org'] }),
   Cli.command({
     namespace: 'tasks',

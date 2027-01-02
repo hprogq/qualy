@@ -8,7 +8,7 @@ import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 
-// What the assistant can say of an institution's regulations: it finds the
+// What the assistant can say of a tenant's regulations: it finds the
 // clauses that answer a question and reads on in a charter, and every answer
 // names the clauses it rests on.
 //

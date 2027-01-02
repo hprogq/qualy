@@ -102,10 +102,10 @@ export const recoveryChannelIntact = (
 /**
  * Looked at once, before the port binds.
  *
- * An institution whose own account cannot sign in - it never set a password,
+ * A tenant whose own account cannot sign in - it never set a password,
  * lost its address, or its door is out of service - has nobody who could put
- * anything right in it. That is one institution's trouble: it is named, with
- * what to run, and the others are served. A deployment with no institution yet
+ * anything right in it. That is one tenant's trouble: it is named, with
+ * what to run, and the others are served. A deployment with no tenant yet
  * is served too, since that is how the first is made: by a command beside it.
  */
 export const recoveryBootCheck: Layer.Layer<
@@ -126,7 +126,7 @@ export const recoveryBootCheck: Layer.Layer<
           const live = yield* liveTenants().pipe(Effect.orDie)
           if (live.length === 0)
             return yield* Effect.logInfo(
-              'no institution is open to anybody yet; `qualy tenant create` makes one, and `qualy tenant enable` opens it',
+              'no tenant is open to anybody yet; `qualy tenant create` makes one, and `qualy tenant enable` opens it',
             )
           for (const { id, slug } of live) {
             if (yield* recoveryChannelIntact(id, doorTypes, readiness).pipe(Effect.orDie)) continue

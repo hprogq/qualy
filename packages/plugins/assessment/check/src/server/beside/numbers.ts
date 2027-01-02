@@ -38,7 +38,7 @@ const CLAIMS_MOST = 2
 export const numbersShared = (
   claim: Told,
   others: readonly Told[],
-  /** numbers that are the person's own, or their institution's */
+  /** numbers that are the person's own, or their tenant's */
   known: readonly string[],
 ): readonly (readonly string[])[] => {
   const own = numbersIn(wordsIn(claim))

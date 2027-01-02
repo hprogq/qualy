@@ -1,19 +1,19 @@
 import { useState } from 'react'
 import { FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
-import type { InstitutionDetails } from '../../api.ts'
-import { FIELDS, InstitutionFields } from '../InstitutionFields.tsx'
+import type { TenantDetails } from '../../api.ts'
+import { FIELDS, TenantFields } from '../TenantFields.tsx'
 import { type DetailsField, useSettingsChange } from '../settings-change.ts'
 import * as m from '#messages'
 
-/** who the institution is, put right; the agreement says it from then on */
-export function InstitutionDialog({
+/** who the tenant is, put right; the agreement says it from then on */
+export function TenantDialog({
   open,
   details,
   onClose,
 }: {
   open: boolean
-  details: InstitutionDetails
+  details: TenantDetails
   onClose: () => void
 }) {
   const [value, setValue] = useState(details)
@@ -32,8 +32,8 @@ export function InstitutionDialog({
   return (
     <FormDialog
       open={open}
-      title={m.institution_change()}
-      description={m.institution_changeSays()}
+      title={m.tenant_change()}
+      description={m.tenant_changeSays()}
       onClose={onClose}
       footer={
         <>
@@ -44,12 +44,12 @@ export function InstitutionDialog({
             disabled={same || make.isPending}
             onClick={() => make.mutate({ kind: 'details', details: value })}
           >
-            {m.institution_save()}
+            {m.tenant_save()}
           </Button>
         </>
       }
     >
-      <InstitutionFields
+      <TenantFields
         value={value}
         invalid={invalid}
         onChange={(next) => {

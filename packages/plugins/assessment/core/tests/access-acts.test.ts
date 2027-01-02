@@ -529,7 +529,7 @@ describe.runIf(postgresAvailable)('appointments brought in and taken out', () =>
             when ${f.s1}::uuid then '2023001' when ${f.s2}::uuid then '2023002'
             when ${f.reviewer}::uuid then 'T001' end
            where id in (${f.s1}, ${f.s2}, ${f.reviewer})`)
-        // whatever this institution calls a person's number heads its column
+        // whatever this tenant calls a person's number heads its column
         const blank = yield* assessment.appointmentTemplate(f.t, batch.id, 'blank', 'zh-CN', admin)
         const head = yield* Effect.promise(() => openWorkbook(blank))
         const number = readTable(head, '临时授权', { headerRow: 1 }).headers[0]!.text

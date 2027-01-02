@@ -43,7 +43,7 @@ export interface Operation {
   readonly digest?: string
 }
 const keys = ['legalName', 'department', 'contact'] as const
-import { institution, unchanged } from './institution.ts'
+import { tenantDetails, unchanged } from './details.ts'
 export const management = Effect.fn('Llm.management')(function* (
   catalog: readonly AiFeature[],
   current: Pick<ReadonlyMap<string, Ready | undefined>, 'get'>,
@@ -80,10 +80,10 @@ export const management = Effect.fn('Llm.management')(function* (
           )
           const original = states.get(service)
           const initial = !original?.confirmationId && !original?.details
-          const before = institution(original)
+          const before = tenantDetails(original)
           const enabled = (c: AiFeature) => !!states.get(c.code)?.enabled
           const same = (c: AiFeature) => unchanged(states.get(c.code), current.get(c.code))
-          /** what is put to an institution that confirmed what it did */
+          /** what is put to a tenant that confirmed what it did */
           const offer = (code: string, ready: Ready) =>
             offered(ready, decode(states.get(code)?.conditions ?? []).map(keyOf))
           // what is only to come holds up nothing that is opened now
@@ -120,7 +120,7 @@ export const management = Effect.fn('Llm.management')(function* (
               if (original.openToAll !== (kind === 'everyone')) group(kind, [root])
               break
             case 'details':
-              // who the institution is stays correctable while the assistant is off
+              // who the tenant is stays correctable while the assistant is off
               if (!before || !input.details) return yield* new LlmTenantUnavailable()
               group(kind, [root])
               break

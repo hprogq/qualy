@@ -9,7 +9,7 @@ import { assessmentTerms } from '../terms.ts'
 //
 // A question to a model is written with places for these, and holds none of
 // them itself: whoever uses the product may not be who its author had in
-// mind, and an institution that calls something by another name is asked
+// mind, and a tenant that calls something by another name is asked
 // about in that name.
 
 export interface PromptWords {
@@ -18,7 +18,7 @@ export interface PromptWords {
   readonly entry: string
   readonly item: string
   readonly reviewer: string
-  /** what the institution numbers its people with */
+  /** what the tenant numbers its people with */
   readonly identifier: string
 }
 

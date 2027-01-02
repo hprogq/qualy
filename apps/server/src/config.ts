@@ -15,7 +15,7 @@ export class ServerConfig extends Context.Service<
   {
     readonly port: number
     readonly trustedProxies: readonly string[]
-    /** how this deployment is reached, and every institution beneath it */
+    /** how this deployment is reached, and every tenant beneath it */
     readonly addresses: Addresses
     /** whether this is a production process, which warns about an undeclared proxy */
     readonly production: boolean

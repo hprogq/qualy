@@ -3,14 +3,14 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 // What claims are judged by, and what holds them against it, is for any
-// institution that judges anything (assessment-design §32.130 ⑥ and ⑨). The
+// tenant that judges anything (assessment-design §32.130 ⑥ and ⑨). The
 // code, the questions to models and the copy of these plugins therefore name
 // no trade, and tell no kinds of files apart: what a file is, and what the
-// people in it are called, only the file and the institution say.
+// people in it are called, only the file and the tenant say.
 
 const PLUGINS = ['packages/plugins/assessment/check', 'packages/plugins/assessment/basis']
 
-/** words of one kind of institution, or kinds of files somebody would tell apart */
+/** words of one kind of tenant, or kinds of files somebody would tell apart */
 const TRADE =
   /学校|大学|学院|教师|老师|学生|学号|班级|辅导员|公司|医院|机关|车间|证书|奖状|获奖|竞赛|比赛|聊天记录|会议纪要|转写稿|录音|certificate|student|teacher|school|university|college|hospital|chat log|transcript/i
 

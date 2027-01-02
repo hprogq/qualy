@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { Console, Effect } from 'effect'
-import { institutionSlugs } from '@qualy/auth-contract/place'
+import { tenantSlugs } from '@qualy/auth-contract/place'
 import { CliRefused, type RuntimeCliContext } from '@qualy/plugin-kit/cli'
 import { traceOf } from '../server/tracing.ts'
 import { traceWords } from './trace-words.ts'
@@ -33,7 +33,7 @@ export const run = Effect.fn('claim-checks.trace')(function* ({ args }: RuntimeC
   if (trace === null) {
     return yield* Effect.fail(new CliRefused(`claim-checks trace: nothing on record of ${claim}`))
   }
-  const slugOf = yield* institutionSlugs
+  const slugOf = yield* tenantSlugs
   yield* Effect.tryPromise({
     try: () =>
       writeFile(out, traceWords(trace, slugOf(trace.tenantId)), { flag: 'wx', mode: 0o600 }),

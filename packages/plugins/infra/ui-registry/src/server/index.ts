@@ -34,7 +34,7 @@ export const appApiHandlers = HttpApiBuilder.group(local, 'app', (handlers) =>
       // caller to refuse
       const viewer = yield* CurrentViewer
       const locale = yield* requestLocale
-      // a session is one of the institution whose address this is, so only of
+      // a session is one of the tenant whose address this is, so only of
       // somebody without one is it asked where they are
       const place = viewer.principal === undefined ? yield* (yield* Places).here : undefined
       const built = yield* manifest.build(viewer.principal, locale, place)

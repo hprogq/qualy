@@ -14,7 +14,7 @@ interface Placed {
 /**
  * Where the round has somebody, and where they stand by now if that is
  * elsewhere: each as every unit above them, the outermost first, with what
- * kind of unit the institution calls it. A unit deleted since is left out;
+ * kind of unit the tenant calls it. A unit deleted since is left out;
  * what is not there any more cannot be written on anything either.
  */
 export const placedAs = (tenantId: string, participantId: string) =>

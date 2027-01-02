@@ -17,11 +17,11 @@ import type { MailNotSent } from './errors.ts'
 import { mailFor } from './mail.ts'
 import { recoveryDoorTypes } from './recovery.ts'
 
-// The account an institution begins with (@qualy/auth-contract/system-account):
+// The account a tenant begins with (@qualy/auth-contract/system-account):
 // made with it, found again, handed to somebody else, and let in by a link.
 
 const m = messageRefs<typeof M>(import.meta.url)
-/** what is written into a new institution; whoever administers it may call it something else */
+/** what is written into a new tenant; whoever administers it may call it something else */
 const named = (said: Text) => render(said, { locale: defaultLocale })
 
 const refuse = (reason: SystemAccountRefused['reason']) =>
@@ -72,7 +72,7 @@ export const makeSystemAccounts = (
   { withDb, drivers, mailer, origins }: EmailDeps,
   { workspaceOf, issueChallenge, linkTo }: EmailBasics,
 ): SystemAccounts['Service'] => {
-  /** in the caller's transaction or one of its own, with the institution's row held either way */
+  /** in the caller's transaction or one of its own, with the tenant's row held either way */
   const held = <A, R>(
     tenantId: string,
     body: Effect.Effect<A, SystemAccountRefused | MailNotSent | QueryFailed, R>,

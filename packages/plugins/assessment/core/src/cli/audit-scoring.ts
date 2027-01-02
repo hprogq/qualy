@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { institutionAsked, institutionSlugs } from '@qualy/auth-contract/place'
+import { tenantAsked, tenantSlugs } from '@qualy/auth-contract/place'
 import { CliRefused, type RuntimeCliContext } from '@qualy/plugin-kit/cli'
 import {
   auditScoringState,
@@ -10,7 +10,7 @@ import {
 
 // `qualy assessment audit-scoring [--tenant <slug>] [--batch <id>]`
 //
-// Of every institution, unless it is told one; a failure names whose it is.
+// Of every tenant, unless it is told one; a failure names whose it is.
 //
 // Loaded when invoked and never before. The audit itself is the scoring
 // module's; this is the words on the two streams and the exit code: every
@@ -52,13 +52,13 @@ const summary = (report: ScoringAuditReport): string =>
 export const run = (context: RuntimeCliContext) =>
   Effect.gen(function* () {
     const slug = option(context.args, 'tenant')
-    const tenantId = slug === undefined ? undefined : (yield* institutionAsked(slug)).id
+    const tenantId = slug === undefined ? undefined : (yield* tenantAsked(slug)).id
     const batchId = option(context.args, 'batch')
     const report = yield* auditScoringState({
       ...(tenantId === undefined ? {} : { tenantId }),
       ...(batchId === undefined ? {} : { batchId }),
     })
-    const slugOf = yield* institutionSlugs
+    const slugOf = yield* tenantSlugs
     yield* Effect.sync(() => {
       for (const failure of report.failures) console.log(line(failure, slugOf))
       console.log(summary(report))

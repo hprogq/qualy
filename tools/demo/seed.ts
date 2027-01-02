@@ -11,7 +11,7 @@
 
 import { Effect } from 'effect'
 import { Pool } from 'pg'
-import { seedInstitution } from '../fixtures/seed.ts'
+import { seedTenant } from '../fixtures/seed.ts'
 import { demoUrl, describeTarget, requireEmpty } from './target.ts'
 import { runOverDemo, runSeedingHooks } from './runtime.ts'
 import { Timeline, rewrite } from './timeline.ts'
@@ -79,12 +79,12 @@ const pool = new Pool({ connectionString: url })
 const timeline = new Timeline(new Pool({ connectionString: url, max: 1 }))
 await timeline.begin()
 
-// the institution, its root and its administrator: what every one begins with,
+// the tenant, its root and its administrator: what every one begins with,
 // made by the product in the summer before the first term
 await timeline.record(cst('2023-08-18T10:00:00'), () =>
   runOverDemo(
     url,
-    seedInstitution({
+    seedTenant({
       slug: DEMO_TENANT,
       name: '大连外国语大学',
       adminEmail: accounts.presenters.admin.email,
@@ -99,7 +99,7 @@ const [made] = (
     [DEMO_TENANT, accounts.presenters.admin.email],
   )
 ).rows
-if (made === undefined) throw new Error(`the institution ${DEMO_TENANT} was not made`)
+if (made === undefined) throw new Error(`the tenant ${DEMO_TENANT} was not made`)
 const { tenant: tenantId, admin: adminId } = made
 
 const random = makeRandom(SEED)

@@ -40,7 +40,7 @@ interface Wanted {
   readonly repeats: { readonly batchIds: readonly string[] } | null
 }
 
-/** where an institution says what a model may be asked, for whoever decides that */
+/** where a tenant says what a model may be asked, for whoever decides that */
 const AI = 'llm/tenant'
 
 const styles = stylex.create({

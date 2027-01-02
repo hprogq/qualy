@@ -31,7 +31,7 @@ export interface DeliveryEnvironment {
   readonly FILES_ORIGIN?: unknown
   /**
    * the application's own origin: a script may read a delivery from there, and
-   * from the address of any institution, which is one name beneath it
+   * from the address of any tenant, which is one name beneath it
    */
   readonly APP_ORIGIN?: unknown
   /** the issuer a credential must name */
@@ -185,10 +185,10 @@ const setting = (env: DeliveryEnvironment, name: keyof DeliveryEnvironment): str
   return typeof value === 'string' && value !== '' ? value : null
 }
 
-/** the name of an institution, as its address begins with it */
-const INSTITUTION = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+/** the name of a tenant, as its address begins with it */
+const TENANT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-/** a page of the application: on the deployment's own address, or on an institution's beneath it */
+/** a page of the application: on the deployment's own address, or on a tenant's beneath it */
 const ofApplication = (app: string, origin: string): boolean => {
   if (origin === app) return true
   const scheme = app.slice(0, app.indexOf('//') + 2)
@@ -196,7 +196,7 @@ const ofApplication = (app: string, origin: string): boolean => {
   return (
     origin.startsWith(scheme) &&
     origin.endsWith(beneath) &&
-    INSTITUTION.test(origin.slice(scheme.length, -beneath.length))
+    TENANT.test(origin.slice(scheme.length, -beneath.length))
   )
 }
 
@@ -256,7 +256,7 @@ export const createDelivery = (dependencies: DeliveryDependencies) => {
     // where the script is, when this request is one of the application's
     const reader = app !== null && origin !== null && ofApplication(app, origin) ? origin : null
     // Redirected reads and native downloads can arrive without Origin, and
-    // nothing says then which institution's page will read the answer: any may,
+    // nothing says then which tenant's page will read the answer: any may,
     // for the link itself is the permission. Anybody else's page is answered
     // with an origin that is not its own, and its browser keeps the answer
     // from it.

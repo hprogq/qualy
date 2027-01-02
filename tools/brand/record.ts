@@ -19,7 +19,7 @@ import { startQualyServer } from '../lib/qualy-server.ts'
 // ran past the threshold, the rest, the flight into the top bar.
 //
 // A design tool, run by hand: `pnpm brand:record`. It needs `pnpm build`,
-// the compose database with an institution in it (`pnpm seed <slug>`), and
+// the compose database with a tenant in it (`pnpm seed <slug>`), and
 // QUALY_TENANT naming it, QUALY_ADMIN_EMAIL and QUALY_ADMIN_PASSWORD in .env.
 
 // A port nobody holds, asked of the system rather than fixed: a run that

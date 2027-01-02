@@ -7,17 +7,17 @@ import { withDatabase, type Orm } from '@qualy/plugin-database/server'
 import { AuthConfig } from './auth-config.ts'
 import { db } from './db.ts'
 
-// Which institution a visitor who has not signed in is at.
+// Which tenant a visitor who has not signed in is at.
 //
 // Everything anonymous needs an answer to this: which entrances the sign-in
 // page lists, which row a provider code names, whose account a proof is
 // about. It is one question with one answer, the address the request came to,
 // as the http layer resolved it through its own trust policy - never the raw
-// header here. An address says a name; whether there is an institution of that
+// header here. An address says a name; whether there is a tenant of that
 // name, and whether anybody may sign in to it, is asked of the database.
 //
 // Outside a request nobody is at any, and there is nobody to fall back on: a
-// command says which institution it means.
+// command says which tenant it means.
 
 export interface AnonymousTenant {
   readonly id: string
@@ -92,13 +92,13 @@ export const addressedTenantLayer: Layer.Layer<
       if (addressed === undefined || addressed.kind === 'nowhere') return nowhere
       if (addressed.kind === 'entrance') return addressed
       const tenant = yield* withDb(liveTenantBySlug(addressed.slug)).pipe(Effect.orDie)
-      return tenant === undefined ? nowhere : ({ kind: 'institution', ...tenant } satisfies Place)
+      return tenant === undefined ? nowhere : ({ kind: 'tenant', ...tenant } satisfies Place)
     })
     return Context.empty().pipe(
       Context.add(Places, {
         here,
         addressOf: (slug) => addresses && addressOf(addresses, slug)?.origin,
-        institutions: withDb(
+        tenants: withDb(
           db.query((k) =>
             k.selectFrom('Tenant').select(['id', 'slug', 'name']).orderBy('slug').execute(),
           ),
@@ -106,7 +106,7 @@ export const addressedTenantLayer: Layer.Layer<
       }),
       Context.add(AnonymousTenantResolver, {
         resolve: Effect.flatMap(here, (place) =>
-          place.kind === 'institution'
+          place.kind === 'tenant'
             ? Effect.succeed({ id: place.id, slug: place.slug, name: place.name })
             : Effect.fail(new TenantUnavailable()),
         ),

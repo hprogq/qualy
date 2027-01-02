@@ -13,7 +13,7 @@ import { model, offered, ok, photo, run, world, type World } from './support/wor
 
 // What an operator gets who has to account for the checks of one claim.
 
-/** the command over the institutions of this suite's database */
+/** the command over the tenants of this suite's database */
 const command = (typed: Parameters<typeof trace>[0]) =>
   trace(typed).pipe(
     Effect.provide(
@@ -112,8 +112,8 @@ describe.runIf(postgresAvailable)('everything on record of one claim', () => {
       expect(text).toContain(answered)
       expect(text).toContain(callId)
     }
-    // whose it is, by the name everybody knows the institution by
-    expect(text).toContain('- institution: ck-trace (')
+    // whose it is, by the name everybody knows the tenant by
+    expect(text).toContain('- tenant: ck-trace (')
     // whatever the material says ends no block of it
     expect(text).toContain('````json')
     // it holds what somebody filed, and is for its owner alone

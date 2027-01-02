@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
 import { Data, Effect } from 'effect'
-import { institutionAsked } from '@qualy/auth-contract/place'
+import { tenantAsked } from '@qualy/auth-contract/place'
 import { CliRefused, type RuntimeCliContext } from '@qualy/plugin-kit/cli'
 import { withDatabase } from '@qualy/plugin-database/server'
 import { StorageBackends } from '../server/registry.ts'
@@ -12,7 +12,7 @@ import { Crc64 } from './crc64.ts'
 
 // `qualy storage export --to <dir> [--except <backend>]... [--tenant <slug>]`
 //
-// Every attachment, of all institutions or of one, read directly from the
+// Every attachment, of all tenants or of one, read directly from the
 // backend that wrote it, at the version it completed with - and written under
 // <dir>/<backend>/<storage key>, with attachments.tsv beside them naming
 // each file's attachment, tenant, version, size and fingerprint. What a
@@ -85,7 +85,7 @@ export const run = (context: RuntimeCliContext) =>
     }
     const except = options(context.args, 'except')
     const [slug] = options(context.args, 'tenant')
-    const tenant = slug === undefined ? undefined : yield* institutionAsked(slug)
+    const tenant = slug === undefined ? undefined : yield* tenantAsked(slug)
     const backends = yield* StorageBackends
     const withDb = yield* withDatabase
     const manifest = path.join(to, 'attachments.tsv')

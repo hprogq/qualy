@@ -25,7 +25,7 @@ import { GivePeople } from './GivePeople.tsx'
 import * as m from '#messages'
 
 // Where somebody stands and the roles they hold there: the ones of the whole
-// institution first, then down to their own unit, then wherever else they hold
+// tenant first, then down to their own unit, then wherever else they hold
 // one. What is held inside something else - a round, say - is not of the
 // organization, and is told with their permissions.
 

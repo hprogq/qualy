@@ -105,7 +105,7 @@ describe.runIf(postgresAvailable)('the steps of an ability', () => {
   })
   afterAll(() => context?.dispose())
 
-  /** an institution that has everything open, as this deployment says it now */
+  /** a tenant that has everything open, as this deployment says it now */
   const opened = (tenantId: string) =>
     Effect.gen(function* () {
       const settings = yield* LlmConfig
@@ -423,7 +423,7 @@ describe.runIf(postgresAvailable)('the steps of an ability', () => {
     ))
 })
 
-describe('what an institution is told of the steps', () => {
+describe('what a tenant is told of the steps', () => {
   const terms = (over: Partial<LlmSettings> = {}, item: AiBackground = sorting) =>
     derive(deployment(over), [feature, item], item)
   const destinations = (over: Partial<LlmSettings> = {}) =>

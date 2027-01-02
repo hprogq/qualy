@@ -23,8 +23,8 @@ import {
   settings,
 } from './support/tenant.ts'
 
-// An ability with nobody there: it is asked for an institution, under what
-// that institution opened, and a call whose data needs something more to stand
+// An ability with nobody there: it is asked for a tenant, under what
+// that tenant opened, and a call whose data needs something more to stand
 // on is asked about it both before it leaves and before its answer is used.
 
 const Minutes = Schema.Struct({ decisions: Schema.Array(Schema.String) })
@@ -120,7 +120,7 @@ describe.runIf(postgresAvailable)('a background ability', () => {
     }
   }
 
-  it('answers for an institution that has it open, and for nobody else', () =>
+  it('answers for a tenant that has it open, and for nobody else', () =>
     inDatabase(
       'open',
       (provider) =>
@@ -437,7 +437,7 @@ describe.runIf(postgresAvailable)('a background ability', () => {
     }
   })
 
-  it('is told when an institution closes it, or the service it belongs to', () => {
+  it('is told when a tenant closes it, or the service it belongs to', () => {
     const closed: string[] = []
     const told = {
       ...minutes,

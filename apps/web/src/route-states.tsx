@@ -82,7 +82,7 @@ export function useRouteSlots(homePath: string | undefined): RouteStates {
           {...(standalone ? { xstyle: styles.standalone } : {})}
         />
       ),
-      // No institution is at this address, or none that is open: which of the
+      // No tenant is at this address, or none that is open: which of the
       // two is not said, and the way out is to the ones there are.
       nowhere: (entrance) => (
         <ResourceState

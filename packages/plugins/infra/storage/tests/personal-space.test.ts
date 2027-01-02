@@ -162,7 +162,7 @@ describe.skipIf(!postgresAvailable)('a personal space', () => {
           const storage = yield* Storage
           const { sweepReleasedAttachments, sweepStagedAttachments } = yield* StorageCleanup
           const file = yield* put(owner, 600)
-          // not somebody else's to take away, whichever institution they are of
+          // not somebody else's to take away, whichever tenant they are of
           const stranger = yield* storage.release(somebody(owner.tenantId), [file])
           const elsewhere = yield* storage.release({ ...owner, tenantId: randomUUID() }, [file])
           const gone = yield* storage.release(owner, [file])

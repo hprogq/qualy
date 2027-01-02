@@ -14,7 +14,7 @@ import type { PromptOf } from './prompts.ts'
 
 // Every question to a model, the same way, and both sides of it written down.
 //
-// An institution need not have opened this, and nothing here needs it to: a
+// A tenant need not have opened this, and nothing here needs it to: a
 // question nobody may ask, or nobody can answer, comes back as `Unasked`, and
 // whoever asked goes on without the answer.
 

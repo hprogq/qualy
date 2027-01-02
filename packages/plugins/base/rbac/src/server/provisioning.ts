@@ -10,7 +10,7 @@ import { db } from './db.ts'
 
 const m = messageRefs<typeof M>(import.meta.url)
 
-/** the office an institution is administered by, and who holds it first */
+/** the office a tenant is administered by, and who holds it first */
 export const makeRoleProvisioning = Effect.map(withDatabase, (withDb) =>
   RoleProvisioning.of({
     appointFirst: Effect.fn('Rbac.appointFirst')(function* (tenantId, userId) {
@@ -35,7 +35,7 @@ export const makeRoleProvisioning = Effect.map(withDatabase, (withDb) =>
                 .returning('id')
                 .executeTakeFirstOrThrow(),
             )
-            // over all of the institution, and so at no unit of it
+            // over all of the tenant, and so at no unit of it
             yield* db.query((k) =>
               k.insertInto('RoleGrant').values({ tenantId, userId, roleId: role.id }).execute(),
             )

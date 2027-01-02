@@ -60,7 +60,7 @@ export const emailFlowsLayer: Layer.Layer<
         ...makeEmailChange(deps, basics),
         ...makeOwnPassword(deps, basics),
       }),
-      // the account an institution begins with is let in by a link as well
+      // the account a tenant begins with is let in by a link as well
       Context.add(SystemAccounts, makeSystemAccounts(deps, basics)),
     )
   }),

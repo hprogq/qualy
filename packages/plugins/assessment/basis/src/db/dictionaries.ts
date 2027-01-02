@@ -4,7 +4,7 @@ import type { SourcePage } from '../dictionaries/sources.ts'
 import type { FoundTable } from '../dictionaries/tables.ts'
 import { tenantOf } from './points.ts'
 
-// The lists an institution looks things up in: a row to each thing, by its
+// The lists a tenant looks things up in: a row to each thing, by its
 // name, with whatever there is to know of it (assessment-design §32.130 ⑦).
 //
 // A dictionary belongs to a unit and lives through editions, as a charter

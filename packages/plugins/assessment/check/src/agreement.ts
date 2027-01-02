@@ -15,10 +15,10 @@ import { takeUp } from './server/taking-up.ts'
 // Whether a model may read what somebody hands in: theirs to say, once, for
 // every round they will ever take part in, and to take back at any time.
 //
-// Everybody of an institution that has it open is asked, whatever they do
+// Everybody of a tenant that has it open is asked, whatever they do
 // there: anybody may come to file, and nobody is stopped for it in the middle
 // of something (assessment-design §32.135). It is asked by the terms the
-// institution opened it under, and again when it comes to send more or to
+// tenant opened it under, and again when it comes to send more or to
 // send it to somebody else. Whoever agreed before and does not want what is
 // new keeps what they had (§32.133).
 
@@ -34,7 +34,7 @@ export const agreement = Agreements.ask({
     const features = yield* LlmFeatures
     const claims = yield* AssessmentClaims
     return {
-      // what their institution has not confirmed is nothing to ask them about
+      // what their tenant has not confirmed is nothing to ask them about
       conditions: (tenantId) => features.confirmedIn(tenantId, CHECK),
 
       suffices: (_tenantId, agreed) => Effect.sync(() => covers(agreed, features.needed(CHECK))),
@@ -58,7 +58,7 @@ export const agreement = Agreements.ask({
             terms
               .filter(({ key }) => key.startsWith(`${kind}:`))
               .map(({ key, label }) => ({ key, text: label }))
-          // only where their institution has it held against what they filed before
+          // only where their tenant has it held against what they filed before
           const beside = terms.some(({ key }) => key.startsWith(`data:${HISTORY}:`))
           return {
             title: say(text(m.agreement_title)),

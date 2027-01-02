@@ -9,7 +9,7 @@ import type * as M from '#messages'
 import type { Note } from '../finding.ts'
 
 // What the program found, said in the language of whoever reads it and in
-// the words their institution has for things.
+// the words their tenant has for things.
 
 const m = messageRefs<typeof M>(import.meta.url)
 

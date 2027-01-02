@@ -15,7 +15,7 @@ import { startQualyServer } from '../../lib/qualy-server.ts'
 export const benchDir = path.join(repoRoot, '.qualy', 'benchmarks')
 export const cli = path.join(repoRoot, 'apps/cli/src/main.ts')
 
-/** the one institution the benchmark has, which is who an IP address is taken for */
+/** the one tenant the benchmark has, which is who an IP address is taken for */
 export const BENCH_TENANT = 'benchmark'
 
 /** a socket of its own: a developer's sandbox is somebody else's */

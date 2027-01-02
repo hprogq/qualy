@@ -6,11 +6,11 @@ import type * as M from '#messages'
 
 const m = messageRefs<typeof M>(import.meta.url)
 
-const area = AuditArea.define({ id: 'institution', name: text(m.audit_area), order: 5 })
+const area = AuditArea.define({ id: 'tenant', name: text(m.audit_area), order: 5 })
 
-// What was done to an institution from outside it, as its own administrators
+// What was done to a tenant from outside it, as its own administrators
 // read it. A limit is said to have been raised or lowered and no more: what
-// an institution is given is between it and whoever runs the deployment, and
+// a tenant is given is between it and whoever runs the deployment, and
 // the trail is read by many.
 
 const fields = {
@@ -37,10 +37,10 @@ const changed = (code: string, name: ReturnType<typeof text>, target?: string) =
     details: Schema.Struct({ changes: auditChanges }),
   })
 
-export const InstitutionCreated = plain('tenancy.create', text(m.audit_create))
-export const InstitutionEnabled = plain('tenancy.enable', text(m.audit_enable))
-export const InstitutionDisabled = plain('tenancy.disable', text(m.audit_disable))
-export const InstitutionChanged = changed('tenancy.change', text(m.audit_change))
+export const TenantCreated = plain('tenancy.create', text(m.audit_create))
+export const TenantEnabled = plain('tenancy.enable', text(m.audit_enable))
+export const TenantDisabled = plain('tenancy.disable', text(m.audit_disable))
+export const TenantChanged = changed('tenancy.change', text(m.audit_change))
 export const UsageCountedAnew = changed('tenancy.reset', text(m.audit_reset))
 export const AdministratorMoved = changed(
   'tenancy.administrator.move',
@@ -57,10 +57,10 @@ export const PasswordLinkIssued = AuditAction.define({
 })
 
 export const tenancyActions = [
-  InstitutionCreated,
-  InstitutionEnabled,
-  InstitutionDisabled,
-  InstitutionChanged,
+  TenantCreated,
+  TenantEnabled,
+  TenantDisabled,
+  TenantChanged,
   UsageCountedAnew,
   AdministratorMoved,
   PasswordLinkIssued,

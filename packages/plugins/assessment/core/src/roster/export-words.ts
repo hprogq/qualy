@@ -46,7 +46,7 @@ export const rosterWords = (input: {
   readonly locale: SupportedLocale
   /** the clock the round is run by */
   readonly timezone: string
-  /** what the institution calls a person's number */
+  /** what the tenant calls a person's number */
   readonly businessNo: string
 }) => {
   const { locale, timezone, businessNo } = input

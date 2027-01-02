@@ -6,7 +6,7 @@ import { policyOf } from './db.ts'
 
 // What anything done here rests on, asked every time it is about to be done.
 //
-// Three people decide, and each of them alone can end it: the institution
+// Three people decide, and each of them alone can end it: the tenant
 // opened the ability under the terms that hold now, whoever runs the round
 // wants it there, and the person whose claim it is agreed to those terms.
 // Saying nothing is not agreeing (§32.105 ①). Which of the three came first
@@ -61,7 +61,7 @@ export const mayBeShown = Effect.fn('Check.mayBeShown')(function* (
   return ((yield* answerOf(tenantId, CHECK, userId))?.agreed.length ?? 0) > 0
 })
 
-/** nothing keeps an institution from using it, or one step of it, as far as the institution goes */
+/** nothing keeps a tenant from using it, or one step of it, as far as the tenant goes */
 export const openFor = (tenantId: string, step?: StepId) =>
   Effect.gen(function* () {
     const features = yield* LlmFeatures

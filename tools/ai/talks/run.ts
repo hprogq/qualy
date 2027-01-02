@@ -8,7 +8,7 @@
 //
 // The password of both is read from QUALY_TALKS_PASSWORD. To be run before
 // and after a wording of the assistant, a tool or a model is changed. It asks
-// real models through the product itself, so the institution of that product
+// real models through the product itself, so the tenant of that product
 // has to have the assistant and its abilities open, and it costs a few fen a
 // question. Only for a product with made-up data, and never part of CI.
 

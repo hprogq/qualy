@@ -37,7 +37,7 @@ export class AuthConfig extends Context.Service<
     readonly strictBoot?: boolean
     /**
      * The address the outside world reaches this deployment at, and beneath
-     * it every institution. A production process does not start without one
+     * it every tenant. A production process does not start without one
      * and development falls back to its own; undefined only in a stack
      * composed without one, which then mails no links.
      */
@@ -127,7 +127,7 @@ export const config = (
       const secureCookies =
         (yield* Config.String('NODE_ENV').pipe(Config.withDefault('development'))) === 'production'
       // refused in the same words by the host, which reads the same settings
-      // to tell which institution a request is for
+      // to tell which tenant a request is for
       const addresses = yield* addressesFromEnvironment
       // the private networks an entrance's upstream may live on, which is the
       // deployment's decision and never a tenant's

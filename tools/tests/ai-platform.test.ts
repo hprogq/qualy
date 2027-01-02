@@ -280,7 +280,7 @@ const BUSINESS = {
   zh: '公式 草稿 题目 批次 测评 参评 审核 申诉 公示 计分 加分 综测 证书 佐证',
   en: 'formula formulas score scores scored scoring assessment assessments participant participants reviewer reviewers appeal appeals',
 }
-/** nor is it known who uses it: an institution is not always a school */
+/** nor is it known who uses it: a tenant is not always a school */
 const SCHOOLS = {
   zh: '学校 学生 班级 高校 院系 学院 大学 学号 学工 学年 学期 年级 辅导员 老师 教师 教学 教务 校园',
   en: 'school schools student students college colleges campus university universities teacher teachers faculty',
@@ -332,7 +332,7 @@ const brought = (() => {
       en.add(type)
     }
     for (const { tool } of Object.values(tools)) en.add(tool.name)
-    // an institution's words are ordinary ones in English: an item, an entry
+    // a tenant's words are ordinary ones in English: an item, an entry
     for (const label of Object.values(ability.terms ?? {}))
       zh.add(render(label, { locale: 'zh-CN' }))
   }
@@ -364,7 +364,7 @@ const spoken = (file: string, whole: string) => {
 }
 
 describe('the gateway and the assistant', () => {
-  it('speak of no business, and of no kind of institution', () => {
+  it('speak of no business, and of no kind of tenant', () => {
     const found: Record<string, readonly string[]> = {}
     for (const dir of PLATFORM)
       for (const full of walkFiles(path.join(root, dir))) {

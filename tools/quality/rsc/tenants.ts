@@ -1,22 +1,22 @@
 import type { Browser } from 'playwright'
 import { hydrated } from './reader.ts'
-import { accounts, addressOf, check, entrance, institution } from './run.ts'
+import { accounts, addressOf, check, entrance, tenant } from './run.ts'
 
-// Which institution somebody is at, by the address they came to.
+// Which tenant somebody is at, by the address they came to.
 
 /**
- * The deployment's own address, where somebody says which institution is
+ * The deployment's own address, where somebody says which tenant is
  * theirs: the server draws it with the list in it, and choosing one is going
  * to where that one is signed in to. A session counts there and at no other
- * address, and an address no institution has says so.
+ * address, and an address no tenant has says so.
  */
-export const choosingAnInstitution = async (browser: Browser) => {
+export const choosingATenant = async (browser: Browser) => {
   const drawn = await browser.newContext({ javaScriptEnabled: false })
   const first = await drawn.newPage()
   const document = await first.goto(entrance)
   // the field holds a name as its value, which the document carries
   const offered = await first.getByRole('combobox').inputValue()
-  check('draws the institutions in the first document of the entrance', offered === institution, {
+  check('draws the tenants in the first document of the entrance', offered === tenant, {
     status: document?.status(),
     offered,
   })
@@ -33,7 +33,7 @@ export const choosingAnInstitution = async (browser: Browser) => {
   await page.goto(entrance)
   await hydrated(page)
   await page.locator('form button[type="submit"]').click()
-  const chosen = await page.waitForURL(`${addressOf(institution)}/login`).then(
+  const chosen = await page.waitForURL(`${addressOf(tenant)}/login`).then(
     () => true,
     () => false,
   )
@@ -45,24 +45,22 @@ export const choosingAnInstitution = async (browser: Browser) => {
   const remembered = await context.cookies(entrance)
   check(
     'remembers it at the entrance, and nowhere else',
-    remembered.some(({ name }) => name === 'qualy_institution') &&
-      !(await context.cookies(addressOf('another'))).some(
-        ({ name }) => name === 'qualy_institution',
-      ),
+    remembered.some(({ name }) => name === 'qualy_tenant') &&
+      !(await context.cookies(addressOf('another'))).some(({ name }) => name === 'qualy_tenant'),
   )
 
   // signed in there, and nowhere beside it
-  const signedIn = await context.request.post(
-    `${addressOf(institution)}/api/auth/local/local/login`,
-    { data: accounts.student, headers: { origin: addressOf(institution) } },
-  )
+  const signedIn = await context.request.post(`${addressOf(tenant)}/api/auth/local/local/login`, {
+    data: accounts.student,
+    headers: { origin: addressOf(tenant) },
+  })
   const viewerAt = async (site: string) =>
     ((await (await context.request.get(`${site}/api/app/manifest`)).json()) as { viewer: string })
       .viewer
   check(
     'keeps a session to the address it was made at',
     signedIn.ok() &&
-      (await viewerAt(addressOf(institution))) === 'authenticated' &&
+      (await viewerAt(addressOf(tenant))) === 'authenticated' &&
       (await viewerAt(entrance)) === 'anonymous' &&
       (await viewerAt(addressOf('another'))) === 'anonymous',
     { signedIn: signedIn.status() },
@@ -72,7 +70,7 @@ export const choosingAnInstitution = async (browser: Browser) => {
   await hydrated(page)
   const back = await page.locator('main a, a').first().getAttribute('href')
   check(
-    'says that an address no institution has leads nowhere, and where they are',
+    'says that an address no tenant has leads nowhere, and where they are',
     nobody?.status() === 404 && back === entrance && errors.length === 0,
     { status: nobody?.status(), back, errors },
   )

@@ -165,7 +165,7 @@ const tenantOf = async (db: Db): Promise<Tenant> => {
   const [tenant] = await db.query<{ id: string }>(`select id from tenants where slug = $1`, [
     BENCH_TENANT,
   ])
-  if (!tenant) throw new Error(`the seed left no institution ${BENCH_TENANT}`)
+  if (!tenant) throw new Error(`the seed left no tenant ${BENCH_TENANT}`)
   const [root] = await db.query<{ id: string }>(
     'select id from org_nodes where tenant_id = $1 and parent_id is null',
     [tenant.id],

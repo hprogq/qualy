@@ -116,7 +116,7 @@ export const firstUse = (service: Ready, locale: SupportedLocale) => {
   ]
 }
 /**
- * The providers an institution's data reaches with these abilities open, and
+ * The providers a tenant's data reaches with these abilities open, and
  * which of them for what; `coming`: and those it is to reach by what was said
  * beforehand.
  */
@@ -146,7 +146,7 @@ export const reached = (
 /**
  * The agreement's annex: who runs this deployment, what is open and which
  * providers it reaches. Kept with the agreement when that is confirmed, and
- * shown as it stands now to whoever uses the assistant. An institution that
+ * shown as it stands now to whoever uses the assistant. A tenant that
  * has not said who it is reads what is offered, and what it is to fill in.
  * Chinese, as the agreement is.
  */

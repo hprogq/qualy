@@ -48,7 +48,7 @@ export const holdActivity = () => {
 
 /**
  * A request as it goes on to the backend: the name its reader came to, which
- * says which institution they are at, is said as a proxy says it. Fetch sends
+ * says which tenant they are at, is said as a proxy says it. Fetch sends
  * the Host of the address it connects to, whatever it is given.
  */
 const handedOn = (headers: Headers) => {

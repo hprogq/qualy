@@ -72,8 +72,8 @@ deploy/qualy.sh tenant create law --name 'Law School' --admin-email dean@law.exa
 deploy/qualy.sh tenant enable law        # opens it, and prints the link its administrator sets a password by
 ```
 
-A deployment starts without an institution: its address says that none is
-open yet, and every other answers 404. Each institution is then at a name of
+A deployment starts without a tenant: its address says that none is
+open yet, and every other answers 404. Each tenant is then at a name of
 its own beneath that address, which the name service, the edge and the
 certificate have to know as a wildcard (`ops/reverse-proxy/README.md`).
 
@@ -98,12 +98,12 @@ browser application: `migrate` installs the release's web bundle into the
 `web_releases` volume, and a server whose release is not the one installed
 there last refuses to start and says to run `migrate`.
 
-## Institutions
+## Tenants
 
-Institutions are looked after here and nowhere else: there is no page for it
+Tenants are looked after here and nowhere else: there is no page for it
 and nothing on the network that could do it, so whoever can reach this host
 is who may. `qualy.sh` runs the product's own commands in a container of
-their own, as the release that serves; what was done to which institution and
+their own, as the release that serves; what was done to which tenant and
 by whom is kept (`tenant log`).
 
 ```sh
@@ -119,11 +119,11 @@ deploy/qualy.sh tenant log [law]                      # who did what, and when
 deploy/qualy.sh tenant delete law                     # only one that was never used, and once it is closed
 ```
 
-A new institution is closed until it is enabled, so that a mistake in it is
+A new tenant is closed until it is enabled, so that a mistake in it is
 seen before anybody else sees it; `create --now` does both. The link is good
 once and for 72 hours. Where somebody is at a terminal, `delete` asks for the
 slug again; in a script, `--confirm <slug>` says it. Each limit is an option
-of the plugin that holds the institution to it, and a command run without one
+of the plugin that holds the tenant to it, and a command run without one
 names those there are.
 
 On a host the launcher deploys to, one line makes them as short as a service

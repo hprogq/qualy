@@ -21,9 +21,9 @@ import { readCurrentWebRelease, storeAt } from '../../packages/build/web/src/rel
 
 const databaseUrl = process.env['DATABASE_URL']
 if (databaseUrl === undefined) throw new Error('smoke requires an explicit DATABASE_URL')
-// an IP address is an institution's only where one is named
+// an IP address is a tenant's only where one is named
 if (!process.env['QUALY_TENANT'])
-  throw new Error('smoke requires QUALY_TENANT, the slug of an institution that is open')
+  throw new Error('smoke requires QUALY_TENANT, the slug of a tenant that is open')
 
 const PORT = process.env.SMOKE_PORT ?? '3197'
 const base = `http://127.0.0.1:${PORT}`

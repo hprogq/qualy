@@ -125,7 +125,7 @@ export interface RenderRequest {
   readonly apiOrigin: string
   /** The production host can dispatch the same request without a socket. */
   readonly dispatchApi?: ((request: Request) => Promise<Response>) | undefined
-  /** the host the viewer addressed, and every read with them: it says which institution they are at */
+  /** the host the viewer addressed, and every read with them: it says which tenant they are at */
   readonly host?: string | undefined
   readonly correlation?: RenderCorrelation
   /** the viewer's own credentials, exactly as they arrived */

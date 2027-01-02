@@ -34,7 +34,7 @@ const wider = `http://127.0.0.1:${widerPort}`
 const judgedPort = 3218
 const judged = `http://127.0.0.1:${judgedPort}`
 
-/** reached by name, and by the machine's IP address at one institution */
+/** reached by name, and by the machine's IP address at one tenant */
 const SITE = { base: new URL('http://localhost'), atIp: 'law' }
 /** the same site with nobody named for the IP address */
 const namelessPort = 3204
@@ -151,7 +151,7 @@ describe('what counts as being inside the api', () => {
   })
 })
 
-describe('which institution an address is one of', () => {
+describe('which tenant an address is one of', () => {
   /** fetch sends a host of its own, whatever it is given */
   const at = (port: number, host: string, path: string) =>
     new Promise<{ status: number; body: string }>((resolve, reject) => {
@@ -165,9 +165,9 @@ describe('which institution an address is one of', () => {
 
   it('is known to whatever answers it, and an IP address is the one named for it', async () => {
     const seen = async (host: string) => JSON.parse((await at(port, host, whereabouts)).body)
-    expect(await seen('arts.localhost')).toEqual({ kind: 'institution', slug: 'arts' })
+    expect(await seen('arts.localhost')).toEqual({ kind: 'tenant', slug: 'arts' })
     expect(await seen('localhost:3210')).toEqual({ kind: 'entrance' })
-    expect(await seen('127.0.0.1:3210')).toEqual({ kind: 'institution', slug: 'law' })
+    expect(await seen('127.0.0.1:3210')).toEqual({ kind: 'tenant', slug: 'law' })
   })
 
   it('leads nowhere by any other name, or by an IP address nobody was named for', async () => {
@@ -179,7 +179,7 @@ describe('which institution an address is one of', () => {
       const answer = await at(on, host, whereabouts)
       expect([host, answer.status, answer.body]).toEqual([host, 404, 'Not Found\n'])
     }
-    // what a deployment is checked by is the host's own, and has no institution
+    // what a deployment is checked by is the host's own, and has no tenant
     for (const path of ['/health/ready', '/__qualy/release', '/health/ready?x=1'])
       expect([path, (await fetch(`${nameless}${path}`)).status]).toEqual([path, 200])
   })

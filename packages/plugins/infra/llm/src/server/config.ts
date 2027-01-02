@@ -67,7 +67,7 @@ const models = {
   ...named,
   /**
    * Which model is to answer for what from a moment on, said beforehand. The
-   * ones above do until then, while institutions and people read what is to
+   * ones above do until then, while tenants and people read what is to
    * come and say what they say to it; nobody has to deploy anything when the
    * moment has come. What is not named here stays as it is.
    */
@@ -112,8 +112,8 @@ export type ProviderAccess =
  * Who runs this deployment, as a tenant is told before it turns models on.
  *
  * Deployment-level and public: the entity's full name, a contact that takes
- * enquiries, and whether it runs the system for the institutions using it
- * or is the institution itself (one that hosts its own copy).
+ * enquiries, and whether it runs the system for the tenants using it
+ * or is the tenant itself (one that hosts its own copy).
  */
 export interface Operator {
   readonly name: string

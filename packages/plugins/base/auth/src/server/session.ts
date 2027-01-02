@@ -167,10 +167,10 @@ const presentedToken = (name: string) =>
   Effect.map(HttpServerRequest.HttpServerRequest, (request) => request.cookies[name] ?? '')
 
 /**
- * Whether a session is presented at the address of its own institution.
+ * Whether a session is presented at the address of its own tenant.
  *
  * A browser keeps a session for the host that gave it, so one that turns up
- * anywhere else was carried there - a page of one institution must not be
+ * anywhere else was carried there - a page of one tenant must not be
  * answered as somebody of another, whatever token it sends. It is no session
  * there and stays as it is: where it belongs it is still good.
  */
@@ -180,7 +180,7 @@ const atHome = ({ slug }: { readonly slug: string }) =>
     Option.match({
       // no request, and so no address: a stack that asks the service directly
       onNone: () => true,
-      onSome: ({ addressed }) => addressed.kind === 'institution' && addressed.slug === slug,
+      onSome: ({ addressed }) => addressed.kind === 'tenant' && addressed.slug === slug,
     }),
   )
 
@@ -368,7 +368,7 @@ export const layer = Layer.effect(
             hashSessionToken(token),
             config.sessionIdleSeconds,
           ).pipe(Effect.orDie)
-          // an unknown token is the same answer, and so is another institution's
+          // an unknown token is the same answer, and so is another tenant's
           if (!session || !(yield* atHome(session))) return yield* new AuthRequired()
           if (session.expired || session.idle) {
             yield* deleteSession(session.id).pipe(Effect.orDie)

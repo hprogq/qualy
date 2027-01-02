@@ -10,11 +10,11 @@ const firstPort = Number(process.env['RSC_ACCEPTANCE_PORT'] ?? 3231)
 export const apiPort = firstPort
 export const hostPort = firstPort + 1
 export const site = `http://127.0.0.1:${hostPort}`
-/** the one institution of the run, which is who an IP address is taken for */
-export const institution = 'acceptance'
-/** the address of the deployment itself, where an institution is chosen */
+/** the one tenant of the run, which is who an IP address is taken for */
+export const tenant = 'acceptance'
+/** the address of the deployment itself, where a tenant is chosen */
 export const entrance = `http://localhost:${hostPort}`
-/** and that of an institution beneath it, whether or not there is one */
+/** and that of a tenant beneath it, whether or not there is one */
 export const addressOf = (slug: string) => `http://${slug}.localhost:${hostPort}`
 
 const password = () => randomBytes(18).toString('base64url')

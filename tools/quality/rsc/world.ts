@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { repoRoot } from '../../lib/manifest.ts'
 import { sessionOf } from './reader.ts'
-import { accounts, institution, type Scratch, site } from './run.ts'
+import { accounts, tenant, type Scratch, site } from './run.ts'
 
 // What the run's scratch database holds: the accounts, and the batches made
 // through the business api.
@@ -11,7 +11,7 @@ export const seedInto = (url: string) =>
   new Promise<void>((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      [path.join(repoRoot, 'tools/fixtures/seed-cli.ts'), institution],
+      [path.join(repoRoot, 'tools/fixtures/seed-cli.ts'), tenant],
       {
         cwd: repoRoot,
         env: {

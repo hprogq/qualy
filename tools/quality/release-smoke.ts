@@ -17,8 +17,8 @@ import { scoreByFormula } from './support/formula-chain.ts'
 // the database comes up; a server started before the migration job refuses;
 // the job applies the lineage and installs the image's web release into the
 // deployment's release store; deploy/upgrade.sh brings the first color up and
-// it reports ready with no institution in it yet, whose own address says so;
-// deploy/qualy.sh makes an institution, which is closed until it is opened and
+// it reports ready with no tenant in it yet, whose own address says so;
+// deploy/qualy.sh makes a tenant, which is closed until it is opened and
 // then has an address of its own; its login document, its manifest and one
 // hashed asset are served there, and nothing at an address nobody has; a
 // server pointed at a store its release was never installed in refuses,
@@ -64,11 +64,11 @@ const bluePort = await freePort()
 const greenPort = await freePort()
 const blue = `http://127.0.0.1:${String(bluePort)}`
 const green = `http://127.0.0.1:${String(greenPort)}`
-// the address the deployment is reached at, and the one its institution is:
+// the address the deployment is reached at, and the one its tenant is:
 // nothing resolves them, and every request here says which it is for
 const ENTRANCE = 'qualy.invalid'
-const INSTITUTION = 'smoke'
-const HOST = `${INSTITUTION}.${ENTRANCE}`
+const TENANT = 'smoke'
+const HOST = `${TENANT}.${ENTRANCE}`
 // the same image under a second name: an upgrade and a rollback need two
 // releases, and what differs between them is not what is under test
 const next = `${release}-next`
@@ -224,7 +224,7 @@ const loginDocument = async (base: string, installed: string): Promise<string> =
     refuse(`GET / must redirect an anonymous visitor to sign in, got ${String(root.status)}`)
   const target = new URL(root.headers.location, base)
   if (target.origin !== base || target.pathname !== '/login')
-    refuse('GET / did not redirect to the login page of this institution')
+    refuse('GET / did not redirect to the login page of this tenant')
   const login = await probe(target.href)
   if (login.status !== 200) refuse(`GET /login status ${String(login.status)}`)
   expectIn('login cache policy', login.headers['cache-control'] ?? '', /\bno-store\b/)
@@ -432,22 +432,21 @@ try {
   await waitReady('first start')
   await edgeOn('first start', bluePort)
 
-  // --- no institution yet: the deployment's own address says so, and there is
+  // --- no tenant yet: the deployment's own address says so, and there is
   // nothing at any other
   const listed = async () => {
-    const answer = await probe(`${blue}/api/auth/institutions`, undefined, ENTRANCE)
-    if (answer.status !== 200) refuse(`GET /auth/institutions status ${String(answer.status)}`)
-    return (JSON.parse(answer.body) as { institutions: { name: string; address: string }[] })
-      .institutions
+    const answer = await probe(`${blue}/api/auth/tenants`, undefined, ENTRANCE)
+    if (answer.status !== 200) refuse(`GET /auth/tenants status ${String(answer.status)}`)
+    return (JSON.parse(answer.body) as { tenants: { name: string; address: string }[] }).tenants
   }
   {
     const entrance = await probe(`${blue}/`, undefined, ENTRANCE)
     if (entrance.status !== 200) refuse(`GET / at ${ENTRANCE} status ${String(entrance.status)}`)
     expectIn('the entrance', entrance.body, `data-release="${installed}"`)
-    if ((await listed()).length !== 0) refuse('a new deployment lists an institution')
-    step('a deployment with no institution serves, and its own address lists none')
+    if ((await listed()).length !== 0) refuse('a new deployment lists a tenant')
+    step('a deployment with no tenant serves, and its own address lists none')
     for (const [host, what] of [
-      [HOST, 'an address no institution has'],
+      [HOST, 'an address no tenant has'],
       [`127.0.0.1:${String(bluePort)}`, 'the address of the machine'],
     ] as const) {
       const answer = await probe(`${blue}/login`, undefined, host)
@@ -456,30 +455,30 @@ try {
     }
   }
 
-  // --- the institution, made by the product's own commands on this host:
+  // --- the tenant, made by the product's own commands on this host:
   // closed until it is opened, and then at an address of its own
   const ADMIN = 'admin@qualy.invalid'
   {
     const made = deployScript('qualy.sh', [
       'tenant',
       'create',
-      INSTITUTION,
+      TENANT,
       '--name',
-      'Smoke Institution',
+      'Smoke Tenant',
       '--admin-email',
       ADMIN,
     ])
     expectCode('qualy.sh tenant create', made, 0)
-    if ((await probe(`${blue}/login`)).status !== 404) refuse('a closed institution is reached')
+    if ((await probe(`${blue}/login`)).status !== 404) refuse('a closed tenant is reached')
     step('qualy.sh tenant create: made, and closed')
-    const opened = deployScript('qualy.sh', ['tenant', 'enable', INSTITUTION])
+    const opened = deployScript('qualy.sh', ['tenant', 'enable', TENANT])
     expectCode('qualy.sh tenant enable', opened, 0)
     expectIn('qualy.sh tenant enable', opened.out, `https://${HOST}`)
     expectIn('qualy.sh tenant enable', opened.out, /\/reset-password#token=\S+/)
     const [one, ...more] = await listed()
     if (one?.address !== `https://${HOST}` || more.length > 0)
       refuse(`the entrance lists ${JSON.stringify([one, ...more])}`)
-    const log = deployScript('qualy.sh', ['tenant', 'log', INSTITUTION])
+    const log = deployScript('qualy.sh', ['tenant', 'log', TENANT])
     expectIn('qualy.sh tenant log', log.out, /enable  by \S+@\S+/)
     step(`qualy.sh tenant enable: open at https://${HOST}, listed, with who did it on record`)
   }
@@ -579,14 +578,14 @@ try {
       'auth',
       'set-password',
       '--tenant',
-      INSTITUTION,
+      TENANT,
       '--email',
       ADMIN,
       '--from-env',
       'SMOKE_PASSWORD',
     ])
     expectCode('auth set-password', ran, 0)
-    expectIn('auth set-password', ran.out, `password for ${ADMIN} in ${INSTITUTION} set`)
+    expectIn('auth set-password', ran.out, `password for ${ADMIN} in ${TENANT} set`)
     step('auth set-password: the system account given a password from the environment')
   }
 

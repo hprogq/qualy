@@ -163,7 +163,7 @@ export function TextBar({
   left,
   children,
 }: {
-  /** how many clauses an institution would count */
+  /** how many clauses a tenant would count */
   readonly count: number
   /** what it is that is counted */
   readonly counts?: string

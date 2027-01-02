@@ -58,7 +58,7 @@ export const libraryContext = Effect.gen(function* () {
     return { charter, edition }
   })
 
-  /** whether a model may be asked anything for the library of this institution */
+  /** whether a model may be asked anything for the library of this tenant */
   const assisted = (tenantId: string) =>
     Effect.map(features.refusal(tenantId, LIBRARY), (refusal) => refusal === null)
 

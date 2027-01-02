@@ -1,7 +1,7 @@
 import type { CapabilityState, SettingsView } from '../api.ts'
 
 /**
- * Where an institution stands with AI: never turned on, turned off again, in
+ * Where a tenant stands with AI: never turned on, turned off again, in
  * use, or held until somebody confirms what has moved.
  */
 export type Stage = 'before' | 'off' | 'paused' | 'on'

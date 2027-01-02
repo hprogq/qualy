@@ -5,7 +5,7 @@ import { isTop, readOut, wholeOf } from '../src/charters/tree.ts'
 import { cut } from '../src/structure/blocks.ts'
 import type { SourceLine } from '../src/structure/lines.ts'
 
-// The pieces of a file put together as what an institution refers to.
+// The pieces of a file put together as what a tenant refers to.
 
 const flow = (text: string): SourceLine[] =>
   text

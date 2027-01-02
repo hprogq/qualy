@@ -287,7 +287,7 @@ export interface Booking {
 
 const details = { legalName: '示例机构', department: '信息部', contact: 'contact@example.test' }
 
-/** an institution that has turned the assistant on, and a conversation of its administrator */
+/** a tenant that has turned the assistant on, and a conversation of its administrator */
 export const begin = Effect.fn('test.begin')(function* (
   options: {
     /** abilities the administrator has allowed already */

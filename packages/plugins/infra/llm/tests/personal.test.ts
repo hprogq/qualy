@@ -103,7 +103,7 @@ it.runIf(postgresAvailable)(
                 after: yield* personal.own(reader),
                 again: (yield* turn)._tag,
                 others: yield* personal.own(admin),
-                // what was used stays on record, and counts for the institution
+                // what was used stays on record, and counts for the tenant
                 kept: rows(yield* runSql(sql`select 1 from llm_calls where tenant_id = ${tenant}`))
                   .length,
                 whole: (yield* features.admin.use(admin, 'UTC')).budget.used,
@@ -140,7 +140,7 @@ it.runIf(postgresAvailable)(
 )
 
 it.runIf(postgresAvailable)(
-  'lets everybody in where the institution says so, and some past a limit of their own',
+  'lets everybody in where the tenant says so, and some past a limit of their own',
   async () => {
     const db = await createTestContext('llm-range')
     try {
@@ -214,7 +214,7 @@ it.runIf(postgresAvailable)(
               const free = [(yield* turn)._tag, yield* personal.own(reader)] as const
               const list = yield* personal.exempted(admin, {})
               const elsewhere = yield* personal.exempted(other.admin, {})
-              // another institution's administrator reaches none of it
+              // another tenant's administrator reaches none of it
               yield* personal.limit(other.admin, reader.userId, true)
               const still = (yield* personal.own(reader))?.unlimited
               yield* personal.limit(admin, reader.userId, true)

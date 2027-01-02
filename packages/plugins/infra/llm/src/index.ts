@@ -37,9 +37,9 @@ import { helpTopics, partHelp } from './help.ts'
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
 
-// The model gateway as a description: the ledger, what each institution
+// The model gateway as a description: the ledger, what each tenant
 // opened and under which terms, the one service plugins reach a model
-// through, the abilities they declare, and the page an institution opens
+// through, the abilities they declare, and the page a tenant opens
 // them from.
 //
 // Which business work uses a model is not here. The gateway knows an ability
@@ -81,7 +81,7 @@ const plugin = Plugin.define(
     unit: 'credits',
     bind: meteredFor('person'),
   }),
-  // beside the sign-in doors: both say how this institution's people use
+  // beside the sign-in doors: both say how this tenant's people use
   // the system, and both are a tenant administrator's to decide
   Ui.page({
     id: 'llm/tenant',

@@ -8,12 +8,12 @@ import { QUALY_RELEASE_ENDPOINT } from '@qualy/release-contract'
 // An address that is none of this deployment's.
 //
 // Somebody came by the machine's IP address, or by a name that only happens to
-// point here. There is no institution to speak for and nothing to show, so the
+// point here. There is no tenant to speak for and nothing to show, so the
 // answer is the one for a page that is not there, before anybody is asked who
-// they are. What a deployment is checked by has no institution: whether it is
+// they are. What a deployment is checked by has no tenant: whether it is
 // up and which release it serves are answered at any address.
 //
-// An address beneath the deployment's own that no institution has is a
+// An address beneath the deployment's own that no tenant has is a
 // different matter, and is not known here: somebody mistyped theirs, and the
 // application tells them so.
 
@@ -50,7 +50,7 @@ export const knownAddress = () => {
       told = true
       return Effect.as(
         Effect.logInfo(
-          `somebody came by the IP address ${name}, which is no institution's, and was told it is not found; QUALY_TENANT names the one it should be`,
+          `somebody came by the IP address ${name}, which is no tenant's, and was told it is not found; QUALY_TENANT names the one it should be`,
         ),
         notFound,
       )

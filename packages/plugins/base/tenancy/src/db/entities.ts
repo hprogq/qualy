@@ -1,11 +1,11 @@
 import { defineEntity } from '@mikro-orm/core'
 
-// What was done to the institutions of this deployment, and by whom.
+// What was done to the tenants of this deployment, and by whom.
 //
-// Each operation is also in the institution's own trail, for its
+// Each operation is also in the tenant's own trail, for its
 // administrators. This is the same seen from the other side - all of them
 // together, with the amounts and the name of whoever was at the machine - and
-// it outlives what it is about: an institution that was deleted took its own
+// it outlives what it is about: a tenant that was deleted took its own
 // trail with it. So no foreign key, and its name as it was then.
 
 const p = defineEntity.properties

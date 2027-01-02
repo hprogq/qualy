@@ -4,7 +4,7 @@ import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { room } from './sizes.stylex.ts'
 
-// The overview is two columns from its top to its foot: what the institution
+// The overview is two columns from its top to its foot: what the tenant
 // decides on the left, and beside it whoever and whatever that rests on. By
 // the room the sheet has, not the window's: an open assistant takes some.
 

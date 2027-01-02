@@ -27,7 +27,7 @@ import { emailGoodFor } from './safety-words.ts'
 import { type OwnActs, useOwnActs } from './use-own-acts.tsx'
 import * as m from '#messages'
 
-// Who the reader is, as the product has them on file: what the institution
+// Who the reader is, as the product has them on file: what the tenant
 // keeps of them, the address that is theirs to keep, and how the pages look
 // and speak to them. Beside it, what the plugins keep of theirs in short.
 

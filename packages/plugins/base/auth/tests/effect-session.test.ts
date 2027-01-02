@@ -184,7 +184,7 @@ describe.runIf(postgresAvailable)('the session middleware', () => {
     expect(await response.json()).toMatchObject({ _tag: 'AUTH_REQUIRED' })
   })
 
-  it('is a session at its own institution’s address and nobody’s at another, where it is left alone', async () => {
+  it('is a session at its own tenant’s address and nobody’s at another, where it is left alone', async () => {
     // fetch sends a host of its own, whatever it is given
     const at = (host: string) =>
       new Promise<number>((resolve, reject) => {
@@ -198,7 +198,7 @@ describe.runIf(postgresAvailable)('the session middleware', () => {
         ).on('error', reject)
       })
     expect(await at('t.localhost')).toBe(200)
-    // another institution, the way in to all of them, and no address of ours
+    // another tenant, the way in to all of them, and no address of ours
     expect(await at('arts.localhost')).toBe(401)
     expect(await at('localhost')).toBe(401)
     expect(await at('example.com')).toBe(401)

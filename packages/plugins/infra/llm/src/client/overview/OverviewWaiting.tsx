@@ -22,7 +22,7 @@ import { sizes } from './sizes.stylex.ts'
 import { AGREEMENT, CHANGES } from '../stage.ts'
 import * as m from '#messages'
 
-// The overview before anybody knows how the institution stands: its parts
+// The overview before anybody knows how the tenant stands: its parts
 // where they are going to be, by their own names.
 
 const styles = stylex.create({
@@ -137,7 +137,7 @@ export function OverviewWaiting({ whole = false }: { whole?: boolean }) {
               <Cell side="left" name={m.view_agreement()}>
                 <FactWaits names={[m.agreed_version(), m.agreed_at(), m.agreed_by()]} />
               </Cell>
-              <Cell side="right" name={m.institution_title()}>
+              <Cell side="right" name={m.tenant_title()}>
                 <FactWaits
                   names={[m.field_legalName(), m.field_department(), m.field_contactShort()]}
                 />

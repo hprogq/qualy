@@ -95,7 +95,7 @@ export const talkLayer = (
   )
 }
 
-/** opened for the institution, read by its administrator, and a conversation begun */
+/** opened for the tenant, read by its administrator, and a conversation begun */
 export const talk = Effect.fn('test.talk')(function* (
   admin: Principal,
   title: string,

@@ -36,7 +36,7 @@ describe('the demo accounts a deployment names', () => {
     expect(isDemoAccount(accounts, 'law', 'b@demo.example.edu')).toBe(false)
     expect(isDemoAccount(undefined, 'law', 'a@demo.example.edu')).toBe(false)
     expect(isDemoAccount(accounts, 'law', null)).toBe(false)
-    // the same address at another institution is somebody else's
+    // the same address at another tenant is somebody else's
     expect(isDemoAccount(accounts, 'arts', 'a@demo.example.edu')).toBe(false)
   })
 })

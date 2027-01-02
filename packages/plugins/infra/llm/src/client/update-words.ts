@@ -1,7 +1,7 @@
 import type { CapabilityState } from '../api.ts'
 import * as m from '#messages'
 
-// What somebody running an institution is told of an agreement that was
+// What somebody running a tenant is told of an agreement that was
 // updated: that it was, and from when it applies or what waits for them. What
 // has changed is in the agreement itself, and is shown with it.
 

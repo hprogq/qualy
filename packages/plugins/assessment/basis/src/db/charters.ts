@@ -2,7 +2,7 @@ import { defineEntity } from '@mikro-orm/core'
 import type { Drafts, Dropped, PageLine, Seen } from '../charters/shapes.ts'
 import { tenantOf } from './points.ts'
 
-// The regulations an institution goes by, as its own files say them.
+// The regulations a tenant goes by, as its own files say them.
 //
 // A charter belongs to a unit and lives through editions. An edition is one
 // file, read once: its pages with every line of it, and out of them the

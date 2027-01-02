@@ -41,7 +41,7 @@ import type { CapabilityState, ChangeRow, SettingsChange, SettingsView } from '.
 import { AbilitySheet } from './ability/AbilitySheet.tsx'
 import { Changes } from './acts/Changes.tsx'
 import { EnableWindow } from './acts/EnableWindow.tsx'
-import { InstitutionDialog } from './acts/InstitutionDialog.tsx'
+import { TenantDialog } from './acts/TenantDialog.tsx'
 import { ReviewWindow } from './acts/ReviewWindow.tsx'
 import { AgreementSheet } from './agreement/AgreementSheet.tsx'
 import { llmApi } from './api.ts'
@@ -56,7 +56,7 @@ import { ReadDialog, TermsDialog } from './Terms.tsx'
 import { abilityUpdate, serviceUpdate } from './update-words.ts'
 import * as m from '#messages'
 
-// What an administrator decides about AI for the whole institution
+// What an administrator decides about AI for the whole tenant
 // (§32.111): whether it is on, which abilities are open, who processes the
 // data, under what agreement, and every change that was made. Each has a page
 // of its own, and each ability has one.
@@ -447,7 +447,7 @@ function Settings({ settings }: { settings: SettingsView }) {
         onCancel={() => stop(null)}
       />
       {details !== null && (
-        <InstitutionDialog open={editing} details={details} onClose={() => edit(false)} />
+        <TenantDialog open={editing} details={details} onClose={() => edit(false)} />
       )}
       <ReadDialog terms={reading} onClose={() => read(null)} />
     </>

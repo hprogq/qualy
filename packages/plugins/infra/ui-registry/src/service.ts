@@ -45,7 +45,7 @@ export class UiContributions extends Context.Service<
     ) => Effect.Effect<void, never, Scope.Scope>
     /**
      * Shows what stands under a permission to whoever this lets in without it:
-     * for something an institution may open to everybody, whatever their roles.
+     * for something a tenant may open to everybody, whatever their roles.
      * It is asked once for a manifest, and only of somebody no role gives it to.
      */
     readonly admit: (
@@ -80,7 +80,7 @@ export interface ManifestPage {
 export interface Manifest {
   /** whether a live session was recognised, and nothing about what it may see */
   readonly viewer: 'anonymous' | 'authenticated'
-  /** where the address leads, when that is not into an institution */
+  /** where the address leads, when that is not into a tenant */
   readonly elsewhere?:
     | { readonly kind: 'entrance' }
     | { readonly kind: 'nowhere'; readonly entrance?: string }
@@ -98,7 +98,7 @@ export class UiManifest extends Context.Service<
     readonly build: (
       principal: Principal | undefined,
       locale: SupportedLocale,
-      /** where the address leads; into their institution, when it is not said */
+      /** where the address leads; into their tenant, when it is not said */
       place?: Place,
     ) => Effect.Effect<Manifest, never, UiAuthorizer>
     /** what the part of a page is called that its address asks for, where it has such parts */

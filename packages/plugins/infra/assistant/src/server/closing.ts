@@ -104,11 +104,11 @@ const close = Effect.fn('Assistant.close')(function* (
   )
 })
 
-/** an institution closed an ability, or one person no longer lets it be used for them */
+/** a tenant closed an ability, or one person no longer lets it be used for them */
 export const closeAbility = (tenantId: string, ability: string, userId?: string) =>
   close(tenantId, { ability, userId }).pipe(Effect.orDie)
 
-/** an institution closed the assistant: nothing goes on, whatever it was about */
+/** a tenant closed the assistant: nothing goes on, whatever it was about */
 export const closeAll = (tenantId: string) =>
   Effect.gen(function* () {
     yield* close(tenantId, {})

@@ -7,14 +7,14 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useList } from '@qualy/web-i18n'
 import { useApi, useRunApi } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
-import type { InstitutionDetails, SettingsView } from '../../api.ts'
+import type { TenantDetails, SettingsView } from '../../api.ts'
 import { llmApi } from '../api.ts'
-import { FIELDS, InstitutionFields } from '../InstitutionFields.tsx'
+import { FIELDS, TenantFields } from '../TenantFields.tsx'
 import { type DetailsField, FIELD_ERROR, filledIn, useSettingsChange } from '../settings-change.ts'
 import { AgreeWindow, NoText } from './AgreeWindow.tsx'
 import * as m from '#messages'
 
-// Turning AI on for the first time: who the institution is and what it opens,
+// Turning AI on for the first time: who the tenant is and what it opens,
 // and beside them the agreement as those two make it.
 
 const styles = stylex.create({
@@ -63,7 +63,7 @@ const styles = stylex.create({
   },
 })
 
-const BLANK: InstitutionDetails = { legalName: '', department: '', contact: '' }
+const BLANK: TenantDetails = { legalName: '', department: '', contact: '' }
 
 /** what was typed, once the typing has rested */
 function useRested<T>(value: T, ms: number): T {
@@ -87,7 +87,7 @@ export function EnableWindow({
   const list = useList()
   const offered = settings.capabilities.filter((one) => one.available)
   const [form, setForm] = useState<{
-    readonly details: InstitutionDetails
+    readonly details: TenantDetails
     readonly capabilities: readonly string[]
   }>({
     details: settings.details ?? BLANK,
@@ -131,9 +131,9 @@ export function EnableWindow({
       about={m.enable_about()}
       first={
         <>
-          <h3 {...stylex.props(styles.title)}>{m.institution_title()}</h3>
+          <h3 {...stylex.props(styles.title)}>{m.tenant_title()}</h3>
           <div {...stylex.props(styles.fields)}>
-            <InstitutionFields
+            <TenantFields
               value={form.details}
               invalid={wrong}
               onChange={(details) => {

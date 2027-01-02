@@ -38,7 +38,7 @@ const elsewhere = (isBound: boolean) =>
 
 describe('how well an account is kept', () => {
   it('is whole for whoever has done all there is for them to do', () => {
-    // one way in is all the institution has for them
+    // one way in is all the tenant has for them
     expect(safetyOf(own({}), [byNumber])).toMatchObject({ score: 100, steps: [] })
     expect(safetyOf(own({ passwordStatus: 'set' }), [byNumber, byPassword(true)])).toMatchObject({
       score: 100,

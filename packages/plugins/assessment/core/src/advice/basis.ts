@@ -7,7 +7,7 @@ import { announce } from '../live/events.ts'
 // plugins keep of it.
 //
 // This plugin has the rule. Everything else - the points reviewers agreed on,
-// the clauses of an institution's own regulations - belongs to whoever keeps
+// the clauses of a tenant's own regulations - belongs to whoever keeps
 // it, and is asked for here by whoever needs all of it in one place.
 
 export interface BasisText {

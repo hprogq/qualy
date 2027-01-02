@@ -62,11 +62,11 @@ import { helpTopics, partHelp } from './help.ts'
 
 // What claims are judged by, besides the rule written on a question: the
 // points the people who run a round agreed on, and the regulations of the
-// institution, out of its own files.
+// tenant, out of its own files.
 //
 // A file is read once, cut into the clauses people refer to, proofread and
 // published; a question of a round then goes by some of them, in the words
-// they had. Models help where an institution lets them, and nothing here
+// they had. Models help where a tenant lets them, and nothing here
 // needs them to.
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)

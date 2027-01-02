@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { assertNever } from '@qualy/web-i18n'
 import { useApi, useApiMutation } from '@qualy/web-runtime'
 import { toast } from '@qualy/ui/toast'
-import type { InstitutionDetails, SettingsChange } from '../api.ts'
+import type { TenantDetails, SettingsChange } from '../api.ts'
 import { llmApi } from './api.ts'
 import * as m from '#messages'
 
@@ -10,10 +10,10 @@ import * as m from '#messages'
 // of what was shown. The server decides whether anything has to be read
 // again; the screen only draws its answer.
 
-export type DetailsField = keyof InstitutionDetails
+export type DetailsField = keyof TenantDetails
 
 /** enough to ask the server about; whether it is right is the server's to say */
-export const filledIn = (details: InstitutionDetails) =>
+export const filledIn = (details: TenantDetails) =>
   details.legalName.trim().length >= 2 &&
   details.department.trim().length >= 1 &&
   details.contact.trim().length >= 3

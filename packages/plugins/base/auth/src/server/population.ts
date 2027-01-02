@@ -20,7 +20,7 @@ const peopleOf = (tenantId: string) =>
     )
     .pipe(Effect.map((row) => BigInt(row.count)))
 
-/** how many people an institution has, for whoever looks after the institutions */
+/** how many people a tenant has, for whoever looks after the tenants */
 export const peopleMeter = Effect.map(withDatabase, (withDb): Metered => ({
   used: (tenantId) => withDb(peopleOf(tenantId)).pipe(Effect.orDie),
 }))

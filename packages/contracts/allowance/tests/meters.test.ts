@@ -22,7 +22,7 @@ const catalogOf = (
     ),
   )
 
-describe('what institutions use', () => {
+describe('what tenants use', () => {
   it('binds each meter to the running graph, in the order it was declared', async () => {
     const exit = await catalogOf(
       { ...rooms, option: 'rooms', bind: Effect.succeed(room) },

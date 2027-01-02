@@ -70,7 +70,7 @@ const REGISTERED: Record<string, string> = {
   'packages/plugins/base/auth/src/index.ts':
     'a runtime-tier CLI command that sets a password from the environment, loaded by the command runner rather than by a running server',
   'packages/plugins/base/tenancy/src/index.ts':
-    'the runtime-tier CLI commands that look after the institutions, loaded by the command runner; a running server has nothing of them to load',
+    'the runtime-tier CLI commands that look after the tenants, loaded by the command runner; a running server has nothing of them to load',
   'packages/plugins/infra/rum-tencent/src/index.ts':
     'an assembly-tier CLI command that files source maps, loaded by the command runner; it reaches two cloud sdks the serving process must never pay for',
   'packages/plugins/infra/sandbox/src/index.ts':

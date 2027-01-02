@@ -35,7 +35,7 @@ export interface TurnRequest {
   readonly maxOutputTokens: number
   /**
    * The turn this request belongs to, and what all of it may come to. Without
-   * an amount only what one call and an institution may spend holds it back:
+   * an amount only what one call and a tenant may spend holds it back:
    * that is for the last word of a turn that has spent what it was given.
    */
   readonly run: { readonly ref: string; readonly credits?: number }

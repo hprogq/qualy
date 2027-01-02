@@ -54,7 +54,7 @@ const charterLine = Schema.Struct({
   upcoming: Schema.Boolean,
   /** something of it is changed and not published */
   revising: Schema.Boolean,
-  /** how many clauses an institution counts in it */
+  /** how many clauses a tenant counts in it */
   clauses: Schema.Number,
   uses: Schema.Number,
   publishedAt: Schema.String,

@@ -146,7 +146,7 @@ describe('whether claims of a round are checked', () => {
     expect(put.mock.calls[0]![0].repeats.batchIds.toSorted()).toEqual(ROUNDS.map(({ id }) => id))
   })
 
-  it('says so where the institution has yet to confirm what that takes', async () => {
+  it('says so where the tenant has yet to confirm what that takes', async () => {
     await open(policyOf({ enabled: true, repeats: { rounds: [], open: false } }))
     await expect.element(repeats()).toBeChecked()
     await expect.element(page.getByTestId('check-repeats-wait')).toBeVisible()
@@ -158,7 +158,7 @@ describe('whether claims of a round are checked', () => {
     expect(repeats().elements()).toHaveLength(0)
   })
 
-  it('cannot be turned on where the institution has none of it, and says so', async () => {
+  it('cannot be turned on where the tenant has none of it, and says so', async () => {
     await open(policyOf({ open: false }))
     await expect.element(key()).toBeDisabled()
     await expect.element(page.getByRole('status')).toMatchTextContent('尚未开通')

@@ -7,7 +7,7 @@ import { AuthConfig } from './auth-config.ts'
 import { db } from './db.ts'
 import type { AnonymousTenant } from './tenancy.ts'
 
-// The address the outside world reaches an institution at.
+// The address the outside world reaches a tenant at.
 //
 // An entrance that sends somebody to a school's login server has to tell it
 // where to send them back, and that address is not something the application
@@ -17,9 +17,9 @@ import type { AnonymousTenant } from './tenancy.ts'
 // production process does not start without; a stack composed without one
 // cannot put an entrance of that kind into service.
 //
-// Each institution has an address of its own beneath the deployment's
+// Each tenant has an address of its own beneath the deployment's
 // (@qualy/api-kit/address), and it is the slug that says which. A deployment
-// reached by nothing but an IP address has one for the institution it is named
+// reached by nothing but an IP address has one for the tenant it is named
 // for, and none for any other.
 
 export class PublicOriginResolver extends Context.Service<
@@ -33,7 +33,7 @@ export class PublicOriginResolver extends Context.Service<
   }
 >()('@qualy/plugin-auth/PublicOriginResolver') {}
 
-/** every institution beneath the one address of QUALY_PUBLIC_URL */
+/** every tenant beneath the one address of QUALY_PUBLIC_URL */
 export const tenantOriginLayer: Layer.Layer<PublicOriginResolver, never, AuthConfig> = Layer.effect(
   PublicOriginResolver,
   Effect.gen(function* () {

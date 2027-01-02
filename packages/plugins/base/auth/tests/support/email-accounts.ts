@@ -87,7 +87,7 @@ export const countingDoor = (
   })
 
 export const PUBLIC_URL = 'https://qualy.example.edu'
-/** and the institution these accounts are of */
+/** and the tenant these accounts are of */
 export const LAW_URL = 'https://law.qualy.example.edu'
 
 export const stack = (

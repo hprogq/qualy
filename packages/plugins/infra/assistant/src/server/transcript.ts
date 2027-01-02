@@ -38,7 +38,7 @@ const READ_AGAIN = 'read before and left out here; read it again if it is needed
 
 /** how an ability stands for the person, here and now */
 export interface Standing {
-  /** opened by the institution, and this person may use it */
+  /** opened by the tenant, and this person may use it */
   readonly usable: boolean
   /** and has said so, under today's terms */
   readonly allowed: boolean

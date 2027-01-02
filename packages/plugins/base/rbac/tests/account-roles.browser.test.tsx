@@ -66,7 +66,7 @@ const permissions = () =>
 beforeEach(() => page.viewport(1280, 900))
 
 describe('the reader’s own roles', () => {
-  it('stand under the unit each is held at, from the whole institution down', async () => {
+  it('stand under the unit each is held at, from the whole tenant down', async () => {
     await show([
       role('g1', { validUntil: '2099-06-30T15:59:59.000Z' }),
       role('g2', { roleName: '规则维护', target: { kind: 'tenant' } }),

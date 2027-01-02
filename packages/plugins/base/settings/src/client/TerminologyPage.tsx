@@ -37,7 +37,7 @@ import { useTermCount, useTerminology } from './terms.ts'
 import { useTermDrafts } from './use-term-drafts.ts'
 import * as m from '#messages'
 
-// The words an institution uses in place of the product's own: every term with
+// The words a tenant uses in place of the product's own: every term with
 // a line to each language, all of them saved together, and what was changed
 // before.
 

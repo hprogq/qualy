@@ -1,4 +1,4 @@
-// An institution to work with, in the database DATABASE_URL names:
+// A tenant to work with, in the database DATABASE_URL names:
 //
 //   pnpm seed <slug> [name]
 //
@@ -12,7 +12,7 @@
 // has `qualy tenant`, which comes with its image.
 import { Pool } from 'pg'
 import { openProduct } from '../lib/product.ts'
-import { seedDemo, seedInstitution } from './seed.ts'
+import { seedDemo, seedTenant } from './seed.ts'
 
 const [slug, name, ...more] = process.argv.slice(2)
 if (slug === undefined || slug.startsWith('-') || more.length > 0) {
@@ -25,7 +25,7 @@ const url = process.env.DATABASE_URL ?? 'postgres://qualy:qualy@localhost:5432/q
 const product = await openProduct({ url, hooks: ['rbac/permission-catalog'] })
 try {
   const made = await product.run(
-    seedInstitution({
+    seedTenant({
       slug,
       name,
       adminEmail: process.env.QUALY_ADMIN_EMAIL,
@@ -33,7 +33,7 @@ try {
       resetAdminPassword: process.env.QUALY_RESET_ADMIN_PASSWORD === '1',
     }),
   )
-  console.log(`seed: ${slug} ${made.institution}, its administrator ${made.admin}`)
+  console.log(`seed: ${slug} ${made.tenant}, its administrator ${made.admin}`)
   if (made.link !== undefined) console.log(`seed: a password is set at ${made.link}`)
 } catch (error) {
   // refused in words, which is all there is to say; anything else is a fault

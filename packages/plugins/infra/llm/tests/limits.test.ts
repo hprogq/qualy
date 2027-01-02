@@ -16,8 +16,8 @@ import { creditMicros, LlmConfig } from '../src/server/config.ts'
 import { entities } from '../src/db/entities.ts'
 import { testSettings } from '../src/testkit/index.ts'
 
-// What an institution uses, and the limits it may be given of its own: the
-// same numbers for whoever looks after the institutions as for the gateway
+// What a tenant uses, and the limits it may be given of its own: the
+// same numbers for whoever looks after the tenants as for the gateway
 // that holds them to it.
 
 const DAY = 86_400_000
@@ -30,7 +30,7 @@ const settings = testSettings({
   },
 })
 
-describe.skipIf(!postgresAvailable)('what an institution may use of AI', () => {
+describe.skipIf(!postgresAvailable)('what a tenant may use of AI', () => {
   let context: TestContext
   beforeAll(async () => {
     context = await createTestContext('llm-limits')
@@ -61,15 +61,15 @@ describe.skipIf(!postgresAvailable)('what an institution may use of AI', () => {
     run(
       Effect.gen(function* () {
         const limits = yield* OwnLimits
-        const institution = (slug: string) =>
+        const tenant = (slug: string) =>
           Effect.map(
             runSql<{ id: string }>(
               sql`insert into tenants (slug, name) values (${slug}, ${slug}) returning id`,
             ),
             ({ rows }) => rows[0]!.id,
           )
-        const one = yield* institution('one')
-        const other = yield* institution('other')
+        const one = yield* tenant('one')
+        const other = yield* tenant('other')
         const person = '00000000-0000-7000-8000-000000000001'
         const used = (tenantId: string, credits: number, daysAgo: number) =>
           runSql(sql`

@@ -65,12 +65,12 @@ const readingWords = ({ attachmentId, page, prompt, reading, readAt }: Trace['re
     verbatim(JSON.stringify(reading, null, 2), 'json'),
   ].join('\n\n')
 
-/** `institution` is the slug of whose claim it is */
-export const traceWords = (trace: Trace, institution: string): string =>
+/** `tenant` is the slug of whose claim it is */
+export const traceWords = (trace: Trace, tenant: string): string =>
   [
     `# Checks of claim ${trace.entryId}`,
     listed([
-      `institution: ${institution} (${trace.tenantId})`,
+      `tenant: ${tenant} (${trace.tenantId})`,
       `batch: ${trace.batchId}`,
       `person: ${trace.subjectUserId}`,
       `looks: ${trace.looks.length}`,

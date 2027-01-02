@@ -213,7 +213,7 @@ export interface OwnerUsage {
   readonly tenantCommittedBytes: bigint
 }
 
-/** everything an institution's files weigh, and the tickets still out for it */
+/** everything a tenant's files weigh, and the tickets still out for it */
 export const committedOf = (tenantId: string) =>
   db
     .query((k) =>
@@ -969,7 +969,7 @@ export interface ExportRow {
  * whose files a backup already archives whole needs nothing fetched.
  */
 export const attachmentsToExport = (input: {
-  /** of one institution, or of all of them */
+  /** of one tenant, or of all of them */
   readonly tenantId: string | undefined
   readonly except: readonly string[]
   readonly after: string | undefined

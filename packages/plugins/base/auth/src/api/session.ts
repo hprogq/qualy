@@ -91,10 +91,10 @@ export const sessionApiGroup = HttpApiGroup.make('auth')
   )
   .add(
     // What somebody chooses from at the deployment's own address, which is no
-    // institution's: those that are open, by name and where each is.
-    HttpApiEndpoint.get('listInstitutions', '/auth/institutions', {
+    // tenant's: those that are open, by name and where each is.
+    HttpApiEndpoint.get('listTenants', '/auth/tenants', {
       success: Schema.Struct({
-        institutions: Schema.Array(Schema.Struct({ name: Schema.String, address: Schema.String })),
+        tenants: Schema.Array(Schema.Struct({ name: Schema.String, address: Schema.String })),
       }),
     }),
   )

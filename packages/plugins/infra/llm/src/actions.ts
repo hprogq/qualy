@@ -28,7 +28,7 @@ export const AdministrationChanged = AuditAction.define({
     removed: Schema.Array(Schema.String),
   }),
 })
-/** what one person used begins anew; what the institution used does not */
+/** what one person used begins anew; what the tenant used does not */
 export const AllowanceReset = AuditAction.define({
   code: 'llm.allowance.reset',
   target: 'auth.user',

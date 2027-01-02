@@ -633,7 +633,7 @@ export const serviceLayer: Layer.Layer<
     return Context.empty().pipe(
       Context.add(Rbac, shape),
       Context.add(Access, { grants, roles, diagnostics, grantScopeFor }),
-      // for whoever makes an institution, where nobody could ask for it yet
+      // for whoever makes a tenant, where nobody could ask for it yet
       Context.add(RoleProvisioning, yield* makeRoleProvisioning),
       // the same read by whoever tells of it in words
       Context.add(

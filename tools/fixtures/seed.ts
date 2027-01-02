@@ -7,11 +7,11 @@ import { transaction } from '@qualy/plugin-database/server'
 import { create, enable, find, show } from '@qualy/plugin-tenancy/server'
 import { manifestPath } from '../lib/manifest.ts'
 
-// An institution to work with on a development machine or in a scratch
+// A tenant to work with on a development machine or in a scratch
 // database, and on demand an example of what may be in one.
 //
-// The institution itself is made by the product, the way `qualy tenant create`
-// makes one: what an institution begins with is said there and nowhere else,
+// The tenant itself is made by the product, the way `qualy tenant create`
+// makes one: what a tenant begins with is said there and nowhere else,
 // and which one is meant is always said here. What this adds is that it may be
 // run again - one that is there is left as it is - and that the system
 // account's password may come from the environment instead of a link.
@@ -27,7 +27,7 @@ const passwordModule = async () =>
   )) as typeof import('../../packages/plugins/base/auth-local/src/password.ts')
 
 export interface SeedOptions {
-  /** the institution, by its slug: there is no other to fall back on */
+  /** the tenant, by its slug: there is no other to fall back on */
   readonly slug: string
   /** what a new one is called; its slug when nobody says */
   readonly name?: string | undefined
@@ -37,7 +37,7 @@ export interface SeedOptions {
 }
 
 export interface SeedReport {
-  readonly institution: 'created' | 'unchanged'
+  readonly tenant: 'created' | 'unchanged'
   readonly admin: 'created' | 'unchanged' | 'reset'
   /** where the system account's password is set, when none was given */
   readonly link?: string
@@ -53,7 +53,7 @@ const made = Effect.fn('seed')(function* (options: SeedOptions) {
   if (!there) {
     if (!options.adminEmail)
       return yield* new SeedRefused({
-        message: `seed: there is no institution ${slug} yet, set QUALY_ADMIN_EMAIL to create it`,
+        message: `seed: there is no tenant ${slug} yet, set QUALY_ADMIN_EMAIL to create it`,
       })
     yield* create(run, {
       slug,
@@ -83,7 +83,7 @@ const made = Effect.fn('seed')(function* (options: SeedOptions) {
   // after the password, so that one which has it needs no link
   const invitation = there ? undefined : (yield* enable(run, slug)).invitation
   const report: SeedReport = {
-    institution: there ? 'unchanged' : 'created',
+    tenant: there ? 'unchanged' : 'created',
     admin,
     ...(invitation === undefined ? {} : { link: invitation.link.url }),
   }
@@ -92,10 +92,10 @@ const made = Effect.fn('seed')(function* (options: SeedOptions) {
 
 /**
  * Over the product's services (`../lib/product.ts`), and whole or not at all:
- * a password the product would not take leaves no institution behind that is
+ * a password the product would not take leaves no tenant behind that is
  * closed and that nobody can sign in to.
  */
-export const seedInstitution = (options: SeedOptions) => transaction(made(options))
+export const seedTenant = (options: SeedOptions) => transaction(made(options))
 
 // Where each kind of person may stand. This is the whole of what a user type
 // decides: a student belongs to a class, a teacher to a grade, a
@@ -233,7 +233,7 @@ async function createUserWithCredential(
   return user.rows[0].id
 }
 
-/** a worked example in an institution that is there, in the caller's transaction */
+/** a worked example in a tenant that is there, in the caller's transaction */
 export async function seedDemo(
   client: PoolClient,
   options: { readonly slug: string; readonly password?: string | undefined },
@@ -250,7 +250,7 @@ export async function seedDemo(
   }
   const tenant = (await client.query(`select id from tenants where slug = $1`, [options.slug]))
     .rows[0]
-  if (!tenant) throw new Error(`seed: there is no institution ${options.slug}`)
+  if (!tenant) throw new Error(`seed: there is no tenant ${options.slug}`)
   const ctx: Ctx = { client, tenantId: tenant.id }
   const { hashPassword: hashAny, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } = await passwordModule()
   // the rule the sign-in page holds a password to: a seeded one outside it

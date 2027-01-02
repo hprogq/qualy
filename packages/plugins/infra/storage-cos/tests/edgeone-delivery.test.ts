@@ -300,14 +300,14 @@ describe('a delivery the link grants', () => {
         headers: { 'cache-control': 'no-cache', pragma: 'no-cache' },
       }),
     )
-    // who reads it is not known, and the page of any institution may be it
+    // who reads it is not known, and the page of any tenant may be it
     expect(navigation.headers.get('access-control-allow-origin')).toBe('*')
     expect(navigation.headers.get('cache-control')).toBe('private, no-store')
   })
 
-  // every institution has an address of its own, one name beneath the
+  // every tenant has an address of its own, one name beneath the
   // application's, and its pages read their files from there
-  it('lets the page of an institution read it, and no address that only looks like one', async () => {
+  it('lets the page of a tenant read it, and no address that only looks like one', async () => {
     const { deliver } = harness(() => object())
     const allowed = async (origin: string, method = 'GET') => {
       const answer = await deliver(new Request(await linkFor(), { method, headers: { origin } }))

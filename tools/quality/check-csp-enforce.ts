@@ -15,9 +15,9 @@ import { startQualyServer } from '../lib/qualy-server.ts'
 // editor with its code editor. Every violation the page reports and every
 // policy line the console prints fails the run.
 
-// whose login page it is: an IP address is an institution's only where one is named
+// whose login page it is: an IP address is a tenant's only where one is named
 if (!process.env.QUALY_TENANT)
-  throw new Error('check-csp-enforce needs QUALY_TENANT, the slug of an institution that is open')
+  throw new Error('check-csp-enforce needs QUALY_TENANT, the slug of a tenant that is open')
 
 const PORT = process.env.CSP_SMOKE_PORT ?? '3198'
 const base = `http://127.0.0.1:${PORT}`

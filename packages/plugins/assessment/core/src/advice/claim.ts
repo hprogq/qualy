@@ -44,7 +44,7 @@ export interface Determination {
 /** where somebody stands, the outermost unit first */
 export interface UnitAbove {
   readonly name: string
-  /** what kind of unit the institution calls it */
+  /** what kind of unit the tenant calls it */
   readonly kind: string
 }
 
@@ -103,7 +103,7 @@ export interface ClaimAtHand {
     readonly units: readonly UnitAbove[]
     /** and where they stand now, where that is somewhere else */
     readonly movedTo: readonly UnitAbove[] | null
-    /** what the institution calls people like them */
+    /** what the tenant calls people like them */
     readonly kind: string | null
   }
   /** what the claimant wrote beside it */

@@ -17,7 +17,7 @@ import {
   reset,
   show,
   type Gauge,
-  type Institution,
+  type Tenant,
   type Invitation,
 } from '../server/index.ts'
 import { amountSaid, dateSaid, inColumns, outOf, periodSaid } from '../words.ts'
@@ -32,7 +32,7 @@ import {
   usageError,
 } from './asking.ts'
 
-// `qualy tenant <command>`: the institutions of this deployment, looked after
+// `qualy tenant <command>`: the tenants of this deployment, looked after
 // from its own shell. What each does is in `../server`; here it is read from
 // the command line and told back.
 
@@ -51,10 +51,10 @@ const command =
 const say = (...lines: readonly string[]) =>
   Effect.forEach(lines, (line) => Console.log(line), { discard: true })
 
-const stateOf = (institution: Institution, now: number) =>
+const stateOf = (tenant: Tenant, now: number) =>
   [
-    isOpen(institution, now) ? 'open' : institution.enabled ? 'expired' : 'closed',
-    ...(institution.listed ? [] : ['hidden']),
+    isOpen(tenant, now) ? 'open' : tenant.enabled ? 'expired' : 'closed',
+    ...(tenant.listed ? [] : ['hidden']),
   ].join(', ')
 
 /** how many percent of it is gone, where that can be said */
@@ -94,7 +94,7 @@ export const listing = command(
     const all = yield* list()
     if (all.length === 0)
       return yield* say(
-        'no institution yet; make one with: qualy tenant create <slug> --name <name> --admin-email <address>',
+        'no tenant yet; make one with: qualy tenant create <slug> --name <name> --admin-email <address>',
       )
     const now = yield* Clock.currentTimeMillis
     const ofTenants = (gauges: readonly Gauge[]) =>
@@ -103,10 +103,10 @@ export const listing = command(
     yield* say(
       ...inColumns([
         ['SLUG', 'NAME', 'STATE', ...columns.map((gauge) => englishOf(gauge).toUpperCase())],
-        ...all.map(({ institution, gauges }) => [
-          institution.slug,
-          institution.name,
-          stateOf(institution, now),
+        ...all.map(({ tenant, gauges }) => [
+          tenant.slug,
+          tenant.name,
+          stateOf(tenant, now),
           ...ofTenants(gauges).map(({ meter: { unit }, used = 0n, allowed }) =>
             allowed === undefined ? amountSaid(unit, used) : outOf(unit, used, allowed.amount, '/'),
           ),
@@ -114,7 +114,7 @@ export const listing = command(
       ]),
     )
     // all of them together, which is what the deployment has to have
-    const open = all.filter(({ institution }) => isOpen(institution, now)).length
+    const open = all.filter(({ tenant }) => isOpen(tenant, now)).length
     const sums = columns.map((column, at) => {
       const of = all.map(({ gauges }) => ofTenants(gauges)[at]!)
       const used = of.reduce((sum, gauge) => sum + (gauge.used ?? 0n), 0n)
@@ -129,17 +129,17 @@ export const listing = command(
 export const showing = command(
   Effect.fn('tenant show')(function* ({ args }) {
     const { slug } = yield* typed(args, {}, 'show <slug>', 'one')
-    const { institution, address, account, gauges } = yield* show(slug)
+    const { tenant, address, account, gauges } = yield* show(slug)
     const now = yield* Clock.currentTimeMillis
     const signedIn =
       account?.lastSignInAt == null ? 'never used' : `last used ${dateSaid(account.lastSignInAt)}`
     yield* say(
-      `${institution.slug}  ${institution.name}`,
+      `${tenant.slug}  ${tenant.name}`,
       ...inColumns([
         ['  address', address ?? 'none: this deployment is only an IP address'],
-        ['  state', stateOf(institution, now)],
-        ['  expires', institution.expiresAt === null ? 'never' : dateSaid(institution.expiresAt)],
-        ['  made', dateSaid(institution.createdAt)],
+        ['  state', stateOf(tenant, now)],
+        ['  expires', tenant.expiresAt === null ? 'never' : dateSaid(tenant.expiresAt)],
+        ['  made', dateSaid(tenant.createdAt)],
         [
           '  system account',
           account === null
@@ -206,7 +206,7 @@ export const creating = command(
     const { name, now = false, mail = false } = values
     const adminEmail = values['admin-email']
     if (name === undefined || adminEmail === undefined)
-      return yield* usageError('an institution needs --name and --admin-email', usage)
+      return yield* usageError('a tenant needs --name and --admin-email', usage)
     if (mail && !now) return yield* usageError('--mail goes with --now', usage)
     const expiresAt = (yield* expiryFrom(values.expires, usage)) ?? null
     const given = yield* limitsFrom(limits.meters, values, usage)
@@ -221,7 +221,7 @@ export const creating = command(
       limits: given,
     })
     yield* say(
-      `${slug} is made: ${made.institution.name}`,
+      `${slug} is made: ${made.tenant.name}`,
       ...sameName(made.namesakes),
       ...(now ? [] : [`nobody can sign in yet; look at it with: qualy tenant show ${slug}`]),
       ...(now ? [] : [`and open it with: qualy tenant enable ${slug}`]),
@@ -231,14 +231,14 @@ export const creating = command(
 )
 
 const opening = Effect.fnUntraced(function* (slug: string, mail: boolean) {
-  const { institution, was, address, invitation } = yield* enable(yield* runOf('enable'), slug, {
+  const { tenant, was, address, invitation } = yield* enable(yield* runOf('enable'), slug, {
     mail: mail ? defaultLocale : undefined,
   })
   const now = yield* Clock.currentTimeMillis
   yield* say(
-    isOpen(institution, now)
+    isOpen(tenant, now)
       ? `${slug} is ${was ? 'open already' : 'open'}${address === undefined ? '' : `: ${address}`}`
-      : `${slug} is switched on, but its time was over ${dateSaid(institution.expiresAt!)}; give it more with: qualy tenant set ${slug} --expires <date>`,
+      : `${slug} is switched on, but its time was over ${dateSaid(tenant.expiresAt!)}; give it more with: qualy tenant set ${slug} --expires <date>`,
   )
   if (invitation !== undefined) yield* invited(invitation, mail)
 })
@@ -276,7 +276,7 @@ export const appointing = command(
       'one',
     )
     const mail = values.mail === true
-    const { moved, invitation, institution } = yield* administrator(yield* runOf('admin'), slug, {
+    const { moved, invitation, tenant } = yield* administrator(yield* runOf('admin'), slug, {
       email: values.email,
       mail: mail ? defaultLocale : undefined,
     })
@@ -285,7 +285,7 @@ export const appointing = command(
         `the system account of ${slug} is ${invitation.email} now; whoever had it is signed out and has no password any more`,
       )
     yield* invited(invitation, mail)
-    if (!institution.enabled)
+    if (!tenant.enabled)
       yield* say(
         `${slug} is closed: the link works once it is open, with: qualy tenant enable ${slug}`,
       )
@@ -314,23 +314,19 @@ export const setting = command(
     if (Object.keys(values).length === 0) return yield* usageError('set what?', usage)
     if (values.listed && values.hidden)
       return yield* usageError('--listed or --hidden, not both', usage)
-    const { institution, changes, signedOut, namesakes } = yield* change(
-      yield* runOf('set'),
-      slug,
-      {
-        name: values.name,
-        slug: values.slug,
-        expiresAt: yield* expiryFrom(values.expires, usage),
-        listed: values.listed ? true : values.hidden ? false : undefined,
-        limits: yield* limitsFrom(limits.meters, values, usage),
-      },
-    )
+    const { tenant, changes, signedOut, namesakes } = yield* change(yield* runOf('set'), slug, {
+      name: values.name,
+      slug: values.slug,
+      expiresAt: yield* expiryFrom(values.expires, usage),
+      listed: values.listed ? true : values.hidden ? false : undefined,
+      limits: yield* limitsFrom(limits.meters, values, usage),
+    })
     if (changes.length === 0) return yield* say(`${slug} is like that already`)
     yield* say(
       ...inColumns(changes.map(({ what, from, to }) => [what, `${from} -> ${to}`])),
       ...sameName(namesakes),
     )
-    if (institution.slug !== slug)
+    if (tenant.slug !== slug)
       yield* say(
         `everybody signs in once more at the new address (${signedOut} session(s) ended); sign-in through another server has to be told of it there`,
       )

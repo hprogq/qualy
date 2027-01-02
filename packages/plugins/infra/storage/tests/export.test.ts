@@ -12,7 +12,7 @@ import { memoryBackend, ok, run, tagOf } from './support/harness.ts'
 
 const LAW = { id: randomUUID(), slug: 'law', name: 'Law' }
 
-/** the command as it is typed, in a deployment with one institution */
+/** the command as it is typed, in a deployment with one tenant */
 const exportFiles = (...args: readonly string[]) =>
   command({ args }).pipe(Effect.provide(placesOf([LAW])))
 
@@ -68,7 +68,7 @@ describe.runIf(postgresAvailable)('direct attachment backup', () => {
     expect(open).not.toHaveBeenCalled()
   })
 
-  it('exports what one institution has, by its slug, and refuses one there is none of', async () => {
+  it('exports what one tenant has, by its slug, and refuses one there is none of', async () => {
     const backend = memoryBackend('memory')
     const ofLaw = ok(await upload(backend, LAW.id))
     ok(await upload(backend))

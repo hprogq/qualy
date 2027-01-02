@@ -11,7 +11,7 @@
     "./identity-key": "./src/identity-key.ts",
     "./device": "./src/device.ts",
     "./recent-method": "./src/recent-method.ts",
-    "./recent-institution": "./src/recent-institution.ts",
+    "./recent-tenant": "./src/recent-tenant.ts",
     "./live": "./src/live.ts",
     "./login": "./src/login.ts",
     "./login-icons": "./src/login-icons.ts",

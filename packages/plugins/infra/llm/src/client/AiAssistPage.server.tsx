@@ -7,7 +7,7 @@ import { OverviewWaiting } from './overview/OverviewWaiting.tsx'
 import { changesRead, exemptedRead, zoned } from './reads.ts'
 import { AGREEMENT, CHANGES, PEOPLE } from './stage.ts'
 
-// The institution's AI settings as a server draws them
+// The tenant's AI settings as a server draws them
 // (docs/adr/0012-rsc-data-mode.md): how it stands, and whatever the page that
 // is open shows beside that, read as the page reads it. So it never opens on
 // one state and settles into another.

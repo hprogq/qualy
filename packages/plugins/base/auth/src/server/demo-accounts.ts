@@ -12,7 +12,7 @@ import { normalizeEmail } from '@qualy/auth-contract/email'
 // neither behaviour.
 
 export interface DemoAccount {
-  /** the institution it is an account of, by its slug */
+  /** the tenant it is an account of, by its slug */
   readonly tenant: string
   readonly email: string
   readonly password: string
@@ -21,7 +21,7 @@ export interface DemoAccount {
 }
 
 export const DEMO_ACCOUNTS_MALFORMED =
-  'QUALY_DEMO_ACCOUNTS must be a JSON array of objects with a string tenant, email, password and label; the tenant is the slug of the institution the account is in'
+  'QUALY_DEMO_ACCOUNTS must be a JSON array of objects with a string tenant, email, password and label; tenant is the slug of the one the account is in'
 
 /** the accounts named in the environment, or undefined when the value is not that shape */
 export const parseDemoAccounts = (raw: string): readonly DemoAccount[] | undefined => {
@@ -53,11 +53,11 @@ export const parseDemoAccounts = (raw: string): readonly DemoAccount[] | undefin
   return accounts
 }
 
-/** the ones an institution hands out */
+/** the ones a tenant hands out */
 export const demoAccountsOf = (accounts: readonly DemoAccount[] | undefined, tenant: string) =>
   (accounts ?? []).filter((account) => account.tenant === tenant)
 
-/** whether this address is one of the frozen accounts of this institution */
+/** whether this address is one of the frozen accounts of this tenant */
 export const isDemoAccount = (
   accounts: readonly DemoAccount[] | undefined,
   tenant: string,

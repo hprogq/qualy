@@ -42,7 +42,7 @@ export const accessReadingOf = (
     return (yield* rbac.listPermissions()).flatMap(({ code, name, group, target }) => {
       const from = held.filter(
         ({ roleId, orgNodeId }) =>
-          // one of the whole institution only ever comes from a role held for all of it
+          // one of the whole tenant only ever comes from a role held for all of it
           carried.get(roleId)?.has(code) === true && (target === 'org-node' || orgNodeId === null),
       )
       return from.length === 0
@@ -142,7 +142,7 @@ export const accessReadingOf = (
         yield* rbac.require(as, 'iam.authorization.inspect')
         const found = yield* withDb(diagnostics.explain(as.tenantId, userId, unitId))
         // Of no unit in particular a diagnosis has only what is held for the
-        // whole institution. What they hold at units is told as well, with where.
+        // whole tenant. What they hold at units is told as well, with where.
         if (unitId === undefined) return yield* everythingOf(as.tenantId, userId)
         return found.map(({ code, name, group, sources }) => ({
           code,

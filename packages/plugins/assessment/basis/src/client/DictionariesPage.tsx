@@ -53,7 +53,7 @@ import {
 } from './library/reads.ts'
 import * as m from '#messages'
 
-// The lists an institution looks things up in: those in force by the unit
+// The lists a tenant looks things up in: those in force by the unit
 // that keeps them, and those nobody has published yet.
 
 const styles = stylex.create({

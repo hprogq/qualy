@@ -23,7 +23,7 @@ export interface CharterLine {
   readonly upcoming: boolean
   /** something of it is changed and not published; said to its keepers alone */
   readonly revising: boolean
-  /** how many clauses an institution counts in it */
+  /** how many clauses a tenant counts in it */
   readonly clauses: number
   readonly uses: number
   /** when what is in force was published */
@@ -171,7 +171,7 @@ const comingTo = (
     .$if(offered, (q) => q.where(offeredOnly(scope)))
 
 /**
- * How many clauses an institution counts in each of these editions: those with
+ * How many clauses a tenant counts in each of these editions: those with
  * a number that stand in no other clause, or all that stand in none where
  * nobody numbered any. Nothing in a clause is a section, so one stands in
  * another where one before it in the same section stands further out.

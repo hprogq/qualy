@@ -232,7 +232,7 @@ export const makeImporting = ({
       const opened = yield* openedWhole(documents, bytes)
       const pages = pagesIn(opened)
       const pictures = pages?.filter(({ unread }) => unread === true).length ?? 0
-      // pages that are pictures are read by models, where the institution has any
+      // pages that are pictures are read by models, where the tenant has any
       const scanned = pictures > 0 && (yield* withDb(assisted(as.tenantId)))
       const tables = scanned ? [] : tablesIn(opened)
       if (typeof tables === 'string') {

@@ -16,7 +16,7 @@ import { grid } from './grid.ts'
 import { Plug } from './Plug.tsx'
 import * as m from '#messages'
 
-// AI for the whole institution at a glance: what is opened and who works for
+// AI for the whole tenant at a glance: what is opened and who works for
 // it, how much it is used, and what was agreed to. Before it is turned on it
 // says instead what it would do and what it takes.
 
@@ -257,11 +257,7 @@ export function OverviewSheet({
               {spent !== null && run !== null ? (
                 operatorCell
               ) : (
-                <Cell
-                  side="right"
-                  name={m.institution_title()}
-                  tools={link(m.institution_edit(), onEdit)}
-                >
+                <Cell side="right" name={m.tenant_title()} tools={link(m.tenant_edit(), onEdit)}>
                   <FactList
                     of={[
                       [m.field_legalName(), details?.legalName],

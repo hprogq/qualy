@@ -435,7 +435,7 @@ export default function RolesPage() {
       queries.invalidateQueries({ queryKey: ['audit'] }),
     ])
   const failed = rules.isError ? rules : permissions
-  // one order wherever they are listed: the ones of the whole institution first
+  // one order wherever they are listed: the ones of the whole tenant first
   const ordered = useMemo(
     () =>
       rules.data && {

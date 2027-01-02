@@ -36,7 +36,7 @@ const submitted = (f: Seeded, g: { item: { id: string } }, participantId: string
     return { entryId: entry.id, instanceId: sent.currentReviewInstanceId! }
   })
 
-// What the institution decided, kept as its own fact.
+// What the tenant decided, kept as its own fact.
 //
 // Today every question asks for nothing, so every determination is the empty
 // one - and that is the point: the whole path has to be exercised while it

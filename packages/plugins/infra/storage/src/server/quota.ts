@@ -31,7 +31,7 @@ export interface Admission {
   readonly now: number
 }
 
-/** what is weighed, by the names a limit of an institution's own would be given under */
+/** what is weighed, by the names a limit of a tenant's own would be given under */
 export const TENANT_BYTES = 'storage.tenant'
 export const OWNER_BYTES = 'storage.owner'
 export const PERSONAL_BYTES = 'storage.personal'
@@ -43,7 +43,7 @@ const personalRoomOf = (limits: StorageLimits) => ({
   period: null,
 })
 
-/** the same two as somebody who looks after the institutions sees them */
+/** the same two as somebody who looks after the tenants sees them */
 export const tenantMeter = Effect.gen(function* () {
   const { limits } = yield* StorageConfig
   const withDb = yield* withDatabase
@@ -84,7 +84,7 @@ const ownRoom = (holder: Required<Holder>, usage: Usage, bytes: bigint, limits: 
       return yield* refuse('owner-quota-exceeded')
   })
 
-/** there is room in the institution as a whole, and how much that is in all */
+/** there is room in the tenant as a whole, and how much that is in all */
 const tenantRoom = (tenantId: string, usage: Usage, bytes: bigint, limits: StorageLimits) =>
   Effect.gen(function* () {
     const all = yield* allowanceOf(TENANT_BYTES, { tenantId }, tenantRoomOf(limits))

@@ -29,18 +29,8 @@ import { overviewFirstScreen } from './rsc/overview-screen.ts'
 import { acceptPagesAhead } from './rsc/pages-ahead.ts'
 import { hydrated, signedInContext } from './rsc/reader.ts'
 import { cancellation, cookies, publicAssetNames, refusals } from './rsc/requests.ts'
-import {
-  accounts,
-  apiPort,
-  check,
-  dist,
-  entrance,
-  institution,
-  results,
-  site,
-  step,
-} from './rsc/run.ts'
-import { choosingAnInstitution } from './rsc/institutions.ts'
+import { accounts, apiPort, check, dist, entrance, tenant, results, site, step } from './rsc/run.ts'
+import { choosingATenant } from './rsc/tenants.ts'
 import { changedHands, loginMethodsUnread, ownSessionChanges, sessionWent } from './rsc/sessions.ts'
 import {
   askedFirst,
@@ -91,7 +81,7 @@ const checks = async () => {
     args: ['--disable-features=OverlayScrollbar'],
   }))
   await step('the sign-in page', () => underPolicy(browser))
-  await step('choosing an institution', () => choosingAnInstitution(browser))
+  await step('choosing a tenant', () => choosingATenant(browser))
   await step('the ways in unread', () => loginMethodsUnread(browser))
   await step('another session', () => changedHands(browser))
   await step('signing in and out', () => ownSessionChanges(browser))
@@ -451,7 +441,7 @@ try {
     // its own mode, whatever this process runs react as
     env: {
       DATABASE_URL: scratch.url,
-      QUALY_TENANT: institution,
+      QUALY_TENANT: tenant,
       QUALY_PUBLIC_URL: entrance,
       // the host in front says which name its reader came to
       QUALY_TRUSTED_PROXIES: '127.0.0.1',

@@ -8,7 +8,7 @@
 // value that ends up in a log.
 
 export type LlmRefusedReason =
-  /** the institution has not opened the ability, or has closed it */
+  /** the tenant has not opened the ability, or has closed it */
   | 'tenant-disabled'
   /** it was opened under terms that no longer describe what this deployment would send */
   | 'needs-confirmation'
@@ -75,7 +75,7 @@ export type LlmFailureKind =
 
 /**
  * The model answered, and the answer was thrown away: what the call was made
- * under - the institution's setting, or the basis for the data in it - stopped
+ * under - the tenant's setting, or the basis for the data in it - stopped
  * holding while the call was out. It is charged and on record like any other.
  */
 export class LlmResultDiscarded extends Error {

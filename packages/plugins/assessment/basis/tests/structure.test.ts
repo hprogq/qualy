@@ -4,7 +4,7 @@ import type { SourceLine } from '../src/structure/lines.ts'
 import { hanNumber, numeralsAt, romanNumber } from '../src/structure/numerals.ts'
 
 // What a file is made of, found from the file alone: rule books, handbooks,
-// notices and talk of every kind of institution, in several languages, each
+// notices and talk of every kind of tenant, in several languages, each
 // numbered as whoever wrote it liked. Nothing in the finder knows any of
 // these ways of writing.
 

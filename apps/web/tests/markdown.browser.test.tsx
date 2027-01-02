@@ -154,7 +154,7 @@ describe('a document in Markdown', () => {
       'Version: 1',
       '## 1. Scope',
       '1.1 The following **terms** apply:',
-      '（1）**Institution**: whoever runs it.',
+      '（1）**Tenant**: whoever runs it.',
       'It may also be the operator.',
       '1.2 Nothing else applies.',
       'Not even this.',
@@ -181,15 +181,15 @@ describe('a document in Markdown', () => {
     expect(lines.map((p) => p.textContent)).toEqual([
       'Version: 1',
       '1.1 The following terms apply:',
-      '（1）Institution: whoever runs it.',
+      '（1）Tenant: whoever runs it.',
       'It may also be the operator.',
       '1.2 Nothing else applies.',
       'Not even this.',
     ])
     // a paragraph without a number stands under the words it continues
-    expect(start('It may also')).toBe(start('Institution'))
+    expect(start('It may also')).toBe(start('Tenant'))
     expect(start('Not even')).toBe(start('Nothing else'))
-    expect(start('Institution')).toBeGreaterThan(start('Nothing else'))
+    expect(start('Tenant')).toBeGreaterThan(start('Nothing else'))
     expect(root.querySelector('th')?.getAttribute('scope')).toBe('row')
     expect(root.querySelectorAll('tr')).toHaveLength(1)
   })

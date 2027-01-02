@@ -43,7 +43,7 @@ function expectThat(holds: boolean, what: string, detail: string): asserts holds
   if (!holds) throw new ChainBroke(`${what}: ${detail}`)
 }
 
-/** where a deployment answers, and the name its institution is asked for by */
+/** where a deployment answers, and the name its tenant is asked for by */
 export interface Reached {
   readonly base: string
   readonly host: string

@@ -4,7 +4,7 @@ import { Share } from '../Share.tsx'
 import type { Stage } from '../stage.ts'
 import * as m from '#messages'
 
-/** what the institution has used of its own */
+/** what the tenant has used of its own */
 export function Budget({ budget, stage }: { budget: UseView['budget'] | undefined; stage: Stage }) {
   const when = useWhen()
   return (

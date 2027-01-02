@@ -109,15 +109,15 @@ const plugin = Plugin.define(
     categories: Object.values(authTermCategories),
     settings: Object.values(authTermDefinitions),
   }),
-  // the deployment's own address, which is no institution's: where one says
+  // the deployment's own address, which is no tenant's: where one says
   // which is theirs, and goes on to sign in there
   Ui.page({
-    id: 'auth/institutions',
+    id: 'auth/tenants',
     path: '/',
-    component: Ui.react('./client/InstitutionsPage'),
+    component: Ui.react('./client/TenantsPage'),
     layout: BLANK_SHELL,
     visibility: ENTRANCE,
-    title: text(m.institutions_title),
+    title: text(m.tenants_title),
   }),
   Ui.page({
     // the page the browser sends an anonymous visitor to sign in at, by id

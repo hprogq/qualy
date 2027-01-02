@@ -1,21 +1,21 @@
 import { Config, Effect, Option } from 'effect'
 import { isIP } from 'node:net'
 
-// How this deployment is reached, and which institution an address is one of.
+// How this deployment is reached, and which tenant an address is one of.
 //
-// Every institution has an address of its own, its slug in front of the
+// Every tenant has an address of its own, its slug in front of the
 // deployment's: QUALY_PUBLIC_URL is https://qualy.example.edu, and the
-// institution `law` is at https://law.qualy.example.edu. The deployment's own
+// tenant `law` is at https://law.qualy.example.edu. The deployment's own
 // address belongs to none of them: it is the way in to all of them, where
 // somebody says which is theirs.
 //
 // An IP address names nobody - a phone that tries a development machine has
 // nothing else to go by - so whoever runs such a process says which
-// institution it is then (QUALY_TENANT), and nowhere is the answer where
+// tenant it is then (QUALY_TENANT), and nowhere is the answer where
 // nobody did. Nothing else has a default either: an address that is not one of
 // these leads nowhere.
 //
-// Whether an institution of that name exists is not known here. One that one
+// Whether a tenant of that name exists is not known here. One that one
 // day brings a domain of its own would be looked up by it where this answers
 // "nowhere", and nothing behind this would have to change for it.
 //
@@ -24,13 +24,13 @@ import { isIP } from 'node:net'
 export interface Addresses {
   /** the deployment's own, an origin with nothing after it */
   readonly base: URL
-  /** the institution whoever goes by an IP address is at, where one is named */
+  /** the tenant whoever goes by an IP address is at, where one is named */
   readonly atIp?: string | undefined
 }
 
 export type Addressed =
-  | { readonly kind: 'institution'; readonly slug: string }
-  /** the deployment's own address, where the institutions are to be chosen from */
+  | { readonly kind: 'tenant'; readonly slug: string }
+  /** the deployment's own address, where the tenants are to be chosen from */
   | { readonly kind: 'entrance' }
   /** no address of this deployment */
   | { readonly kind: 'nowhere' }
@@ -58,16 +58,16 @@ const hostnameOf = (host: string): string | undefined => {
 export const addressedAt = ({ base, atIp }: Addresses, host: string | undefined): Addressed => {
   const name = host === undefined ? undefined : hostnameOf(host)
   if (name === undefined || name === '') return NOWHERE
-  if (isIP(name) !== 0) return atIp === undefined ? NOWHERE : { kind: 'institution', slug: atIp }
+  if (isIP(name) !== 0) return atIp === undefined ? NOWHERE : { kind: 'tenant', slug: atIp }
   const own = hostnameOf(base.host)
   if (name === own) return ENTRANCE
   const slug = name.endsWith(`.${own}`) ? name.slice(0, -`.${own}`.length) : undefined
-  return slug !== undefined && isSlug(slug) ? { kind: 'institution', slug } : NOWHERE
+  return slug !== undefined && isSlug(slug) ? { kind: 'tenant', slug } : NOWHERE
 }
 
 /**
- * The address an institution is reached at. A deployment that is itself only
- * an IP address has no names to put before it: it is the one institution's
+ * The address a tenant is reached at. A deployment that is itself only
+ * an IP address has no names to put before it: it is the one tenant's
  * that is named for it, and there is no address for any other.
  */
 export const addressOf = ({ base, atIp }: Addresses, slug: string): URL | undefined => {
@@ -88,10 +88,10 @@ export const PUBLIC_URL_INSECURE =
   'QUALY_PUBLIC_URL must be https in production: a sign-in redirected back over http is one anybody on the path can take'
 
 export const PUBLIC_URL_REQUIRED =
-  'QUALY_PUBLIC_URL must be set in production: every institution is reached at an address beneath it, and every link the product mails and every sign-in sent back from another server is addressed with it'
+  'QUALY_PUBLIC_URL must be set in production: every tenant is reached at an address beneath it, and every link the product mails and every sign-in sent back from another server is addressed with it'
 
 export const TENANT_MALFORMED =
-  'QUALY_TENANT names the institution somebody is at who comes by an IP address: lowercase letters, digits and hyphens, such as law'
+  'QUALY_TENANT names the tenant somebody is at who comes by an IP address: lowercase letters, digits and hyphens, such as law'
 
 /**
  * An origin and nothing else: no path, no query, no fragment, no credentials.

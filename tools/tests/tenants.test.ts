@@ -5,11 +5,11 @@ import { describe, expect, it } from 'vitest'
 import type { PluginDescriptor } from '@qualy/plugin-kit'
 import { walkFiles, walkSources } from '../lib/walk.ts'
 
-// Many institutions in one deployment, each its own.
+// Many tenants in one deployment, each its own.
 //
 // What is checked here is what no single plugin's suite can see: that a limit
 // somebody was given reaches everybody who holds them to it, and that nothing
-// anywhere takes one institution for granted.
+// anywhere takes one tenant for granted.
 
 const root = path.resolve(import.meta.dirname, '../..')
 
@@ -25,7 +25,7 @@ const plugins = fs
 
 describe('limits', () => {
   // Asked where nobody answers, the deployment's own amount is the answer: a
-  // plugin built beneath the one that keeps the limits of institutions would
+  // plugin built beneath the one that keeps the limits of tenants would
   // never hold anybody to them, and say nothing.
   it('are asked of the plugin that keeps them, by everybody who holds somebody to one', async () => {
     const asking = plugins.filter((dir) =>
@@ -45,18 +45,18 @@ describe('limits', () => {
   })
 })
 
-// Which institution is meant comes from the address somebody came to, from
+// Which tenant is meant comes from the address somebody came to, from
 // their session, or from whoever typed a command. While a deployment had only
 // one, code could take it for granted and be right every time; with two it
 // would show one of them what is the other's, and no suite with a single
-// institution in it would notice.
-describe('an institution', () => {
+// tenant in it would notice.
+describe('a tenant', () => {
   const relative = (file: string) => path.relative(root, file)
   const trees = ['apps', 'packages', 'tools', 'deploy', 'ops', '.github'].map((tree) =>
     path.join(root, tree),
   )
 
-  /** the ones that mean every institution there is, and what for */
+  /** the ones that mean every tenant there is, and what for */
   const EVERY: Readonly<Record<string, string>> = {
     'packages/plugins/base/auth/src/server/tenancy.ts':
       'the list of them the chooser shows, and the open ones the boot looks after',

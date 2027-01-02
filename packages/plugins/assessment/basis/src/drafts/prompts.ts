@@ -1,7 +1,7 @@
 import type { PromptOf } from '../charters/prompts.ts'
 
 // The questions that make drafts, word for word. {words} in braces are what an
-// institution calls things; nothing else of anybody's rules is in them.
+// tenant calls things; nothing else of anybody's rules is in them.
 
 /** passages nobody numbered, put in order for somebody to confirm one by one */
 export const TIDY: PromptOf = {

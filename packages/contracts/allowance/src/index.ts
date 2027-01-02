@@ -1,6 +1,6 @@
 import { Context, Effect } from 'effect'
 
-// How much of something an institution, or one person in it, may have.
+// How much of something a tenant, or one person in it, may have.
 //
 // Three things are kept apart. How much was used is known to whoever keeps
 // the thing: storage weighs its files, the gateway adds up its calls. How
@@ -8,7 +8,7 @@ import { Context, Effect } from 'effect'
 // sold, and to whom, is known to neither.
 //
 // What the deployment configured is allowed to everybody, unless a plugin
-// that gives institutions limits of their own says otherwise: it provides
+// that gives tenants limits of their own says otherwise: it provides
 // `Allowances`, and whoever holds somebody to a limit is built above it. None
 // of them may read its configuration past this. What there is to be held to,
 // and how much of it is used, is declared beside this (`./plugin.ts`).
@@ -27,7 +27,7 @@ export interface Allowance {
   readonly period: Period | null
 }
 
-/** whose it is: an institution's as a whole, or one person's in it */
+/** whose it is: a tenant's as a whole, or one person's in it */
 export interface Holder {
   readonly tenantId: string
   readonly userId?: string
@@ -51,10 +51,10 @@ export const Allowances = Context.Reference<AllowancesShape>(
   },
 )
 
-/** whose an amount is: the institution's as a whole, or the same for each person of it */
+/** whose an amount is: the tenant's as a whole, or the same for each person of it */
 export type Held = 'tenant' | 'person'
 
-/** what an institution was given of its own, where the deployment says something else */
+/** what a tenant was given of its own, where the deployment says something else */
 export interface OwnLimit {
   readonly meter: string
   readonly of: Held
@@ -63,7 +63,7 @@ export interface OwnLimit {
   readonly from: Date | null
 }
 
-/** what the deployment allows, where an institution was given something else */
+/** what the deployment allows, where a tenant was given something else */
 export const ownOver = (
   configured: Allowance,
   own: Pick<OwnLimit, 'amount' | 'from'> | undefined,
@@ -76,14 +76,14 @@ export const ownOver = (
 })
 
 /**
- * The same limits from the side of whoever looks after the institutions.
+ * The same limits from the side of whoever looks after the tenants.
  * Everything here runs in the caller's transaction, where there is one.
  */
 export class OwnLimits extends Context.Service<
   OwnLimits,
   {
     readonly list: (tenantId: string) => Effect.Effect<readonly OwnLimit[]>
-    /** gives an institution an amount of its own; null goes back to the deployment's */
+    /** gives a tenant an amount of its own; null goes back to the deployment's */
     readonly give: (
       tenantId: string,
       meter: Pick<OwnLimit, 'meter' | 'of'>,

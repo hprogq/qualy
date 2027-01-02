@@ -20,8 +20,8 @@ import { SELECTION_NAME } from '../demo/seed/selection/rules.ts'
 //
 // The baseline is `pnpm demo:seed` + `demo:snapshot` output (data/, not in
 // git); the passwords are this stack's own and fixed, so a journey can sign
-// in. Its institution is reached at its own name beneath localhost, as one is
-// in a real deployment; a baseline from before institutions had addresses
+// in. Its tenant is reached at its own name beneath localhost, as one is
+// in a real deployment; a baseline from before tenants had addresses
 // holds it as `default`, which --tenant says. `up` writes
 // .qualy/e2e/stack.json with the address and the accounts; the journeys read
 // it (vitest.e2e.config.ts).

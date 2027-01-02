@@ -71,7 +71,7 @@ export const appApiGroup = HttpApiGroup.make('app').add(
       // this manifest cannot place is taken - to sign in first, or as a page
       // this identity cannot open - and nothing about what it may see
       viewer: Schema.Literals(['anonymous', 'authenticated']),
-      // Where the address leads, when that is not into an institution: to the
+      // Where the address leads, when that is not into a tenant: to the
       // way in to all of them, or nowhere, and then where the way in is.
       elsewhere: Schema.optional(
         Schema.Union([

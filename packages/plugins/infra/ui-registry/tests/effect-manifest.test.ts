@@ -228,7 +228,7 @@ beforeAll(async () => {
         Layer.succeed(Places, {
           here: Effect.die(new Error('asked where a session is')),
           addressOf: () => undefined,
-          institutions: Effect.succeed([]),
+          tenants: Effect.succeed([]),
         }),
       ),
     ),
@@ -242,7 +242,7 @@ afterAll(async () => {
   await Effect.runPromise(Scope.close(scope, Exit.void))
 })
 
-describe('what an institution opens to everybody', () => {
+describe('what a tenant opens to everybody', () => {
   it('is shown to whoever it lets in, and asked about only for whoever holds nothing', async () => {
     const asks: string[] = []
     const pages = (who: Principal | undefined, held: readonly string[], open: boolean) =>
@@ -288,7 +288,7 @@ describe('what an institution opens to everybody', () => {
   })
 })
 
-describe('an address that is no institution’s', () => {
+describe('an address that is no tenant’s', () => {
   const doorway = defineSurfaces({
     pages: [
       {
@@ -306,13 +306,13 @@ describe('an address that is no institution’s', () => {
     return { who, elsewhere, pages: pages.map(({ id }) => id) }
   }
 
-  it('shows the way in and nothing of any institution, and an institution shows no way in', async () => {
+  it('shows the way in and nothing of any tenant, and a tenant shows no way in', async () => {
     expect(await shown(undefined, [], { kind: 'entrance' })).toEqual({
       who: 'anonymous',
       elsewhere: { kind: 'entrance' },
       pages: ['test/doorway'],
     })
-    const law = { kind: 'institution', id: 't', slug: 'law', name: 'Law' } as const
+    const law = { kind: 'tenant', id: 't', slug: 'law', name: 'Law' } as const
     expect(await shown(undefined, [], law)).toEqual({
       who: 'anonymous',
       elsewhere: undefined,

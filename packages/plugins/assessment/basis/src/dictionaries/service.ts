@@ -23,7 +23,7 @@ import { makeSources, type SourceMethods } from './sources.ts'
 import { makeViewing, type ViewingMethods } from './viewing.ts'
 
 /**
- * The dictionaries of an institution, for whoever keeps them, whoever runs a
+ * The dictionaries of a tenant, for whoever keeps them, whoever runs a
  * round, and whatever looks something up in one.
  */
 export class Dictionaries extends Context.Service<

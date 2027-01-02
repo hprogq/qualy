@@ -14,7 +14,7 @@ import AttentionBadge from '../src/client/AttentionBadge.tsx'
 import StageFigure from '../src/client/StageFigure.tsx'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
-// The institution's AI settings (§32.111): what is open and who works for it,
+// The tenant's AI settings (§32.111): what is open and who works for it,
 // each ability on a page of its own, the agreement and every change. Nothing
 // is confirmed that was not on the screen, and terms that have not moved are
 // not read again.
@@ -240,7 +240,7 @@ describe('turning AI on for the first time', () => {
     await page.getByRole('textbox', { name: '机构全称' }).fill(details.legalName)
     await page.getByRole('textbox', { name: '责任部门' }).fill(details.department)
     await page.getByRole('textbox', { name: '公开联系方式' }).fill(details.contact)
-    // no agreement is shown for an institution that opens nothing
+    // no agreement is shown for a tenant that opens nothing
     await expect.element(dialog().getByText(/选择要开通的能力/)).toBeVisible()
     expect(preview).not.toHaveBeenCalled()
     await dialog().getByRole('checkbox', { name: '会议室预订' }).click()
@@ -298,7 +298,7 @@ describe('turning AI on for the first time', () => {
   })
 })
 
-describe('the overview of an institution that uses AI', () => {
+describe('the overview of a tenant that uses AI', () => {
   it('runs a wire from what is open to who works for it, and tells how much it is used', async () => {
     await show(view())
     await expect.element(page.getByTestId('ai-state')).toMatchTextContent('已启用')
@@ -381,7 +381,7 @@ describe('the overview of an institution that uses AI', () => {
     await expect.element(page.getByTestId('ai-spent')).toBeVisible()
     await expect.element(page.getByText(/12月29日起逐步恢复/)).toBeVisible()
     expect(stands()['test.rooms']).toBe('due')
-    // who may raise it stands where the institution itself does otherwise
+    // who may raise it stands where the tenant itself does otherwise
     await expect.element(page.getByText(operator.contact)).toBeVisible()
   })
 
@@ -406,7 +406,7 @@ describe('the overview of an institution that uses AI', () => {
     await expect.element(page.getByText(/尚未开通任何能力/)).toBeVisible()
   })
 
-  it('corrects who the institution is while it is off as well', async () => {
+  it('corrects who the tenant is while it is off as well', async () => {
     const change = vi.fn(() => Effect.succeed(answer('')))
     await show(
       view({

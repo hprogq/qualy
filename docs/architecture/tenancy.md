@@ -11,7 +11,7 @@
 | IP 地址                     | `QUALY_TENANT` 写明的机构；没有设置时 404                                       |
 | 其他域名                    | 404                                                                             |
 
-- **没有默认机构，也没有“第一个机构”。** 代码、命令、脚本和测试都要写明是哪一个，由 `tools/tests/institutions.test.ts` 检查。
+- **没有默认机构，也没有“第一个机构”。** 代码、命令、脚本和测试都要写明是哪一个，由 `tools/tests/tenants.test.ts` 检查。
 - 健康检查和 `/__qualy/release` 不属于任何机构，在任何地址都能访问。部署脚本依靠它们判断服务是否就绪。
 - 地址只在一处解析：`@qualy/api-kit/address` 的 `addressedAt`。结果放在每个请求的 `RequestContext.addressed` 中，登录、页面、实时通道和服务端渲染都读它，不再各自读取 Host。反向代理转发的域名只有在代理受信任时才采用。
 - 以后要支持机构自己的域名，在 `addressedAt` 答“不是本站地址”的地方按域名查找即可，后面的代码都不用改。

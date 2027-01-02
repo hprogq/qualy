@@ -95,7 +95,7 @@ export interface ListedRound {
  *
  * All of them, not a page: which of them come first is told by where each
  * stands in its plan and by what waits in it, and neither is a column. There
- * are as many as an institution has ever run and lets this person see.
+ * are as many as a tenant has ever run and lets this person see.
  */
 export const roundsVisibleTo = (
   tenantId: string,

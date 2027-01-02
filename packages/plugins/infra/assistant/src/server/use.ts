@@ -3,7 +3,7 @@ import { sql } from 'kysely'
 import type { AiService } from '@qualy/plugin-llm/plugin'
 import { db } from './db.ts'
 
-// What an institution has used the assistant for, in numbers: how often
+// What a tenant has used the assistant for, in numbers: how often
 // somebody asked for something, how many people did, which abilities took part
 // in answering, and what was done with them.
 //

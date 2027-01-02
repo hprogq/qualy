@@ -12,10 +12,10 @@ import type { TaskStanding } from './task.ts'
 export const db = Db.scope([...entities] as const)
 
 /**
- * Whether the institution the work is for is closed, or its time is over.
+ * Whether the tenant the work is for is closed, or its time is over.
  *
  * Nothing is done for it then, and nothing is lost: what waits is taken up
- * once it is open again. Work for no institution there is goes on, and finds
+ * once it is open again. Work for no tenant there is goes on, and finds
  * out by looking that there is nothing left to do.
  */
 const closed = (tenantId: Expression<unknown>, now: Date) =>
@@ -381,7 +381,7 @@ export const sweepTasks = (input: { now: Date; doneBefore: Date; failedBefore: D
 export interface KindStanding {
   readonly kind: string
   readonly waiting: number
-  /** of those, the ones that wait for their institution to be open again */
+  /** of those, the ones that wait for their tenant to be open again */
   readonly held: number
   /** and the others whose time has come */
   readonly due: number
@@ -393,7 +393,7 @@ export interface KindStanding {
   readonly reasons: readonly { readonly reason: string; readonly count: number }[]
 }
 
-/** what every kind of work looks like now, in all institutions or in one */
+/** what every kind of work looks like now, in all tenants or in one */
 export const overview = (now: Date, tenantId?: string) =>
   Effect.gen(function* () {
     const held = sql<boolean>`state = 'waiting' and ${closed(sql.ref('tenant_id'), now)}`

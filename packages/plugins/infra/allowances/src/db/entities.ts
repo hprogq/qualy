@@ -1,9 +1,9 @@
 import { defineEntity } from '@mikro-orm/core'
 
-// What an institution was given of its own, a row for each limit.
+// What a tenant was given of its own, a row for each limit.
 //
 // There is no row where the deployment's amount holds and nothing was begun
-// anew, which is how most institutions are. What a limit is called and what it
+// anew, which is how most tenants are. What a limit is called and what it
 // counts belongs to the plugin that holds somebody to it; here it is a name.
 
 const p = defineEntity.properties
@@ -14,7 +14,7 @@ export const TenantAllowance = defineEntity({
   properties: {
     tenantId: p.uuid().primary(),
     meter: p.string().length(63).primary(),
-    /** whose it is: the institution's as a whole, or the same for each person of it */
+    /** whose it is: the tenant's as a whole, or the same for each person of it */
     heldBy: p.string().length(15).primary(),
     /** in the unit of the meter; null where only the counting began anew */
     amount: p.bigint().nullable(),
@@ -32,7 +32,7 @@ export const TenantAllowance = defineEntity({
   ],
 })
 
-/** the institution's table belongs to another plugin, whose entity this one need not know */
+/** the tenant's table belongs to another plugin, whose entity this one need not know */
 export const foreignKeys = [
   `alter table tenant_allowances add constraint fk_tenant_allowances_tenant
      foreign key (tenant_id) references tenants (id) on delete cascade`,

@@ -616,7 +616,7 @@ export const askedFirst = async (browser: Browser) => {
     }
     return (await response.json()) as Answer
   }
-  // the institution opens something everybody in it is asked about
+  // the tenant opens something everybody in it is asked about
   const opening = {
     kind: 'enable',
     capabilities: ['assessment.check'],

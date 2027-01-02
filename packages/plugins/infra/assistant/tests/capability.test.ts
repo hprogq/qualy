@@ -79,7 +79,7 @@ describe('an ability of the assistant', () => {
         { id: 'rooms.booking.invite', reach: 'shared' },
       ],
     })
-    // the guide and the words are the assistant's; no institution is asked about them
+    // the guide and the words are the assistant's; no tenant is asked about them
     expect(declared).not.toHaveProperty('guide')
     expect(declared).not.toHaveProperty('objects')
     // whether somebody is asked each time follows from what the operation does

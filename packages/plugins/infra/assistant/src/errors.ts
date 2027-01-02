@@ -23,7 +23,7 @@ export const FILE_REFUSALS = [
   /** no more room in their own space, or put there within so many days */
   'space-full',
   'uploads-exceeded',
-  /** none in the institution's */
+  /** none in the tenant's */
   'tenant-full',
   /** it asks for a password */
   'locked',

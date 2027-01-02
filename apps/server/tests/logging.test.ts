@@ -127,7 +127,7 @@ describe('logging settings', () => {
                 traceId: undefined,
                 sessionId: undefined,
                 publicHost: undefined,
-                addressed: { kind: 'institution', slug: 'law' },
+                addressed: { kind: 'tenant', slug: 'law' },
                 publicOrigin: undefined,
                 bindSession: () => Effect.void,
                 endpoint: undefined,

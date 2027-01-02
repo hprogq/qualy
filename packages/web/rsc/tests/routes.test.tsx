@@ -147,19 +147,19 @@ describe('server-owned plugin route assembly', () => {
   }
 
   it('leaves a page at the origin where it is, and finds nothing else at the way in', async () => {
-    const doorway = page('auth/institutions', '/', 'blank/v1')
+    const doorway = page('auth/tenants', '/', 'blank/v1')
     const tree = routes({
       ...manifest([doorway], ['blank/v1'], 'anonymous'),
       elsewhere: { kind: 'entrance' },
     })
-    expect(last(tree, '/').id).toBe('page:auth/institutions')
+    expect(last(tree, '/').id).toBe('page:auth/tenants')
     expect(await statusOf(tree, '/')).toBe(200)
     const element = draw(last(tree, '/login').Component) as ReactElement<{ homePath?: string }>
     expect([element.type, element.props.homePath]).toEqual([frames.NotFound, '/'])
     expect(await statusOf(tree, '/login')).toBe(404)
   })
 
-  it('answers every address of an institution that is not there with the way to the others', async () => {
+  it('answers every address of a tenant that is not there with the way to the others', async () => {
     const entrance = 'https://qualy.example.edu'
     const tree = routes({
       ...manifest([], [], 'anonymous'),

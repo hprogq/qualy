@@ -3,7 +3,7 @@
 // Each was measured on the claims in tools/ai before it was put here, and one
 // that is changed is measured again, gets another number, and answers kept
 // under the old one still say what was asked. They speak of material, items
-// and people as any institution has them. {words} in braces are what this
+// and people as any tenant has them. {words} in braces are what this
 // one calls things (the core says them); what an item is about, and how it is decided,
 // only its own rules say.
 
@@ -109,7 +109,7 @@ export const ANSWERS: PromptOf = {
 }
 
 /**
- * What stands over the rows of an institution's own lists, where some come
+ * What stands over the rows of a tenant's own lists, where some come
  * near to what the claim is about: which of them it is, if any, only the
  * material can say.
  */
@@ -120,7 +120,7 @@ export const ENTRIES: PromptOf = {
 
 /**
  * One claim beside others of the same person: whether one of them is the
- * same thing. What follows from that is for the rules of an institution and
+ * same thing. What follows from that is for the rules of a tenant and
  * whoever judges by them, and is not asked.
  */
 export const REPEATS: PromptOf = {

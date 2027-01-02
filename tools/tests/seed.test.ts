@@ -8,9 +8,9 @@ import {
 } from '@qualy/plugin-database/testkit'
 import { manifestPath } from '../lib/manifest.ts'
 import { openProduct, type Product } from '../lib/product.ts'
-import { seedDemo, seedInstitution, type SeedOptions } from '../fixtures/seed.ts'
+import { seedDemo, seedTenant, type SeedOptions } from '../fixtures/seed.ts'
 
-// An institution to work with, made by the product and safe to ask for again,
+// A tenant to work with, made by the product and safe to ask for again,
 // and the example that may be put into it.
 
 const ADMIN = { adminEmail: 'Admin@Example.edu', adminPassword: 'quiet seeds under snow' }
@@ -20,7 +20,7 @@ const ADMIN_CREDENTIAL = `select b.credential_hash from user_auth_bindings b
   join users u on u.tenant_id = b.tenant_id and u.id = b.user_id
   where u.email = 'admin@example.edu' and b.revoked_at is null`
 
-describe.runIf(postgresAvailable)('an institution to work with', () => {
+describe.runIf(postgresAvailable)('a tenant to work with', () => {
   let db: TestContext
   let pool: Pool
   let product: Product
@@ -41,7 +41,7 @@ describe.runIf(postgresAvailable)('an institution to work with', () => {
   })
 
   const seed = (options: Omit<SeedOptions, 'slug'> = {}) =>
-    product.run(seedInstitution({ slug: 'law', ...options }))
+    product.run(seedTenant({ slug: 'law', ...options }))
   const inTransaction = async <T>(fn: (client: PoolClient) => Promise<T>) => {
     const client = await pool.connect()
     try {
@@ -61,15 +61,15 @@ describe.runIf(postgresAvailable)('an institution to work with', () => {
 
   it('is made once, open and with its administrator, and is left alone after that', async () => {
     // nothing is made up for it: who administers it has to be said
-    await expect(seed()).rejects.toThrow(/there is no institution law yet.*QUALY_ADMIN_EMAIL/)
-    await expect(demo('demo-test-password-1')).rejects.toThrow(/there is no institution law/)
+    await expect(seed()).rejects.toThrow(/there is no tenant law yet.*QUALY_ADMIN_EMAIL/)
+    await expect(demo('demo-test-password-1')).rejects.toThrow(/there is no tenant law/)
     // and one whose administrator could not have that password is not made by half
     await expect(seed({ ...ADMIN, adminPassword: 'the admin of it all' })).rejects.toThrow(
       /not acceptable/,
     )
     expect((await pool.query(`select 1 from tenants`)).rowCount).toBe(0)
     expect(await seed({ ...ADMIN, name: '法学院' })).toEqual({
-      institution: 'created',
+      tenant: 'created',
       admin: 'created',
     })
     const made = await pool.query(`select slug, name, enabled from tenants`)
@@ -84,7 +84,7 @@ describe.runIf(postgresAvailable)('an institution to work with', () => {
     await pool.query(`update org_types set name = '集团'`)
     expect(await seed({ ...ADMIN, name: '法学院', adminPassword: 'other words entirely' })).toEqual(
       {
-        institution: 'unchanged',
+        tenant: 'unchanged',
         admin: 'unchanged',
       },
     )
@@ -114,8 +114,8 @@ describe.runIf(postgresAvailable)('an institution to work with', () => {
   })
 
   it('gives a link where no password was said, and several stand side by side', async () => {
-    const arts = await product.run(seedInstitution({ slug: 'arts', adminEmail: ADMIN.adminEmail }))
-    expect(arts).toMatchObject({ institution: 'created', admin: 'created' })
+    const arts = await product.run(seedTenant({ slug: 'arts', adminEmail: ADMIN.adminEmail }))
+    expect(arts).toMatchObject({ tenant: 'created', admin: 'created' })
     expect(arts.link).toMatch(/\/reset-password#token=/)
     expect((await pool.query(`select slug from tenants order by slug`)).rows).toEqual([
       { slug: 'arts' },

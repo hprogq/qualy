@@ -164,7 +164,7 @@ export const serviceLayer: Layer.Layer<
   never,
   Orm | Rbac | Audit | AuthConfig | LoginDrivers | Secrets | Captcha
   // The two resolvers are part of what this plugin provides, not of what it
-  // asks for: which institution an address is one of, and the address of
+  // asks for: which tenant an address is one of, and the address of
   // each. The outbound port rides with them: every driver reaches its
   // upstream through the policy this deployment set.
 > = Layer.mergeAll(tags, sessionLayer, viewerLayer, presenceLayer, signInLayer).pipe(

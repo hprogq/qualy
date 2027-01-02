@@ -121,7 +121,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
     inWorld('cd-opened', (w) =>
       Effect.gen(function* () {
         yield* w.agree(w.users.luo)
-        // handed in while the institution had it closed
+        // handed in while the tenant had it closed
         yield* w.enable('close')
         const { instanceId } = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
         yield* w.look(instanceId)
@@ -209,7 +209,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
         for (const one of [w.users.admin, w.users.reviewer]) {
           expect(yield* w.agreements.due(w.principal(one))).toBe(true)
         }
-        // and nobody is asked about what their institution has not opened
+        // and nobody is asked about what their tenant has not opened
         yield* w.enable('close')
         expect(yield* w.agreements.due(w.principal(w.users.reviewer))).toBe(false)
         expect(yield* w.asks(w.users.reviewer)).toBeNull()
@@ -240,7 +240,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
       }),
     ))
 
-  it('goes on as the institution confirmed it, and tells nobody of more until it has', () =>
+  it('goes on as the tenant confirmed it, and tells nobody of more until it has', () =>
     inWorld(
       'cd-partly',
       (w) =>
@@ -409,7 +409,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
     )
   })
 
-  it('ends for everybody when the institution closes it, and does not come back', () =>
+  it('ends for everybody when the tenant closes it, and does not come back', () =>
     inWorld('cd-closed', (w) =>
       Effect.gen(function* () {
         const { instanceId } = yield* looked(w)

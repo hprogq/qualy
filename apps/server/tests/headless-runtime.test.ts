@@ -122,7 +122,7 @@ describe.runIf(postgresAvailable)('the headless runtime', () => {
     }
   }, 120_000)
 
-  it('holds an institution to what it was given, and knows all there is to give', async () => {
+  it('holds a tenant to what it was given, and knows all there is to give', async () => {
     const db = await createTestContext('headless-runtime-limits')
     try {
       const graph = await graphOver({
@@ -149,17 +149,17 @@ describe.runIf(postgresAvailable)('the headless runtime', () => {
                 size: 11n,
               })
               .pipe(Effect.result, Effect.provideContext(context))
-          const institution = (slug: string) =>
+          const tenant = (slug: string) =>
             runSql<{ id: string }>(
               sql`insert into tenants (slug, name) values (${slug}, ${slug}) returning id`,
             ).pipe(
               Effect.map(({ rows }) => rows[0]!.id),
               Effect.provideContext(context),
             )
-          const small = yield* institution('small')
+          const small = yield* tenant('small')
           yield* limits.give(small, { meter: 'storage.tenant', of: 'tenant' }, 10n)
           const refused = yield* upload(small)
-          const usual = yield* upload(yield* institution('usual'))
+          const usual = yield* upload(yield* tenant('usual'))
           yield* Scope.close(scope, Exit.void)
           return {
             options: meters.flatMap(({ option }) => (option === undefined ? [] : [option])),

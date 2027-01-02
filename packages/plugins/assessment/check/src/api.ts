@@ -28,11 +28,11 @@ const policy = Schema.Struct({
   repeats: Schema.NullOr(
     Schema.Struct({
       rounds: Schema.Array(Schema.Struct(roundNamed)),
-      /** whether the institution has confirmed what that takes */
+      /** whether the tenant has confirmed what that takes */
       open: Schema.Boolean,
     }),
   ),
-  /** whether the institution has it open */
+  /** whether the tenant has it open */
   open: Schema.Boolean,
   /** how many people said what to it by now */
   agreed: Schema.Number,

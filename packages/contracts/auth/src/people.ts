@@ -2,7 +2,7 @@ import { Context, type Effect } from 'effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { Principal } from '@qualy/rbac-contract'
 
-// The people of an institution as far as somebody may read them, for a
+// The people of a tenant as far as somebody may read them, for a
 // neighbour that tells of them in words.
 //
 // Everything is answered by what the pages of people are answered by: whoever

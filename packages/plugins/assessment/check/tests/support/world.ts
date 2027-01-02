@@ -259,7 +259,7 @@ export const stackFor = (
         gateway,
         tasksLayer,
         documentsInProcess,
-        // the institution calls it by a word of its own
+        // the tenant calls it by a word of its own
         Layer.succeed(
           TenantSettings,
           TenantSettings.of({
@@ -391,7 +391,7 @@ export const world = (
       insert into role_grants (tenant_id, user_id, role_id, org_node_id, coverage)
       values (${t}, ${users.reviewer}, ${review}, ${team}, 'self')`)
 
-    // opened for the institution, as its administrator does it
+    // opened for the tenant, as its administrator does it
     const enable = (what: 'enable' | 'open' | 'reconfirm' | 'close' | 'disable') =>
       Effect.gen(function* () {
         const input = {

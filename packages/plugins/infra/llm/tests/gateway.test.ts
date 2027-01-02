@@ -34,7 +34,7 @@ import { access, feature, minutes, settings, stack } from './support/tenant.ts'
 // answer, and the ledger rows each outcome leaves. What these suites pin is
 // that every call is accounted for - including the ones that never come back
 // and the ones whose answer was billed and unusable - and that nothing leaves
-// the process for an institution or a deployment that may not send it.
+// the process for a tenant or a deployment that may not send it.
 
 const Item = Schema.Struct({
   title: Schema.String,
@@ -76,7 +76,7 @@ const reservationOf = (maxOutputTokens = 2000) => {
   return reservationMicros({ profile, inputTokens: inspected.inputTokens, maxOutputTokens })
 }
 
-/** opens everything for an institution, under what it says now */
+/** opens everything for a tenant, under what it says now */
 const open = (tenantId: string) =>
   Effect.gen(function* () {
     const deployment = yield* LlmConfig
@@ -190,7 +190,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     return String(Cause.squash(exit.cause))
   }
 
-  it('refuses an institution that has not opened the ability, and sends nothing', async () => {
+  it('refuses a tenant that has not opened the ability, and sends nothing', async () => {
     const tenantId = randomUUID()
     const { exit, provider } = await run(
       [],

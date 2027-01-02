@@ -121,7 +121,7 @@ const make = Effect.gen(function* () {
       declined,
       checked: looks.get('ready') ?? 0,
       failed: looks.get('failed') ?? 0,
-      // what people are told of is what the institution confirmed, once it has
+      // what people are told of is what the tenant confirmed, once it has
       terms: features
         .explained(CHECK, locale)
         .filter(({ key }) => terms.length === 0 || terms.includes(key)),
@@ -154,7 +154,7 @@ const make = Effect.gen(function* () {
             const { tenantId } = as
             yield* access.holdManaged(tenantId, batchId, as)
             const before = yield* policyView(tenantId, batchId, locale)
-            // nothing begins where the institution has none of it
+            // nothing begins where the tenant has none of it
             const enabled = wanted.enabled && (before.enabled || before.open)
             // a round they may not see is none they can name, unless it stood there before
             const stood = before.repeats?.rounds.map(({ id }) => id) ?? []

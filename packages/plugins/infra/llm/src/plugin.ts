@@ -8,7 +8,7 @@ import type { DataClass, ModelKind } from './profiles.ts'
 // time, what it uses a model for, what kinds of data that sends, and what the
 // ability may do.
 //
-// The declarations are the terms an institution is shown before it opens
+// The declarations are the terms a tenant is shown before it opens
 // anything. Nothing is sent for an ability nobody declared or nobody opened,
 // and one that comes to say something new waits until it is confirmed again.
 
@@ -53,7 +53,7 @@ export const alwaysAsked = (operation: Pick<AiOperation, 'undo' | 'reach'>): boo
  * One of the questions an ability asks, where they are not all for the same
  * kind of model or do not all carry the same data.
  *
- * Which model answers it is the deployment's to say. An institution is told
+ * Which model answers it is the deployment's to say. A tenant is told
  * of every provider these reach, and a step is held to what its own data may
  * be sent to: words to look a rule up by go where a certificate may not.
  */
@@ -92,13 +92,13 @@ export interface AiUse {
   }[]
 }
 
-/** What an institution turns on before any ability; a product has one. */
+/** What a tenant turns on before any ability; a product has one. */
 export interface AiService extends Declared {
   readonly kind: 'service'
   readonly permission: string
   readonly retention: readonly AiRetention[]
   /**
-   * What an institution has used it for since a day began, counted by days in
+   * What a tenant has used it for since a day began, counted by days in
    * a time zone. Numbers and no words of anybody's.
    */
   readonly used?: (asked: {
@@ -142,21 +142,21 @@ export interface AiBackground extends Declared {
   /** its questions, where there is more than one kind; every call then names one of them */
   readonly steps?: readonly AiStep[]
   /**
-   * What must hold for the data of each single call, where an institution
+   * What must hold for the data of each single call, where a tenant
    * having opened the ability is not enough. What it is, and whether it
    * holds, only the plugin knows: each call brings the check, and the gateway
    * asks it before sending and again before handing over the answer.
    */
   readonly basis?: AiTerm
   /**
-   * An institution closed it, or the service it belongs to: whatever is still
+   * A tenant closed it, or the service it belongs to: whatever is still
    * to be done is dropped and what was said is said no more, in the same
    * transaction. Opening it again brings none of it back.
    */
   readonly onClose?: (tenantId: string) => Effect.Effect<void, never, Orm>
 }
 
-/** One use of AI, which an institution opens on its own. */
+/** One use of AI, which a tenant opens on its own. */
 export type AiCapability = AiConversation | AiBackground
 export type AiFeature = AiService | AiCapability
 

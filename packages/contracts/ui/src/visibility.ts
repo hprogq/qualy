@@ -6,7 +6,7 @@ export type UiVisibility =
   | { kind: 'public' }
   | { kind: 'authenticated' }
   | { kind: 'permission'; code: string }
-  /** at the deployment's own address, where no institution is, and nowhere else */
+  /** at the deployment's own address, where no tenant is, and nowhere else */
   | { kind: 'entrance' }
 
 export const PUBLIC: UiVisibility = { kind: 'public' }

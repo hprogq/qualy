@@ -28,7 +28,7 @@ import {
 } from './conditions.ts'
 export { derive, covers, keyOf, Condition } from './conditions.ts'
 import { deploymentFor, firstUse, reached, describeCapability } from './terms.ts'
-import { institution } from './institution.ts'
+import { tenantDetails } from './details.ts'
 import { management } from './management.ts'
 import { makeUse } from './use.ts'
 /** open to a person, or why not: closed, waiting for its new terms, with no model that may serve it */
@@ -72,7 +72,7 @@ export const makeFeatures = Effect.gen(function* () {
     )
   /**
    * Whether somebody may do what stands under this permission: by a role, or
-   * because their institution opened the service to everybody. Only what the
+   * because their tenant opened the service to everybody. Only what the
    * service itself asks for is opened by that; an ability that asks for more
    * is used by whoever a role gives it to.
    */
@@ -172,7 +172,7 @@ export const makeFeatures = Effect.gen(function* () {
       ),
     )
   // What the first tip refers to: this deployment and what it reaches for
-  // this institution now, for anyone here who may use the feature.
+  // this tenant now, for anyone here who may use the feature.
   const deployment = Effect.fn('LlmFeatures.deployment')(function* (as: Principal, code: string) {
     const config = current.get(code)
     if (config?.feature.kind !== 'service') return yield* new LlmTenantUnavailable()
@@ -181,7 +181,7 @@ export const makeFeatures = Effect.gen(function* () {
       Effect.gen(function* () {
         yield* require(as, permission)
         const row = yield* load(as.tenantId, code)
-        const details = institution(row)
+        const details = tenantDetails(row)
         if (!row?.enabled || !covers(decode(row.conditions), config.terms) || !details)
           return yield* new LlmTenantUnavailable()
         const scope: Ready[] = []
@@ -198,7 +198,7 @@ export const makeFeatures = Effect.gen(function* () {
   })
   // Exact effective conditions for one-off approvals, independent of display text.
   const conditionKeys = (code: string) => current.get(code)?.terms.map(keyOf).sort() ?? []
-  // For a plugin that has to ask somebody besides the institution about an
+  // For a plugin that has to ask somebody besides the tenant about an
   // ability of its own, and keeps what they said to it.
   /** everything there is to it in words, what is still to come as well */
   const explained = (code: string, locale: SupportedLocale) => {
@@ -215,7 +215,7 @@ export const makeFeatures = Effect.gen(function* () {
     const change = current.get(code)?.next
     return change?.differs ? { from: change.from, needed: change.after.needs().map(keyOf) } : null
   }
-  /** what an institution has confirmed of it, which is all anybody else can be asked about */
+  /** what a tenant has confirmed of it, which is all anybody else can be asked about */
   const confirmedIn = (tenantId: string, code: string) =>
     safe(
       Effect.gen(function* () {
@@ -225,9 +225,9 @@ export const makeFeatures = Effect.gen(function* () {
       }),
     )
   /**
-   * What somebody besides the institution is asked to agree to, by what they
-   * agreed to before: as much of it as the institution confirmed, in words, and
-   * the day it takes effect. That is the day the institution confirmed it, or
+   * What somebody besides the tenant is asked to agree to, by what they
+   * agreed to before: as much of it as the tenant confirmed, in words, and
+   * the day it takes effect. That is the day the tenant confirmed it, or
    * the one that was named for the change.
    */
   const asks = (
@@ -246,7 +246,7 @@ export const makeFeatures = Effect.gen(function* () {
         const row = config && (yield* load(tenantId, code))
         if (!config || !row?.enabled) return { terms: [], from: now }
         const known = new Set(confirmed(row, whole(config)).map(keyOf))
-        // a change its institution has not confirmed is not known to anybody else
+        // a change its tenant has not confirmed is not known to anybody else
         const { next } = config
         const { of, from } = offered(
           {
@@ -296,7 +296,7 @@ export const makeFeatures = Effect.gen(function* () {
   /** an ability's own declaration */
   const declared = (code: string) => capabilitiesIn(catalog).find((item) => item.code === code)
   /**
-   * Why nothing may be sent for an institution under this ability now, or by
+   * Why nothing may be sent for a tenant under this ability now, or by
    * one step of it; null when it may. The service comes first: its terms hold
    * the agreement.
    */
@@ -320,7 +320,7 @@ export const makeFeatures = Effect.gen(function* () {
         return holds(row, ability, step) ? null : ('step-unconfirmed' as const)
       }),
     )
-  /** what somebody in a conversation is asked about: as much as their institution confirmed */
+  /** what somebody in a conversation is asked about: as much as their tenant confirmed */
   const scopeFor = (code: string, row: Row) => {
     const config = current.get(code)
     const service = config?.feature.kind === 'conversation' && root && current.get(root.code)
@@ -364,9 +364,9 @@ export const makeFeatures = Effect.gen(function* () {
         const items = []
         for (const cap of capabilities(service)) {
           const grant = yield* seen(as, cap.code, lock)
-          const institution = yield* load(as.tenantId, cap.code, lock)
-          const scope = scopeFor(cap.code, institution)
-          const state = yield* standing(cap, scope?.config, institution, may)
+          const tenant = yield* load(as.tenantId, cap.code, lock)
+          const scope = scopeFor(cap.code, tenant)
+          const state = yield* standing(cap, scope?.config, tenant, may)
           const usable = active && state === 'open'
           const allowed = !!(scope && grant && covers(decode(grant.conditions), scope.terms))
           const providers = scope ? reached(scope.service, [scope.config], locale) : []

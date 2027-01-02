@@ -1,10 +1,10 @@
 import { Context, Data, type Effect } from 'effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 
-// The account an institution begins with, for whoever looks after the
-// institutions.
+// The account a tenant begins with, for whoever looks after the
+// tenants.
 //
-// Nobody is in a new institution yet, and nobody in it could let anybody in.
+// Nobody is in a new tenant yet, and nobody in it could let anybody in.
 // So it is made with one account of its own at its root, which signs in by an
 // address and a password at the platform's door. The password is never made
 // up here: whoever is at that address sets it, from a link that is good once
@@ -32,13 +32,13 @@ export interface PasswordLink {
 export class SystemAccountRefused extends Data.TaggedError('SystemAccountRefused')<{
   readonly reason:
     | 'email-malformed'
-    /** somebody else of the institution signs in by it */
+    /** somebody else of the tenant signs in by it */
     | 'email-taken'
     /** this assembly has no door of the platform's own to sign in at */
     | 'no-door'
-    /** the institution has no such account, or it is switched off */
+    /** the tenant has no such account, or it is switched off */
     | 'missing'
-    /** the institution has no address a link could be written with */
+    /** the tenant has no address a link could be written with */
     | 'no-address'
     /** the mail could not be handed over; the link in it works no more */
     | 'mail-not-sent'
@@ -47,7 +47,7 @@ export class SystemAccountRefused extends Data.TaggedError('SystemAccountRefused
 export class SystemAccounts extends Context.Service<
   SystemAccounts,
   {
-    /** the door, the kind of account and the account itself, for an institution with none of them */
+    /** the door, the kind of account and the account itself, for a tenant with none of them */
     readonly open: (
       tenantId: string,
       account: {
@@ -70,11 +70,11 @@ export class SystemAccounts extends Context.Service<
       locale: SupportedLocale,
     ) => Effect.Effect<{ readonly to: string }, SystemAccountRefused>
     /**
-     * Nobody was ever in the institution but this account, and nobody ever
+     * Nobody was ever in the tenant but this account, and nobody ever
      * signed in: it was made and never used.
      */
     readonly untouched: (tenantId: string) => Effect.Effect<boolean>
-    /** ends every session of the institution, and says how many there were */
+    /** ends every session of the tenant, and says how many there were */
     readonly signEverybodyOut: (tenantId: string) => Effect.Effect<number>
   }
 >()('@qualy/auth-contract/SystemAccounts') {}

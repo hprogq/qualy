@@ -242,12 +242,12 @@ export type CapabilityState = typeof state.Type
 export type ProviderView = typeof providerInfo.Type
 export type UseView = typeof use.Type
 export type ReachView = typeof reach.Type
-export type InstitutionDetails = typeof details.Type
+export type TenantDetails = typeof details.Type
 export type ChangeRow = typeof row.Type
 export type SettingsChange = {
   readonly kind: typeof ChangeKind.Type
   readonly capabilities?: readonly string[]
-  readonly details?: InstitutionDetails
+  readonly details?: TenantDetails
 }
 const params = Schema.Struct({ id: uuidInput })
 const readErrors = [LlmTenantConfirmationNotFound, AccessDenied, BadRequest]
@@ -315,13 +315,13 @@ export const featuresApi = HttpApiGroup.make('llmFeatures').add(
     success: Schema.Struct({ allowance: Schema.NullOr(personal) }),
     error: [LlmPersonNotFound, ...errors],
   }).middleware(Authenticated),
-  // from now on, as if they had used nothing: what the institution used stands
+  // from now on, as if they had used nothing: what the tenant used stands
   HttpApiEndpoint.post('resetAllowance', '/llm/allowances/:userId/resets', {
     params: Schema.Struct({ userId: uuidInput }),
     success: Schema.Struct({ ok: Schema.Literal(true) }),
     error: [LlmPersonNotFound, ...errors],
   }).middleware(Authenticated),
-  // whether a limit of their own holds them, besides the institution's
+  // whether a limit of their own holds them, besides the tenant's
   HttpApiEndpoint.put('limitAllowance', '/llm/allowances/:userId/limit', {
     params: Schema.Struct({ userId: uuidInput }),
     payload: Schema.Struct({ limited: Schema.Boolean }),

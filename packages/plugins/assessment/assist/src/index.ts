@@ -26,7 +26,7 @@ import { partHelp } from './help.ts'
 // What assessment brings to the assistant: the ability to work on formulas,
 // the one to set up a round and the one to set up the questions of it, with the way in on the
 // round's page, the cards their changes are decided on and the review of one
-// in its editor; and answers out of the institution's regulations. Whatever
+// in its editor; and answers out of the tenant's regulations. Whatever
 // is saved goes through the checks and the save of the plugin it belongs to,
 // and by no other road.
 

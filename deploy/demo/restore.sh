@@ -88,11 +88,11 @@ demo_email_domain=$(baseline_scalar QUALY_DEMO_EMAIL_DOMAIN) ||
   refuse "QUALY_DEMO_EMAIL_DOMAIN must be a single-line dotenv scalar"
 demo_email_domain=$(printf '%s' "$demo_email_domain" | email_domain) || refuse "QUALY_DEMO_EMAIL_DOMAIN must be a valid ASCII email domain (at most 238 characters)"
 [ -n "$demo_email_domain" ] || refuse "set QUALY_DEMO_EMAIL_DOMAIN in $env_file to the baseline's email domain"
-# the institution the baseline is of, by the slug it has in the dump
+# the tenant the baseline is of, by the slug it has in the dump
 demo_tenant=$(baseline_scalar QUALY_DEMO_TENANT) ||
   refuse "QUALY_DEMO_TENANT must be a single-line dotenv scalar"
 [ -n "$demo_tenant" ] ||
-  refuse "set QUALY_DEMO_TENANT in $env_file to the slug of the baseline's institution (dlufl; default in a baseline from before institutions had addresses)"
+  refuse "set QUALY_DEMO_TENANT in $env_file to the slug of the baseline's tenant (dlufl; default in a baseline from before tenants had addresses)"
 printf '%s' "$demo_tenant" | grep -Eqx '[a-z0-9]+(-[a-z0-9]+)*' ||
   refuse "QUALY_DEMO_TENANT must be a slug: lowercase letters, digits and hyphens"
 # Who signs in with a password in the baseline, and which variable keeps

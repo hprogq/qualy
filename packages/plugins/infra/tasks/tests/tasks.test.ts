@@ -393,10 +393,10 @@ describe.runIf(postgresAvailable)('background tasks', () => {
       }),
     ))
 
-  it('waits for an institution that is closed or whose time is over, and is done once it is open', () =>
+  it('waits for a tenant that is closed or whose time is over, and is done once it is open', () =>
     on(
       Effect.gen(function* () {
-        const institution = (slug: string) =>
+        const tenant = (slug: string) =>
           Effect.map(
             runSql<{ id: string }>(
               sql`insert into tenants (slug, name) values (${slug}, ${slug}) returning id`,
@@ -404,9 +404,9 @@ describe.runIf(postgresAvailable)('background tasks', () => {
             ({ rows }) => rows[0]!.id,
           )
         const [open, shut, lapsed] = yield* Effect.all([
-          institution('open'),
-          institution('shut'),
-          institution('lapsed'),
+          tenant('open'),
+          tenant('shut'),
+          tenant('lapsed'),
         ])
         yield* runSql(sql`update tenants set enabled = false where id = ${shut}`)
         yield* runSql(
@@ -417,7 +417,7 @@ describe.runIf(postgresAvailable)('background tasks', () => {
           [open, 'of the open one'],
           [shut, 'of the closed one'],
           [lapsed, 'of the lapsed one'],
-          // an institution there is none of has nothing to wait for
+          // a tenant there is none of has nothing to wait for
           [tenantId, 'of nobody'],
         ] as const)
           yield* tasks.enqueue({ tenantId: id, kind: 'letters.send', subject })

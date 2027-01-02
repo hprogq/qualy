@@ -51,9 +51,9 @@
 #   sudo mkdir -p /etc/caddy/qualy
 #   echo 'error "maintenance" 503' | sudo tee /etc/caddy/qualy/upstream.caddy
 
-# The deployment's own address, and every institution's: each is at its slug
+# The deployment's own address, and every tenant's: each is at its slug
 # beneath it (law.qualy.example.com), and the application tells them apart by
-# the name that was asked for. Nothing here changes when an institution is
+# the name that was asked for. Nothing here changes when a tenant is
 # made or renamed.
 qualy.example.com, *.qualy.example.com {
 	# A certificate for a wildcard is only given to whoever can write to the

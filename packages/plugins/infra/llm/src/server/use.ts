@@ -12,7 +12,7 @@ import { load } from './conditions.ts'
 import type { LlmSettings } from './config.ts'
 import { callsByDay } from './db.ts'
 
-// What an institution has used AI for lately, how much of what it may spend
+// What a tenant has used AI for lately, how much of what it may spend
 // is gone, and who each ability is open to.
 //
 // Numbers alone. What was asked and answered is the conversations', which are

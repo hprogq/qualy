@@ -115,7 +115,7 @@ describe.runIf(postgresAvailable)('settings administration', () => {
       await db.dispose()
     }
   })
-  it('rejects incomplete institution details and unavailable deployments', async () => {
+  it('rejects incomplete tenant details and unavailable deployments', async () => {
     const db = await createTestContext('settings-details')
     try {
       const { admin } = ok(await run(db.url, seed('invalid'), options))
@@ -692,7 +692,7 @@ it.runIf(postgresAvailable)(
   },
 )
 
-it('refuses declarations an institution could not be told plainly', () => {
+it('refuses declarations a tenant could not be told plainly', () => {
   const [change, publish] = [
     { id: 'test.change', label: literal('Change'), undo: literal('Undo'), reach: 'own' },
     { id: 'test.publish', label: literal('Publish'), undo: null, reach: 'shared' },
@@ -856,7 +856,7 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
   it('serializes enabling, reuses source snapshots, and requires a new digest after expansion', async () => {
     const db = await createTestContext('assistant-admin')
     try {
-      const { admin, reader } = ok(await run(db.url, seed('institution'), options))
+      const { admin, reader } = ok(await run(db.url, seed('tenant'), options))
       const enable = {
         ...base,
         kind: 'enable' as const,
@@ -1046,7 +1046,7 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
       await db.dispose()
     }
   })
-  it('corrects who the institution is while the assistant is off, and leaves it off', async () => {
+  it('corrects who the tenant is while the assistant is off, and leaves it off', async () => {
     const db = await createTestContext('assistant-off-details')
     try {
       const { admin } = ok(await run(db.url, seed('off'), options))

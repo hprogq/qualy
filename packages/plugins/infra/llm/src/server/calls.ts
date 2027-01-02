@@ -121,16 +121,16 @@ export const failureOf = <A, E>(
     : { provider: undefined, defect: Cause.squash(exit.cause) }
 }
 
-/** what an institution may use of models, in millionths of a credit */
+/** what a tenant may use of models, in millionths of a credit */
 export const AI_CREDITS = 'ai.credits'
 
-/** what the deployment lets an institution use, and each person of it */
+/** what the deployment lets a tenant use, and each person of it */
 const configuredOf = ({ budgets }: LlmSettings, held: Held) => ({
   amount: held === 'tenant' ? budgets.tenantMicros : budgets.personMicros,
   period: { kind: 'rolling', days: budgets.tenantWindowDays } as const,
 })
 
-/** the same as somebody who looks after the institutions sees it, with what was used */
+/** the same as somebody who looks after the tenants sees it, with what was used */
 export const meteredFor = (held: Held) =>
   Effect.gen(function* () {
     const settings = yield* LlmConfig
@@ -145,7 +145,7 @@ export const meteredFor = (held: Held) =>
     return metered
   })
 
-/** how much an institution, or one person of it, may spend here now, and from when on it counts */
+/** how much a tenant, or one person of it, may spend here now, and from when on it counts */
 export const spendingOf = Effect.fnUntraced(function* (
   settings: LlmSettings,
   { tenantId, userId }: Spender,
@@ -219,7 +219,7 @@ export const makeCalls = (settings: LlmSettings) => {
         if (spent + asked > amount) {
           return yield* Effect.fail(new LlmRefused({ reason: 'tenant-budget' }))
         }
-        // what runs with nobody waiting for it is the institution's alone
+        // what runs with nobody waiting for it is the tenant's alone
         if (input.userId !== null) {
           const { tenantId, userId } = input
           const own = yield* spendingOf(settings, { tenantId, userId }, now)

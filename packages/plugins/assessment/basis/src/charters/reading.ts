@@ -53,7 +53,7 @@ import { type Inlaid, linesOfPage, partsOf, refusalOf } from './source.ts'
 // that whatever breaks it off - a restart, a provider that is busy - costs
 // the page it was at and no more. A page that brings its words is taken at
 // its word. One that is only a picture is read by two models that know
-// nothing of each other; where the institution has none, it stays a picture
+// nothing of each other; where the tenant has none, it stays a picture
 // for somebody to write down, and the rest of the file is as good as ever.
 
 export const READ = 'assessment.charter.read'

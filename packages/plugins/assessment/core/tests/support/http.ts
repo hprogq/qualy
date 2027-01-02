@@ -42,7 +42,7 @@ export const signIn = (tenantId: string, tokens: Readonly<Record<string, string>
     }
   })
 
-/** the group over a test database, at the address of one institution, asked with a token `signIn` gave out */
+/** the group over a test database, at the address of one tenant, asked with a token `signIn` gave out */
 export const serveAssessment = (url: string, tenantSlug: string) => {
   const authConfig = Layer.succeed(
     AuthConfig,

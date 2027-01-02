@@ -9,7 +9,7 @@ import type { AccessDenied } from './effect.ts'
 
 /** where a role is held */
 export interface HeldAt {
-  /** null for all of the institution */
+  /** null for all of the tenant */
   readonly unit: { readonly id: string; readonly name: string } | null
   readonly below: boolean
 }

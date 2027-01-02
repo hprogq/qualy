@@ -89,14 +89,14 @@ exit 0
 `
 
 // every server is ready, says which web release it serves, and lists the
-// institutions it was given
+// tenants it was given
 const FAKE_CURL = `#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE/curl.log"
 for url; do :; done
 case $url in
   "\${FAKE_UNREACHED:-none}"*) exit 7 ;;
   */__qualy/release) printf '{"releaseId":"r_web"}\\n' ;;
-  */api/auth/institutions) printf '%s' "\${FAKE_INSTITUTIONS:-}" ;;
+  */api/auth/tenants) printf '%s' "\${FAKE_TENANTS:-}" ;;
 esac
 exit 0
 `
@@ -222,7 +222,7 @@ describe('the demonstration baseline account domain', () => {
   })
 
   it.each(['"other-campus" # its slug', "'other-campus'", 'other-campus # its slug'])(
-    "checks the decoded slug of the baseline's institution without treating it as shell syntax: %s",
+    "checks the decoded slug of the baseline's tenant without treating it as shell syntax: %s",
     (tenant) => {
       fs.appendFileSync(envFile, `QUALY_DEMO_TENANT=${tenant}\n`)
       const ran = restore('mail.example.test')
@@ -233,7 +233,7 @@ describe('the demonstration baseline account domain', () => {
     },
   )
 
-  // whose baseline it is has to be said: there is no institution to fall back on
+  // whose baseline it is has to be said: there is no tenant to fall back on
   it.each(['', '""', "''", ' # which one', '"" # which one', '" "', 'Demo', 'demo--campus', 'a b'])(
     'refuses a baseline of nobody in particular before contacting the deployment: %s',
     (tenant) => {
@@ -501,7 +501,7 @@ describe('moving the edge from one color to the other', () => {
   })
 
   // a color asked by this host's own address is nobody's: it is warmed up as
-  // its visitors come, at the deployment's name and at an institution's
+  // its visitors come, at the deployment's name and at a tenant's
   it('warms the new color up by name, where somebody chooses and where somebody signs in', () => {
     edgeOn(3001)
     fs.appendFileSync(envFile, 'QUALY_PUBLIC_URL=https://qualy.example.test\n')
@@ -511,7 +511,7 @@ describe('moving the edge from one color to the other', () => {
     ]
     const ran = run('take_over green r3 blue', {
       ...caddy,
-      FAKE_INSTITUTIONS: JSON.stringify({ institutions: listed }),
+      FAKE_TENANTS: JSON.stringify({ tenants: listed }),
     })
     expect(ran.status, ran.stderr).toBe(0)
     const visits = fs
@@ -520,7 +520,7 @@ describe('moving the edge from one color to the other', () => {
       .filter((line) => / -H Host: /.test(line))
       .map((line) => line.replace(/^.* -H Host: /, ''))
     expect(visits).toEqual([
-      'qualy.example.test http://127.0.0.1:3002/api/auth/institutions',
+      'qualy.example.test http://127.0.0.1:3002/api/auth/tenants',
       'qualy.example.test http://127.0.0.1:3002/login',
       'qualy.example.test http://127.0.0.1:3002/api/app/manifest',
       'law.qualy.example.test http://127.0.0.1:3002/login',
@@ -564,29 +564,29 @@ describe("the product's own commands on a deployment", () => {
 
   // a name of its own beneath the deployment's takes the name service, the
   // edge and the certificate, and nothing else says which of them is missing
-  it('has the doctor ask for each listed institution where its people will', () => {
+  it('has the doctor ask for each listed tenant where its people will', () => {
     serverRuns('blue', 'r1')
     fs.appendFileSync(envFile, 'QUALY_PUBLIC_URL=https://qualy.example.test\n')
     // the certificate is read over the network, which a test does not have
     fs.writeFileSync(path.join(fake, 'bin', 'openssl'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
-    const institutionsSaid = (extra: Record<string, string>) =>
+    const tenantsSaid = (extra: Record<string, string>) =>
       run('sh "$DOCTOR"', { DOCTOR: path.join(ROOT, 'deploy/doctor.sh'), ...extra })
         .stdout.split('\n')
-        .find((line) => / institutions /.test(line))
+        .find((line) => / tenants /.test(line))
     const listed = JSON.stringify({
-      institutions: ['law', 'arts'].map((slug) => ({
+      tenants: ['law', 'arts'].map((slug) => ({
         name: slug,
         address: `https://${slug}.qualy.example.test`,
       })),
     })
-    expect(institutionsSaid({ FAKE_INSTITUTIONS: listed })).toMatch(/^PASS .* 2 listed/)
+    expect(tenantsSaid({ FAKE_TENANTS: listed })).toMatch(/^PASS .* 2 listed/)
     expect(
-      institutionsSaid({
-        FAKE_INSTITUTIONS: listed,
+      tenantsSaid({
+        FAKE_TENANTS: listed,
         FAKE_UNREACHED: 'https://arts.qualy.example.test',
       }),
     ).toMatch(/^FAIL .*not reached over https: https:\/\/arts\.qualy\.example\.test$/)
-    expect(institutionsSaid({})).toMatch(/^WARN .*none is open and listed/)
+    expect(tenantsSaid({})).toMatch(/^WARN .*none is open and listed/)
   })
 
   it('says how it is used when nothing is asked of it', () => {

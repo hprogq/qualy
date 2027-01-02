@@ -26,7 +26,7 @@ import { type CitedClause, type HeldClause, type ListedCharter, Regulations } fr
 import { CLAUSES_MOST, type KeptBasis, PART, sentAgain } from '../question/words.ts'
 import { findClauses } from '../search/finding.ts'
 
-// The regulations of an institution as far as somebody may read them, for
+// The regulations of a tenant as far as somebody may read them, for
 // another plugin that answers their questions out of them.
 //
 // Whoever keeps charters has all that come to them. Everybody else has the

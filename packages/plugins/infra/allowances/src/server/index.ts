@@ -11,7 +11,7 @@ import { Db } from '@qualy/plugin-database/plugin'
 import { withDatabase, type Orm } from '@qualy/plugin-database/server'
 import { entities } from '../db/entities.ts'
 
-// Who may have how much, where an institution was given something else than
+// Who may have how much, where a tenant was given something else than
 // the deployment gives everybody.
 
 const db = Db.scope([...entities] as const)

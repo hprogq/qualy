@@ -23,10 +23,10 @@ export const sessionApiHandlers = HttpApiBuilder.group(local, 'auth', (handlers)
       }),
     )
     .handle(
-      'listInstitutions',
-      Effect.fn('auth.listInstitutions.handler')(function* () {
+      'listTenants',
+      Effect.fn('auth.listTenants.handler')(function* () {
         const signIn = yield* SignIn
-        return { institutions: yield* signIn.institutions(yield* requestLocale) }
+        return { tenants: yield* signIn.tenants(yield* requestLocale) }
       }),
     )
     .handle(

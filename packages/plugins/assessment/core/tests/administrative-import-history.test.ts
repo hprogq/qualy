@@ -359,7 +359,7 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
       await run(
         db.url,
         Effect.gen(function* () {
-          const { f, g, done } = yield* importedPair('aih-institutional')
+          const { f, g, done } = yield* importedPair('aih-tenantal')
           const assessment = yield* Assessment
           const admin = f.principal(f.admin)
           // somebody else takes the whole import back, for the round

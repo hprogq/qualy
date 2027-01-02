@@ -59,7 +59,7 @@ describe.runIf(postgresAvailable)('roles and their holders, told by a neighbour'
         { role: { id: f.plainRole, name: 'Local' }, people: 2, units: 1 },
       ])
       expect(seen.nothingBelow).toEqual([])
-      // the administrator's is held for the whole institution, and at no unit
+      // the administrator's is held for the whole tenant, and at no unit
       expect(
         seen.under.items
           .map(({ person, unit }) => `${person.name} ${String(unit?.name)}`)

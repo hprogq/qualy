@@ -96,7 +96,7 @@ export interface AccessImportingMethods {
 
 const say = (ref: MessageRef, locale: SupportedLocale) => render(text(ref), { locale })
 
-/** what stands over each column, in one language; a person's number is called what the institution calls it */
+/** what stands over each column, in one language; a person's number is called what the tenant calls it */
 export const headingsIn = (locale: SupportedLocale, businessNo: string): Headings => ({
   number: businessNo,
   name: say(m.access_columnName, locale),

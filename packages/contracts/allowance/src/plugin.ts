@@ -3,11 +3,11 @@ import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import type { Text } from '@qualy/text'
 import type { Allowance, Held } from './index.ts'
 
-// What institutions use, declared by whoever keeps it.
+// What tenants use, declared by whoever keeps it.
 //
 // A plugin that holds somebody to a limit says here what the limit is called,
-// what the deployment allows and how much an institution has used. Whoever
-// looks after the institutions reads all of them the same way, and never
+// what the deployment allows and how much a tenant has used. Whoever
+// looks after the tenants reads all of them the same way, and never
 // learns what a file or a model is.
 
 export interface Meter {
@@ -24,7 +24,7 @@ export interface Meter {
 export interface Metered {
   /** what the deployment allows everybody, for what has a limit */
   readonly configured?: Allowance
-  /** how much an institution has used, since an instant where its limit is for a time */
+  /** how much a tenant has used, since an instant where its limit is for a time */
   readonly used?: (tenantId: string, since: Date | null) => Effect.Effect<bigint>
 }
 
@@ -83,7 +83,7 @@ export const compileMeters = (
   )
 
 export const Metering = {
-  /** something an institution uses, and the limit it is held to where there is one */
+  /** something a tenant uses, and the limit it is held to where there is one */
   meter: <R>(meter: Meter & { readonly bind: Effect.Effect<Metered, never, R> }): PluginFeature =>
     Plugin.contribute(MeterDeclarations, meter),
 

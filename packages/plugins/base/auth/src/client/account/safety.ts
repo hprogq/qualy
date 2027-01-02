@@ -3,7 +3,7 @@ import { mayTakePassword, opensFor, type Own, type OwnWay } from './own.ts'
 // How well an account is kept, as a figure out of a hundred, and what would
 // raise it. It is advice: nothing here has to be done, and nothing in the
 // product waits for it. What cannot be done by somebody themselves - a second
-// way in where the institution has only one for them - does not count.
+// way in where the tenant has only one for them - does not count.
 
 /** what each weighs: being able to come in at all, and what makes losing that less likely */
 const WEIGHT = { way: 60, email: 20, second: 20 }

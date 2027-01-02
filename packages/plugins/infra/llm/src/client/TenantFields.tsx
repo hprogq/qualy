@@ -1,6 +1,6 @@
 import { Field } from '@qualy/ui/admin'
 import { Input } from '@qualy/ui/input'
-import type { InstitutionDetails } from '../api.ts'
+import type { TenantDetails } from '../api.ts'
 import { FIELD_ERROR, type DetailsField } from './settings-change.ts'
 import * as m from '#messages'
 
@@ -15,14 +15,14 @@ const PLACEHOLDER: Partial<Record<DetailsField, () => string>> = {
 }
 const LIMIT = { legalName: 120, department: 60, contact: 120 } as const
 
-export function InstitutionFields({
+export function TenantFields({
   value,
   invalid,
   onChange,
 }: {
-  value: InstitutionDetails
+  value: TenantDetails
   invalid: DetailsField | null
-  onChange: (value: InstitutionDetails, field: DetailsField) => void
+  onChange: (value: TenantDetails, field: DetailsField) => void
 }) {
   return FIELDS.map(({ key, label }) => (
     <Field

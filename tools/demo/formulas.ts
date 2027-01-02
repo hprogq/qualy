@@ -1,4 +1,4 @@
-// The scoring formulas the demonstration's rules use, as an institution's
+// The scoring formulas the demonstration's rules use, as a tenant's
 // staff would write them in the formula workbench.
 //
 // A formula sees two kinds of parameter, and the rules module decides which

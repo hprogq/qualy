@@ -38,7 +38,7 @@ export const servicesOf = Effect.gen(function* () {
   const access = yield* AssessmentConfigurationAccess
   const history = yield* AssessmentRoundHistory
   const audit = yield* Audit
-  // what the institution calls a person's number: the settings plugin's to say
+  // what the tenant calls a person's number: the settings plugin's to say
   const terms = yield* Effect.serviceOption(TenantSettings)
   const numberWord = (tenantId: string, locale: SupportedLocale) =>
     Option.isSome(terms)

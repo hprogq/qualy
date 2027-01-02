@@ -13,13 +13,13 @@ import { transaction } from '@qualy/plugin-database/server'
 import { entities } from '../src/db/entities.ts'
 import { serviceLayer } from '../src/server/index.ts'
 
-// What one institution was given is asked for like what everybody has, and is
+// What one tenant was given is asked for like what everybody has, and is
 // nobody else's.
 
 const points: Allowance = { amount: 100n, period: { kind: 'rolling', days: 30 } }
 const room: Allowance = { amount: 5n, period: null }
 
-describe.skipIf(!postgresAvailable)('limits of an institution of its own', () => {
+describe.skipIf(!postgresAvailable)('limits of a tenant of its own', () => {
   let context: TestContext
   beforeAll(async () => {
     context = await createTestContext('allowances')
@@ -37,7 +37,7 @@ describe.skipIf(!postgresAvailable)('limits of an institution of its own', () =>
         ),
       ) as Effect.Effect<A, E>,
     )
-  const institution = (slug: string) =>
+  const tenant = (slug: string) =>
     Effect.map(
       runSql<{ id: string }>(
         sql`insert into tenants (slug, name) values (${slug}, ${slug}) returning id`,
@@ -54,8 +54,8 @@ describe.skipIf(!postgresAvailable)('limits of an institution of its own', () =>
     run(
       Effect.gen(function* () {
         const limits = yield* OwnLimits
-        const one = yield* institution('one')
-        const other = yield* institution('other')
+        const one = yield* tenant('one')
+        const other = yield* tenant('other')
         const whole = (tenantId: string) => allowanceOf('points', { tenantId }, points)
         const person = allowanceOf('points', { tenantId: one, userId: 'u' }, points)
 
@@ -84,7 +84,7 @@ describe.skipIf(!postgresAvailable)('limits of an institution of its own', () =>
     run(
       Effect.gen(function* () {
         const limits = yield* OwnLimits
-        const tenantId = yield* institution('anew')
+        const tenantId = yield* tenant('anew')
         const meter = { meter: 'points', of: 'tenant' } as const
         const now = () => allowanceOf('points', { tenantId }, points)
         yield* limits.give(tenantId, meter, 250n)
@@ -103,11 +103,11 @@ describe.skipIf(!postgresAvailable)('limits of an institution of its own', () =>
       }),
     ))
 
-  it('are part of whatever is done to an institution, and go with it', () =>
+  it('are part of whatever is done to a tenant, and go with it', () =>
     run(
       Effect.gen(function* () {
         const limits = yield* OwnLimits
-        const tenantId = yield* institution('gone')
+        const tenantId = yield* tenant('gone')
         const given = limits.give(tenantId, { meter: 'points', of: 'tenant' }, 1n)
         yield* Effect.exit(transaction(Effect.andThen(given, Effect.fail('thought better of it'))))
         expect(yield* kept(tenantId)).toBe(0)

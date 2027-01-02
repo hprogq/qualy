@@ -9,7 +9,7 @@ import { amountAsked, amountFrom, dateFrom } from '../words.ts'
 
 // What was typed, read once for all of these commands.
 //
-// The limits an institution can be given are options of the plugins that hold
+// The limits a tenant can be given are options of the plugins that hold
 // it to them, so which ones there are is only known once the assembly stands:
 // a command reads them from there, and its usage names them.
 
@@ -46,7 +46,7 @@ export const typed = <const O extends Options>(
     const [slug, ...more] = parsed.positionals
     if (more.length > 0 || (named === 'none' && slug !== undefined))
       return yield* usageError(`"${more[0] ?? slug}" says nothing here`, usage)
-    if (named === 'one' && slug === undefined) return yield* usageError('which institution?', usage)
+    if (named === 'one' && slug === undefined) return yield* usageError('which tenant?', usage)
     return { slug: slug ?? '', values: parsed.values }
   })
 

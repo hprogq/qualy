@@ -55,7 +55,7 @@ export interface AbilityOptions<Operations extends string> extends Omit<
   readonly operations: Readonly<Record<Operations, AbilityOperation>>
   /** how to use its tools well, for a model, in English */
   readonly guide: string
-  /** what an institution calls the things its guide speaks of */
+  /** what a tenant calls the things its guide speaks of */
   readonly terms?: Readonly<Record<string, Text>>
   /** completes “I can help you …” on a page that nothing was declared for, in a word or two */
   readonly offers: Text
@@ -781,7 +781,7 @@ export const compileAbilities = (
 
 export const Assistant = {
   /**
-   * An ability a person uses in a conversation. The institution is asked about
+   * An ability a person uses in a conversation. The tenant is asked about
    * the whole of it before it opens, and each person before their first use.
    */
   capability,

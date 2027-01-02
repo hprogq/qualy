@@ -273,17 +273,17 @@ export const offered = (ready: Ready, agreed: readonly string[]): Offer => {
     : { of: ready, from: null }
 }
 
-/** what an institution last confirmed, as its row has it */
+/** what a tenant last confirmed, as its row has it */
 type Accepted = { readonly conditions: unknown } | undefined
 const acceptedIn = (row: Accepted): readonly Term[] => decode(row?.conditions ?? [])
 /**
- * Whether what an institution confirmed is enough for an ability to run, or
+ * Whether what a tenant confirmed is enough for an ability to run, or
  * for one step of it to. What came to it since, and only a step it can do
  * without rests on, holds up that step and nothing else.
  */
 export const holds = (row: Accepted, { needs }: Pick<Ready, 'needs'>, step?: string): boolean =>
   covers(acceptedIn(row), needs(step))
-/** what an institution confirmed of some terms */
+/** what a tenant confirmed of some terms */
 export const confirmed = (row: Accepted, terms: readonly Term[]): readonly Term[] => {
   const accepted = new Set(acceptedIn(row).map(keyOf))
   return terms.filter((term) => accepted.has(keyOf(term)))

@@ -171,10 +171,10 @@ export function AgreementSheet({
         )}
         {details !== null && (
           <AsidePart
-            name={m.institution_title()}
+            name={m.tenant_title()}
             tools={
               <button type="button" onClick={onEdit} {...stylex.props(linkStyles.link)}>
-                {m.institution_edit()}
+                {m.tenant_edit()}
               </button>
             }
           >

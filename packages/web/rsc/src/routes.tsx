@@ -94,7 +94,7 @@ export interface RouteFrames {
   readonly Missing: ComponentType<{ readonly surface: BrowserSurface }>
   /** an address that leads nowhere for a viewer the server recognised */
   readonly NotFound: ComponentType<{ readonly homePath?: string; readonly standalone: boolean }>
-  /** an address no institution is at, and where the way in to them is */
+  /** an address no tenant is at, and where the way in to them is */
   readonly Nowhere: ComponentType<{ readonly entrance?: string }>
   /** a viewer with no page at all */
   readonly Empty: ComponentType
@@ -196,7 +196,7 @@ export const serverRoutes = ({
       return <Failure homePath={home?.path} />
     }
 
-  // no institution's address: what is not there is not found, by its status too
+  // no tenant's address: what is not there is not found, by its status too
   const { elsewhere } = manifest
   const nowhere =
     elsewhere?.kind === 'nowhere'

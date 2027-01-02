@@ -1,4 +1,4 @@
-// An institution with a round in it, and the people who run it, judge it and
+// A tenant with a round in it, and the people who run it, judge it and
 // are in it: everything as the product puts it together.
 
 import { inspect } from 'node:util'
@@ -457,7 +457,7 @@ export const world = (slug: string) =>
     const dictionaries = yield* Dictionaries
     const features = yield* LlmFeatures
     const tasks = yield* Tasks
-    /** the ability opened for the institution, as its administrator does it */
+    /** the ability opened for the tenant, as its administrator does it */
     const open = Effect.gen(function* () {
       const input = {
         kind: 'enable',

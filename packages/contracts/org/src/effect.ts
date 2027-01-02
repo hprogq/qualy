@@ -22,12 +22,12 @@ export class OrgProvisioning extends Context.Service<
   {
     readonly rootNode: (tenantId: string) => Effect.Effect<OrgNodeRef | null>
     /**
-     * The unit an institution begins with, and the kind of unit it is: all the
-     * others come to stand under it. For an institution that has none, in the
+     * The unit a tenant begins with, and the kind of unit it is: all the
+     * others come to stand under it. For a tenant that has none, in the
      * transaction that makes it, and so asking nobody's permission.
      */
     readonly plantRoot: (tenantId: string, name: string) => Effect.Effect<OrgNodeRef>
-    /** the root goes on bearing the institution's name, unless it was given one of its own */
+    /** the root goes on bearing the tenant's name, unless it was given one of its own */
     readonly renameRoot: (tenantId: string, from: string, to: string) => Effect.Effect<void>
     readonly nodesById: (
       tenantId: string,

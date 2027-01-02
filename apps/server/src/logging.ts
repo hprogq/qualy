@@ -214,7 +214,7 @@ interface Line {
     readonly requestId?: string
     readonly traceId?: string
     readonly spanId?: string
-    /** the institution it was said for, by its slug */
+    /** the tenant it was said for, by its slug */
     readonly tenant?: string
   }
   readonly fiberId?: number
@@ -283,10 +283,10 @@ export const qualyLogger = (settings: LoggingSettings): Logger.Logger<unknown, v
     const requestId =
       request?.requestId ??
       (typeof annotations.request_id === 'string' ? annotations.request_id : undefined)
-    // which institution's address it came to; work nobody is waiting for
+    // which tenant's address it came to; work nobody is waiting for
     // says it in an annotation of its own
     const tenant =
-      request?.addressed.kind === 'institution'
+      request?.addressed.kind === 'tenant'
         ? request.addressed.slug
         : typeof annotations.tenant === 'string'
           ? annotations.tenant

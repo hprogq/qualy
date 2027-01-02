@@ -3,7 +3,7 @@ import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 
-// What a model does for the library of regulations, as an institution is told
+// What a model does for the library of regulations, as a tenant is told
 // of it before it opens it. Everything here works without it: a file that
 // brings its words is read, cut, searched and referred to by programs alone.
 

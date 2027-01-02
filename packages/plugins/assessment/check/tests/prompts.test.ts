@@ -15,7 +15,7 @@ import {
 import { wordsToLookUp } from '../src/server/looked-up.ts'
 import { PROMPTS } from '../src/server/prompts.ts'
 
-// What a model is told, and what it is not. This is used by institutions of
+// What a model is told, and what it is not. This is used by tenants of
 // every kind: what they call things comes from them, what an item is about
 // from its rules, and nothing here may take them for one kind.
 
@@ -138,7 +138,7 @@ const questions = {
 }
 
 describe('a question to a model', () => {
-  it('calls everything what the institution calls it', () => {
+  it('calls everything what the tenant calls it', () => {
     for (const { text } of PROMPTS) said(text, WORDS)
     expect(() => said('{nobody}', WORDS)).toThrow('asks for {nobody}')
     for (const question of Object.values(questions)) {

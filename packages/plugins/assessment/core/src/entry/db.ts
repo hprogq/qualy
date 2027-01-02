@@ -418,7 +418,7 @@ export const setEntryState = (input: {
    */
   currentRecognitionId?: string
   /**
-   * The claim is being handed to the institution by this move - submitted,
+   * The claim is being handed to the tenant by this move - submitted,
    * or approved by rule at submission - and the version it now stands on
    * becomes the one everybody but its owner reads. Never passed by a move
    * that only answers a claim already handed in: those leave the version

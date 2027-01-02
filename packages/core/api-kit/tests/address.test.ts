@@ -10,17 +10,17 @@ import {
 
 const site: Addresses = { base: new URL('https://qualy.example.edu') }
 const machine: Addresses = { base: new URL('http://localhost:5180'), atIp: 'law' }
-const institution = (slug: string) => ({ kind: 'institution', slug })
+const tenant = (slug: string) => ({ kind: 'tenant', slug })
 const entrance = { kind: 'entrance' }
 const nowhere = { kind: 'nowhere' }
 
 describe('where a request is', () => {
   it.each([
-    ['law.qualy.example.edu', institution('law')],
+    ['law.qualy.example.edu', tenant('law')],
     // however it is written, and whatever port it came to
-    ['LAW.Qualy.Example.edu:443', institution('law')],
-    ['law.qualy.example.edu.', institution('law')],
-    ['fine-arts-2.qualy.example.edu', institution('fine-arts-2')],
+    ['LAW.Qualy.Example.edu:443', tenant('law')],
+    ['law.qualy.example.edu.', tenant('law')],
+    ['fine-arts-2.qualy.example.edu', tenant('fine-arts-2')],
     ['qualy.example.edu', entrance],
     ['qualy.example.edu:8443', entrance],
     // one label and no more
@@ -40,24 +40,24 @@ describe('where a request is', () => {
 
   it.each([
     ['localhost:5180', entrance],
-    ['law.localhost:5180', institution('law')],
-    ['arts.localhost:5180', institution('arts')],
-    // an IP address is the one institution named for it, and a name never is
-    ['192.168.1.20:5180', institution('law')],
-    ['127.0.0.1:3000', institution('law')],
-    ['[::1]:3000', institution('law')],
+    ['law.localhost:5180', tenant('law')],
+    ['arts.localhost:5180', tenant('arts')],
+    // an IP address is the one tenant named for it, and a name never is
+    ['192.168.1.20:5180', tenant('law')],
+    ['127.0.0.1:3000', tenant('law')],
+    ['[::1]:3000', tenant('law')],
     ['example.com', nowhere],
-  ])('on a machine with one institution for its IP address: %s', (host, where) => {
+  ])('on a machine with one tenant for its IP address: %s', (host, where) => {
     expect(addressedAt(machine, host)).toEqual(where)
   })
 })
 
-describe('the address of an institution', () => {
+describe('the address of a tenant', () => {
   it('stands before the deployment’s own, port and all', () => {
     expect(addressOf(site, 'law')?.href).toBe('https://law.qualy.example.edu/')
     expect(addressOf(machine, 'arts')?.href).toBe('http://arts.localhost:5180/')
     // and leads back to it
-    expect(addressedAt(machine, addressOf(machine, 'arts')!.host)).toEqual(institution('arts'))
+    expect(addressedAt(machine, addressOf(machine, 'arts')!.host)).toEqual(tenant('arts'))
   })
 
   it('is the deployment’s own where that is only an IP address, for the one it is named for', () => {
@@ -80,7 +80,7 @@ describe('what the environment says of it', () => {
       ),
     )
 
-  it('is the vite server of a development machine, and no institution for an IP address', async () => {
+  it('is the vite server of a development machine, and no tenant for an IP address', async () => {
     const exit = await read({ QUALY_PUBLIC_URL: ' ', QUALY_TENANT: '' })
     expect(Exit.isSuccess(exit) && [exit.value.base.href, exit.value.atIp]).toEqual([
       'http://localhost:5180/',

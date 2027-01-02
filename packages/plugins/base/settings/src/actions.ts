@@ -9,7 +9,7 @@ const m = messageRefs<typeof M>(import.meta.url)
 
 const termsArea = AuditArea.define({ id: 'terms', name: text(m.audit_areaTerms), order: 110 })
 
-// The settings domain's audit actions. A term is a word a whole institution
+// The settings domain's audit actions. A term is a word a whole tenant
 // reads, and what it was before is kept nowhere else: the event says both.
 
 export const TermOverrideUpdated = AuditAction.define({

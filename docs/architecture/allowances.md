@@ -10,7 +10,7 @@
 | 允许多少、按什么周期 | `@qualy/allowance-contract` 的 `Allowances`，由 `@qualy/plugin-allowances` 回答：某个机构单独设置过的，用它自己的；没有设置过的，用 `qualy.yml` 中的默认值 |
 | 卖什么、卖给谁       | 还没有。以后由单独的插件负责，存储和 AI 网关都不需要知道                                                                                                   |
 
-凡是限制用量的地方都通过 `allowanceOf(项目, 对象, 默认值)` 询问，不直接使用配置。检查额度的插件必须把 `@qualy/plugin-allowances` 列为依赖，否则只会得到默认值而没有任何提示，这一条由 `tools/tests/institutions.test.ts` 检查。以后要按套餐分配额度，由套餐插件写入同一张表即可，检查额度的代码和界面都不用改。约定：
+凡是限制用量的地方都通过 `allowanceOf(项目, 对象, 默认值)` 询问，不直接使用配置。检查额度的插件必须把 `@qualy/plugin-allowances` 列为依赖，否则只会得到默认值而没有任何提示，这一条由 `tools/tests/tenants.test.ts` 检查。以后要按套餐分配额度，由套餐插件写入同一张表即可，检查额度的代码和界面都不用改。约定：
 
 - **项目**用固定的名称：`ai.credits`（百万分之一积分）、`storage.tenant`、`storage.owner`、`storage.personal`、`storage.personal-uploads`（字节）。新增项目时由检查它的插件定义。
 - **对象**是一个机构，或机构中的一个人。

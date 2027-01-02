@@ -8,13 +8,13 @@ import { memoryMailBackend } from '@qualy/plugin-mail/testkit'
 import { EmailFlows } from '../src/server/email-flows.ts'
 import { LAW_URL, ok, one, stack, tagOf, tokenFrom } from './support/email-accounts.ts'
 
-// The account an institution begins with: made with its door, let in by a
+// The account a tenant begins with: made with its door, let in by a
 // link somebody hands over, and handed to somebody else.
 
 const tokenIn = (url: string) => new URLSearchParams(new URL(url).hash.slice(1)).get('token')!
 
-describe.runIf(postgresAvailable)('the account an institution begins with', () => {
-  /** an institution with a root and nobody in it, and everything over it */
+describe.runIf(postgresAvailable)('the account a tenant begins with', () => {
+  /** a tenant with a root and nobody in it, and everything over it */
   const over = async <A, E>(
     name: string,
     body: (made: {
@@ -192,7 +192,7 @@ describe.runIf(postgresAvailable)('the account an institution begins with', () =
     )
   })
 
-  it('leaves an institution untouched until somebody else is there or anybody signed in', () =>
+  it('leaves a tenant untouched until somebody else is there or anybody signed in', () =>
     over('system-account-untouched', ({ tenant, root }) =>
       Effect.gen(function* () {
         const accounts = yield* SystemAccounts

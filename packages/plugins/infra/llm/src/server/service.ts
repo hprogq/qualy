@@ -39,8 +39,8 @@ export type { TurnRequest } from './turn.ts'
 // The one way a plugin reaches a model.
 //
 // A conversation's turns are made for somebody who is there, a background
-// ability's questions for an institution. Both go through the same gates
-// before anything leaves the process - has the institution opened this, under
+// ability's questions for a tenant. Both go through the same gates
+// before anything leaves the process - has the tenant opened this, under
 // the terms that hold now, is there a model this deployment may use for it,
 // may that model receive this kind of data here, and is there budget - and
 // every call is written down before it is made, so one that never comes back
@@ -49,7 +49,7 @@ export type { TurnRequest } from './turn.ts'
 // The order is the point. A call first waits for a place among the calls
 // this process lets run at once, and only then reads what is open and
 // reserves its budget, in one short transaction, and sends at once. So a call
-// that queued while the institution closed its ability finds out before it
+// that queued while the tenant closed its ability finds out before it
 // sends, and a reservation is never older than the request it pays for.
 // Nothing is held open while the model works: the reservation commits before
 // the request leaves, and the settlement is its own statement afterwards.

@@ -288,7 +288,7 @@ describe.runIf(postgresAvailable)('the way a tenant recovers itself', () => {
     return said
   }
 
-  it('names before serving every institution whose own account cannot sign in, and serves', async () => {
+  it('names before serving every tenant whose own account cannot sign in, and serves', async () => {
     const db = await createTestContext('recovery-boot')
     const write = (statement: ReturnType<typeof sql>) =>
       Effect.runPromise(
@@ -297,15 +297,15 @@ describe.runIf(postgresAvailable)('the way a tenant recovers itself', () => {
         ),
       )
     try {
-      // the first institution is made by a command beside a process that runs
+      // the first tenant is made by a command beside a process that runs
       expect(await served(db.url)).toEqual([
-        expect.stringMatching(/^Info no institution is open to anybody yet.*qualy tenant create/),
+        expect.stringMatching(/^Info no tenant is open to anybody yet.*qualy tenant create/),
       ])
       await seed(db.url)
       expect(await served(db.url)).toEqual([])
       // an account that lost its address, or that never had a password
       await write(sql`update users set email = null where display_name = 'Admin'`)
-      // and beside it an institution made a moment ago, with nobody in it yet
+      // and beside it a tenant made a moment ago, with nobody in it yet
       await write(sql`insert into tenants (slug, name) values ('arts', 'A')`)
       expect(await served(db.url)).toEqual([
         expect.stringMatching(/^Warn the system account of arts cannot sign in.*tenant admin arts/),

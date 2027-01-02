@@ -69,7 +69,7 @@ const whole = ({ parts, words }: HelpText): { parts: string[]; words: Text[]; ta
 
 /** seen before anybody has signed in, or nothing but the way to another */
 const UNTOLD = new Set([
-  'auth/institutions',
+  'auth/tenants',
   'auth/login',
   'auth/reset-password',
   'auth/email-confirmation',

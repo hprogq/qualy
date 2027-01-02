@@ -11,21 +11,21 @@ import { Plugin } from '@qualy/plugin-kit'
 import tenancy from '@qualy/plugin-tenancy'
 import { manifestPath } from '../src/manifest.ts'
 
-// The institutions of a deployment, from the commands an operator types to
+// The tenants of a deployment, from the commands an operator types to
 // the rows every plugin keeps: over the whole product as its command line
-// builds it, with one database and several institutions in it.
+// builds it, with one database and several tenants in it.
 
 const commands = new Map(
   Plugin.contributionsOf(tenancy, CliCommands).map((command) => [command.name, command]),
 )
 
-describe.runIf(postgresAvailable)('the institutions of a deployment', () => {
+describe.runIf(postgresAvailable)('the tenants of a deployment', () => {
   let db: Awaited<ReturnType<typeof createTestContext>>
   let scope: Scope.Closeable
   let product: Context.Context<unknown>
 
   beforeAll(async () => {
-    db = await createTestContext('institutions')
+    db = await createTestContext('tenants')
     const manifest = manifestPath()
     const resolution = await resolveAssembly({
       manifestPath: manifest,
@@ -125,7 +125,7 @@ describe.runIf(postgresAvailable)('the institutions of a deployment', () => {
     ).toEqual([
       { code: 'local', name: '邮箱密码', prominence: 'primary', is_system: true, enabled: true },
     ])
-    // the people of the institution read that the system did it, and not with what
+    // the people of the tenant read that the system did it, and not with what
     expect(
       await rows(sql`select action_code, actor_kind, actor_label, source from audit_events`),
     ).toEqual([
@@ -155,8 +155,8 @@ describe.runIf(postgresAvailable)('the institutions of a deployment', () => {
         await qualy('create', 'arts', '--name', 'X', '--admin-email', 'nobody'),
         'not an email address',
       ],
-      [await qualy('show', 'arts'), 'there is no institution arts'],
-      [await qualy('enable'), 'which institution?'],
+      [await qualy('show', 'arts'), 'there is no tenant arts'],
+      [await qualy('enable'), 'which tenant?'],
     ] as const) {
       expect(refused.code).toBeGreaterThan(0)
       expect(refused.said).toContain(why)
@@ -206,7 +206,7 @@ describe.runIf(postgresAvailable)('the institutions of a deployment', () => {
     expect(changed.said).toMatch(/--storage +20 GB -> 64 GB \(the usual\)/)
     expect(changed.said).toContain('note: arts goes by the same name')
     expect(changed.said).toContain('everybody signs in once more')
-    // the root goes on bearing the institution's name
+    // the root goes on bearing the tenant's name
     const units = await rows(
       sql`select n.name from org_nodes n join tenants t on t.id = n.tenant_id where t.slug = 'graduate-law'`,
     )
@@ -227,7 +227,7 @@ describe.runIf(postgresAvailable)('the institutions of a deployment', () => {
       'tenancy.change',
     ])
     expect(new Set(trail.map(({ source }) => source))).toEqual(new Set(['cli']))
-    // an institution is told that it has more or less, and not how much
+    // a tenant is told that it has more or less, and not how much
     const said = JSON.stringify(trail.at(-1)!.details)
     expect(said).toContain('limit_raised')
     expect(said).toContain('limit_usual')
@@ -267,7 +267,7 @@ describe.runIf(postgresAvailable)('the institutions of a deployment', () => {
     ).toEqual([{ slug: 'arts' }])
   })
 
-  it('hands the system account to another address, which another institution may have too', async () => {
+  it('hands the system account to another address, which another tenant may have too', async () => {
     const moved = await qualy('admin', 'graduate-law', '--email', 'New.Dean@law.example')
     expect(moved.said).toContain('is new.dean@law.example now')
     expect(moved.said).toContain('new.dean@law.example sets a password here')

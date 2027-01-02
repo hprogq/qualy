@@ -16,7 +16,7 @@ import {
 } from './support/round.ts'
 import { fixedScoring } from '../src/scoring/configuration.ts'
 
-// The book of what the institution has recorded in a round.
+// The book of what the tenant has recorded in a round.
 //
 // It is a read, so what it has to get right is what it lets through: only
 // administrative facts, only about people the reader may record on, and the

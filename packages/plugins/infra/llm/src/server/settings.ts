@@ -28,7 +28,7 @@ import {
   whole,
 } from './conditions.ts'
 import type { LlmSettings } from './config.ts'
-import { institution, unchanged } from './institution.ts'
+import { tenantDetails, unchanged } from './details.ts'
 import { agreementFor, dayOf, reached } from './terms.ts'
 
 const db = Db.scope([...auth, ...entities] as const)
@@ -228,7 +228,7 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
           serves(above, ready, caps.find((one) => one.code === code)!.kind)
         return {
           service,
-          details: institution(above),
+          details: tenantDetails(above),
           everyone: above?.openToAll === true,
           operator: deployment.operator
             ? { name: deployment.operator.name, contact: deployment.operator.contact }
@@ -249,7 +249,7 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
       }),
     )
   /**
-   * The agreement as it stands now: with who the institution is and what is
+   * The agreement as it stands now: with who the tenant is and what is
    * open once that has been said, and before it with what is offered.
    */
   const agreement = (as: Principal) =>
@@ -261,7 +261,7 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
           k.selectFrom('LlmFeature').where('tenantId', '=', as.tenantId).selectAll().execute(),
         )
         const own = rows.find((r) => r.feature === root.code)
-        const details = institution(own)
+        const details = tenantDetails(own)
         const signed = own?.confirmationId
           ? yield* db.query((k) =>
               k

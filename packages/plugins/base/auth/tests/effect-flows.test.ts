@@ -86,7 +86,7 @@ const { reauthenticate: _explicitReauthentication, ...campusWithoutReauthenticat
 const legacyCampus: LoginDriver = { ...campusWithoutReauthentication, type: 'legacy-campus' }
 
 const PUBLIC_URL = 'https://qualy.example.edu'
-/** and the institution everything here is asked at */
+/** and the tenant everything here is asked at */
 const LAW_URL = 'https://law.qualy.example.edu'
 
 const stack = (url: string, publicUrl: string | null, at: Parameters<typeof askedAt>[0] = 'law') =>
@@ -416,7 +416,7 @@ describe.runIf(postgresAvailable)('where an anonymous visitor is', () => {
       const f = await seed(db.url)
       await write(sql`insert into tenants (slug, name) values ('arts', 'A')`)
       expect(await at('law')).toEqual([
-        { kind: 'institution', id: f.tenant, slug: 'law', name: 'D' },
+        { kind: 'tenant', id: f.tenant, slug: 'law', name: 'D' },
         'law',
       ])
       expect((await at('arts'))[1]).toBe('arts')
@@ -436,7 +436,7 @@ describe.runIf(postgresAvailable)('where an anonymous visitor is', () => {
   })
 
   it('is asked of the ones that are open and listed, by name and address', async () => {
-    const db = await createTestContext('flows-institutions')
+    const db = await createTestContext('flows-tenants')
     try {
       const listed = await run(
         db.url,
@@ -452,8 +452,8 @@ describe.runIf(postgresAvailable)('where an anonymous visitor is', () => {
               ('lapsed', '已到期', true, true, now() - interval '1 day')`)
           const signIn = yield* SignIn
           return {
-            zh: yield* signIn.institutions('zh-CN'),
-            en: (yield* signIn.institutions('en-US')).length,
+            zh: yield* signIn.tenants('zh-CN'),
+            en: (yield* signIn.tenants('en-US')).length,
           }
         }),
         PUBLIC_URL,

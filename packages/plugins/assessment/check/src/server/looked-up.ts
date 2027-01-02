@@ -1,7 +1,7 @@
 import type { ClaimAtHand } from '@qualy/plugin-assessment/plugin'
 import type { Sheet } from './sheets.ts'
 
-// The words a claim is looked up by in the lists of its institution: what was
+// The words a claim is looked up by in the lists of its tenant: what was
 // filed, where somebody wrote it, and what the material says, a stretch at a
 // time. The one is short and may be wrong, the other has everything in it.
 

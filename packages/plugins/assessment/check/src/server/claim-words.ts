@@ -66,7 +66,7 @@ const named = (rules: readonly NamedRule[]) =>
 const listed = (rules: readonly NamedRule[]) =>
   named(rules.filter((rule) => !isEntry(rule))) || '（没有写明）'
 
-/** the rows of the institution's lists that come near to the claim, where there are any */
+/** the rows of the tenant's lists that come near to the claim, where there are any */
 const nearby = (rules: readonly NamedRule[], words: PromptWords): readonly string[] => {
   const entries = rules.filter(isEntry)
   return entries.length === 0

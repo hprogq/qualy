@@ -8,7 +8,7 @@
 # Run as the release that serves, over the deployment's own database and
 # settings, in a container of its own that goes when the command ends: the
 # serving color is not touched. Whoever is at this host is named to the
-# command, which keeps a record of who did what to an institution.
+# command, which keeps a record of who did what to a tenant.
 #
 # With another env file (a staging instance, a host that keeps it elsewhere):
 #   QUALY_ENV_FILE=/opt/qualy/.env /opt/qualy/current/deploy/qualy.sh tenant list
