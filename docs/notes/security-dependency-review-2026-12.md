@@ -56,3 +56,11 @@ fast-xml-parser 4.x 的两条告警（#50、#54）在 override 之后仍挂在 l
 - 以 won't fix 处置：authoring 沙箱里 TypeScript 7.0.2 原生 tsc 编进去的 Go 标准库 6 条与 `golang.org/x/text` 1 条，理由同 [2026-09-30 的分诊](tooling.md)：tsc 只在无网络沙箱里当编译器运行，相关标准库包不经手外部输入。TypeScript 7.0.x 目前没有新于 7.0.2 的构建。
 - 以 won't fix 处置：server 镜像里的 unzipper 0.10.14，理由同上文 Dependabot 那条。
 - **暂时接受，随基础镜像更新清除**：server 镜像 Debian bookworm 的 libpam、libc、login/passwd、util-linux 系列、zlib1g、libzstd1，以及两个沙箱镜像 alpine 的 busybox（r9，修复在 r12）。Debian 与 Alpine 都已发布修复版本，但 `node:26.15.1-bookworm-slim` 与 `-alpine` 的官方镜像尚未重建，摘要与当前固定的一致。Node 进程不经由这些系统库处理请求，沙箱无网络。不在 Dockerfile 里额外 `apt-get upgrade` / `apk upgrade`：那会让同一摘要构建出不同的镜像。官方镜像重建后更新三个 Dockerfile 的摘要，由 Trivy 复扫确认。
+
+## 2027-01-02 发布前复核
+
+`v0.1.0-rc.45` 之前再核对一次。Node 仍是 26.15.1，Node.js 项目没有更新的 26.x；官方已重建 `node:26.15.1-bookworm-slim`，上文「随基础镜像更新清除」的 Debian 系列随新摘要解决，以 CI 的 Trivy 复扫为准。PostgreSQL 镜像同时换到重建后的 `pg18-bookworm`（PostgreSQL 18.7）。
+
+- catalog 只取已发布一周以上的补丁与次要版本，清单见同日的 `build(deps)` 提交；主版本升级（nodemailer 11、motion 15 等）和发布仅几天的 Effect 4.2.x 不在发布前更换。
+- semver 6.x 的告警来自 StyleX 编译器使用的 babel，只在构建时运行，用 override 固定到 6.3.2。
+- `pnpm audit` 剩余 4 条都不适用：unzipper 与 cos-js-sdk-v5 的 fast-xml-parser 见上文；uuid 由 exceljs（8.3.2）与腾讯云 SDK（9.0.1）引入，问题在于向 v3、v5、v6 传入自备缓冲区，两者都只用 v4 且不传缓冲区。
