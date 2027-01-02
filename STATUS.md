@@ -72,7 +72,7 @@
 - 发布入口换成单镜像版本，旧文件保留为 `/usr/local/sbin/qualy-deploy.before-rc46`。宿主机已升级软件包、启用新内核并清理 `rc.42` 及以前的镜像。
 - 机构地址、通配符证书、存储桶跨域来源和边缘函数已由用户在控制台配置，并从公网核对。第三方登录的回调和前端监控的来源列表没有核对。
 - AI 已启用：服务商密钥和运营方已配置，六个模型都用生产密钥实际调用过一次。
-- **EdgeOne 文件签名私钥需要更换。** 新私钥在服务器的 `/opt/qualy/next-key`；边缘函数同时接受新旧公钥以后，再把它写入 `.env` 并重建服务容器，最后从边缘函数去掉旧公钥。
+- **旧的 EdgeOne 文件签名公钥需要移除。** 服务端已改用新私钥 `download-20270102`；边缘函数的 `VERIFY_KEYS` 还信任泄露过的 `download-20261027`，需由用户在控制台去掉。
 - 生产数据库启用 `pg_stat_statements`（含 `track_planning`），扩展装在 `monitoring` schema，设置写在数据卷的 `postgresql.auto.conf`；查看与开关方式见 `deploy/README.md` 的 Statement statistics。
 - EO 站点为个人版，主站和文件域名分别配置五分钟流量封顶，见 [EO 切换记录](docs/notes/edgeone-rollout.md)。
 - GitHub 的地址从宿主机时通时断，由定时任务 `github-hosts` 自动换成可用的地址，见[排查记录](docs/notes/github-oauth-connectivity.md)。
