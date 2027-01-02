@@ -28,17 +28,10 @@ const database = snapshotDatabaseOf(process.env[DEMO_URL_VARIABLE] ?? '')
 const url = demoUrl()
 process.umask(0o077)
 const pool = new Pool({ connectionString: url })
-for (const table of ['secrets', 'auth_flows', 'session_auth_grants']) {
-  const rows = (await pool.query<{ n: string }>(`select count(*)::text as n from ${table}`))
-    .rows[0]!.n
-  if (rows !== '0') {
-    await pool.end()
-    throw new Error(
-      `${table} holds ${rows} row(s) sealed with this machine's key; the baseline would not open elsewhere`,
-    )
-  }
-}
 const RUNTIME = [
+  // what a sign-in was granted goes before the sign-in itself
+  'session_auth_grants',
+  'auth_flows',
   'sessions',
   'auth_rate_limit_buckets',
   'user_email_challenges',
@@ -57,6 +50,17 @@ for (const table of RUNTIME) {
     await pool.end()
     throw new Error(
       `${table} holds ${rows} row(s) left by using this copy; run again with --clear-runtime to delete them`,
+    )
+  }
+}
+// what is left that is sealed is no sign-in's, and nothing takes it away
+for (const table of ['secrets', 'auth_flows', 'session_auth_grants']) {
+  const rows = (await pool.query<{ n: string }>(`select count(*)::text as n from ${table}`))
+    .rows[0]!.n
+  if (rows !== '0') {
+    await pool.end()
+    throw new Error(
+      `${table} holds ${rows} row(s) sealed with this machine's key; the baseline would not open elsewhere`,
     )
   }
 }

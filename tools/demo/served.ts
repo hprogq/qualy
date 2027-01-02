@@ -87,6 +87,7 @@ const answerAgreements = async (call: Call) => {
 }
 
 const TALKS = '/assistant/conversations'
+const unanswered: string[] = []
 interface Page {
   readonly id: string
   readonly params?: Record<string, string>
@@ -123,7 +124,13 @@ const talk = async (
       }
       // what it wants to change waits for the person; the demonstration shows that it does
       if (view.turn?.status !== 'running' || Date.now() > until) {
-        console.log(`  ${view.turn?.status ?? '-'}  ${text.slice(0, 40)}`)
+        const ended: string = view.turn?.status ?? 'none'
+        console.log(`  ${ended}  ${text.slice(0, 40)}`)
+        // what ended otherwise is a fault of the product or of a provider, and
+        // nothing to hand to anybody
+        if (ended !== 'completed' && ended !== (allow ? 'waiting' : 'permission')) {
+          unanswered.push(text)
+        }
         break
       }
     }
@@ -241,3 +248,6 @@ for (;;) {
   await wait(15_000)
 }
 await pool.end()
+if (unanswered.length > 0) {
+  throw new Error(`the assistant did not answer: ${unanswered.join(' | ')}`)
+}
