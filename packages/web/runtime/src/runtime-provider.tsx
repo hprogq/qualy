@@ -6,7 +6,7 @@ import {
   useQueryClient,
   type QueryKey,
 } from '@tanstack/react-query'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Effect } from 'effect'
 import type { HttpApi } from 'effect/http-api'
 import type { NamespacedId } from '@qualy/ui-contract'
@@ -34,7 +34,7 @@ import { LiveChannels, type LiveChannelsOptions } from './live/live-channel.ts'
 import { useRenderedAt } from './document/document-now.tsx'
 import { LiveChannelsContext, liveIdentityOf } from './live/live-channel-context.tsx'
 import type { ComponentRegistry } from './surfaces/registry.ts'
-import { placePages } from './routing/placed-pages.ts'
+import { framesOf, placePages } from './routing/placed-pages.ts'
 import { createQueryUtils, retryQuery, retryDelay, type QueryUtils } from './data/api-query.ts'
 
 const SESSION_LOST = Object.assign(new Error('AUTH_REQUIRED'), { _tag: 'AUTH_REQUIRED' })
@@ -276,19 +276,27 @@ function RenderedRuntime({
   adoptDocumentIdentity(identityOfManifest(manifest))
   // and what the router asks about an address, it asks of this manifest
   placePages(manifest)
-  return (
-    <RuntimeContext.Provider
-      value={{
-        clientFor,
-        utilsFor,
-        registry,
-        manifest,
-        initialWorkspaceCapabilities,
-        loadSlotReference,
-        navigateDocument,
-      }}
-    >
-      {children}
-    </RuntimeContext.Provider>
+  // the same for as long as it says the same: nearly everything on a page reads it
+  const runtime = useMemo(
+    () => ({
+      clientFor,
+      utilsFor,
+      registry,
+      manifest,
+      initialWorkspaceCapabilities,
+      framesOf,
+      loadSlotReference,
+      navigateDocument,
+    }),
+    [
+      clientFor,
+      utilsFor,
+      registry,
+      manifest,
+      initialWorkspaceCapabilities,
+      loadSlotReference,
+      navigateDocument,
+    ],
   )
+  return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>
 }

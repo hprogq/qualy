@@ -49,6 +49,8 @@ export interface Runtime {
   registry: ComponentRegistry
   /** the document's first authorized workspace navigation, when rendered on the server */
   initialWorkspaceCapabilities?: readonly string[] | undefined
+  /** what an address stands in, and what that is around: the same for every page of it */
+  framesOf?: ((pathname: string) => { layout: string; around: string } | undefined) | undefined
   /** The host owns full document navigation, including explicit identity changes. */
   navigateDocument: (href: string, options: { replace: boolean }) => void | Promise<void>
   loadSlotReference?: LoadSlotReference | undefined

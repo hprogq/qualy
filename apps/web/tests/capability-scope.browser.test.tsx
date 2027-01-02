@@ -91,6 +91,7 @@ describe('the workspace capability scope', () => {
     collections: {},
     context: {},
   }
+  let standing = manifest
   const registry = emptyComponentRegistry()
   const serverTokens = ['assessment/review']
   const draw = (
@@ -103,7 +104,7 @@ describe('the workspace capability scope', () => {
     <UiProvider scheme="light">
       <RuntimeProvider
         {...{ registry, initialWorkspaceCapabilities }}
-        manifest={{ ...manifest, identity }}
+        manifest={{ ...standing, identity }}
       >
         <WorkspaceCapabilityScope pathname={pathname} navigating={navigating}>
           {publisher}
@@ -188,5 +189,58 @@ describe('the workspace capability scope', () => {
     await expect.element(page.getByText('审核')).toBeVisible()
     await screen.rerender(draw(null, undefined))
     await expect.element(page.getByText('审核')).not.toBeInTheDocument()
+  })
+
+  describe('over the pages of one workspace', () => {
+    const placed: Manifest = {
+      ...manifest,
+      layouts: [{ contract: 'workspace/v1' }],
+      pages: ['results', 'claims'].map((page) => ({
+        id: `batch/${page}`,
+        path: `/batch/:batchId/${page}`,
+        layout: 'workspace/v1',
+      })),
+    }
+    beforeEach(() => {
+      standing = placed
+    })
+    afterEach(() => {
+      standing = manifest
+    })
+    const review = () => page.getByText('审核')
+
+    it('stands from one page to the next, and not for another', async () => {
+      const publisher = <Publisher tokens={serverTokens} />
+      const screen = await render(draw(publisher, undefined, '/batch/a/results'))
+      await expect.element(review()).toBeVisible()
+      const original = review().element()
+      // in the very frame the address changes, before anybody has published again
+      await screen.rerender(draw(publisher, undefined, '/batch/a/claims'))
+      expect(review().element()).toBe(original)
+      await screen.rerender(draw(null, undefined, '/batch/b/claims'))
+      await expect.element(review()).not.toBeInTheDocument()
+    })
+
+    it('is as it was for whoever comes back to it, and for nobody else', async () => {
+      const screen = await render(
+        draw(<Publisher tokens={serverTokens} />, undefined, '/batch/c/results'),
+      )
+      await expect.element(review()).toBeVisible()
+      await screen.unmount()
+      const again = await render(draw(null, undefined, '/batch/c/claims'))
+      expect(review().elements()).toHaveLength(1)
+      await again.unmount()
+      await render(draw(null, undefined, '/batch/c/claims', false, 'another-reader'))
+      expect(review().elements()).toHaveLength(0)
+    })
+
+    it('is not taken back by a publisher that has nothing to say yet', async () => {
+      const screen = await render(draw(null, serverTokens, '/batch/d/results'))
+      await expect.element(review()).toBeVisible()
+      const original = review().element()
+      await screen.rerender(draw(<Publisher tokens={null} />, serverTokens, '/batch/d/results'))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(review().element()).toBe(original)
+    })
   })
 })

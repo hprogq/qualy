@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { RuntimeContext } from '../runtime-context.tsx'
+import { RuntimeContext, type Runtime } from '../runtime-context.tsx'
 import { sharedContext } from '../shared-context.ts'
 
 // Who the reader is inside the thing currently open, as an opaque set of
@@ -32,6 +32,26 @@ interface CapabilityScope {
   readonly publish: (values: ReadonlySet<string> | null) => () => void
 }
 
+/**
+ * What is open, whichever of its pages that is: going from one page of it to
+ * another is no other workspace, and who the reader is in it stands. An address
+ * nobody has placed speaks for itself.
+ */
+const workspaceAt = (runtime: Runtime | null, pathname: string | undefined): string | undefined => {
+  const frames = pathname === undefined ? undefined : runtime?.framesOf?.(pathname)
+  return frames === undefined ? pathname : `${frames.layout} ${frames.around}`
+}
+
+/**
+ * What each workspace last said of each reader, for when they come back to it:
+ * the rail stands as it was until it says so again. In a browser only - it is
+ * written down once something is on screen.
+ */
+const heard = new Map<string, Extract<WorkspaceCapabilities, { status: 'ready' }>>()
+const REMEMBERED = 20
+const heardUnder = (workspace: string | undefined, identity: string | undefined) =>
+  workspace === undefined || identity === undefined ? undefined : `${identity} ${workspace}`
+
 const Scope = sharedContext<CapabilityScope | null>('workspace-capabilities', null)
 
 /** mounted by the workspace shell, around both its rail and its content */
@@ -52,28 +72,42 @@ export function WorkspaceCapabilityScope({
       initial === undefined ? { status: 'loading' } : { status: 'ready', values: new Set(initial) },
     [initial],
   )
-  const [published, setPublished] = useState<{
-    pathname: string | undefined
-    initial: readonly string[] | undefined
-    state: WorkspaceCapabilities
-  }>()
+  const workspace = workspaceAt(runtime, pathname)
+  const memory = heardUnder(workspace, identity)
+  const [published, setPublished] = useState<
+    | {
+        workspace: string | undefined
+        initial: readonly string[] | undefined
+        state: WorkspaceCapabilities
+      }
+    | undefined
+  >(() => {
+    const before = initial === undefined && memory !== undefined ? heard.get(memory) : undefined
+    return before && { workspace, initial, state: before }
+  })
   const current =
-    published?.pathname === pathname && published?.initial === initial ? published : undefined
+    published?.workspace === workspace && published?.initial === initial ? published : undefined
   const received = current?.state ?? projected
   const last = useRef<{
-    pathname: typeof pathname
+    workspace: typeof workspace
     identity: typeof identity
     state: Extract<WorkspaceCapabilities, { status: 'ready' }>
   } | null>(null)
   useLayoutEffect(() => {
-    if (received.status === 'ready') last.current = { pathname, identity, state: received }
-    else if (
+    if (received.status === 'ready') {
+      last.current = { workspace, identity, state: received }
+      if (memory !== undefined) {
+        heard.delete(memory)
+        heard.set(memory, received)
+        if (heard.size > REMEMBERED) heard.delete(heard.keys().next().value!)
+      }
+    } else if (
       !navigating ||
-      last.current?.pathname !== pathname ||
+      last.current?.workspace !== workspace ||
       last.current?.identity !== identity
     )
       last.current = null
-  }, [received, pathname, identity, navigating])
+  }, [received, workspace, memory, identity, navigating])
   // The next RSC document can replace the slot registry before the outgoing
   // rail unmounts. An absent projection during that hand-off is not an empty
   // grant. Keep the committed rail, never a different address or identity.
@@ -83,17 +117,17 @@ export function WorkspaceCapabilityScope({
     initial === undefined &&
     navigating &&
     held !== null &&
-    held.pathname === pathname &&
+    held.workspace === workspace &&
     held.identity === identity
       ? held.state
       : received
-  // A live publication belongs to the address and server projection it was
+  // A live publication belongs to the workspace and server projection it was
   // read under. A new server projection replaces it immediately, even while
   // the replacement context component is still loading.
   const publish = useCallback(
     (values: ReadonlySet<string> | null) => {
       const publication = {
-        pathname,
+        workspace,
         initial,
         state:
           values === null ? { status: 'loading' as const } : { status: 'ready' as const, values },
@@ -118,7 +152,7 @@ export function WorkspaceCapabilityScope({
         )
       }
     },
-    [pathname, initial, projected],
+    [workspace, initial, projected],
   )
   const value = useMemo<CapabilityScope>(() => ({ state, publish }), [state, publish])
   return <Scope.Provider value={value}>{children}</Scope.Provider>
@@ -135,8 +169,9 @@ export function useWorkspaceCapabilities(): WorkspaceCapabilities {
 }
 
 /**
- * Publishes the capability set of the open workspace. Null explicitly means
- * a workspace is loading; unmounting releases only this live publication,
+ * Publishes the capability set of the open workspace. Null takes back what was
+ * published, for a workspace that is loading again; before anything was, it has
+ * nothing to take back and what the server said stands. Unmounting releases only this live publication,
  * leaving the server projection (if any) in place.
  * Called by the plugin that owns the workspace context, with values it read
  * from its own server - never computed in the browser.
@@ -147,8 +182,10 @@ export function usePublishWorkspaceCapabilities(values: ReadonlySet<string> | nu
   // membership is the identity that matters; the set object may be rebuilt
   // per render by the caller
   const key = values === null ? null : [...values].sort().join(' ')
+  const spoke = useRef(false)
   useEffect(() => {
-    if (publish === undefined) return
+    if (publish === undefined || (key === null && !spoke.current)) return
+    spoke.current = key !== null
     return publish(key === null ? null : new Set(key === '' ? [] : key.split(' ')))
   }, [publish, key])
 }
