@@ -68,6 +68,7 @@
 - 边缘函数要随发布更新（`pnpm qualy cos edge-build`），旧函数不允许机构地址读取文件。`APP_ORIGIN` 不变。
 - `.env` 中删除 `QUALY_DEFAULT_TENANT`；`QUALY_DEMO_ACCOUNTS` 每一项增加 `tenant`；导入演示基线要写明 `QUALY_DEMO_TENANT`。现有的机构标识是 `default`，用 `deploy/qualy.sh tenant set default --slug dlufl` 改名；重新生成的演示基线已经是 `dlufl`。
 - 积分、额度和机构带来迁移 `20270101112409_credits.sql`、`20270101113354_allowances.sql`、`20270101115407_listed-institutions.sql`、`20270101115956_first-password.sql` 和 `20270101120512_tenancy.sql`（均为 `expand`，只增加表、列或放宽约束）。
+- 机构不能重名，带来迁移 `20270102034507_tenant-names.sql`，只增加一条唯一约束，需要维护窗口。已经有重名机构的数据库要先用 `tenant set <标识> --name …` 改名，否则迁移会停下。
 
 ## 最近验证的代码状态
 
