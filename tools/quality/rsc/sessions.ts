@@ -5,9 +5,8 @@ import { accounts, check, site } from './run.ts'
 
 // Sessions that change under an open page.
 
-/** the ways in the page offers, in full or as tiles */
-const wayIn = (page: Page) =>
-  page.locator('[data-testid="sign-in-primary"], [data-testid="sign-in-tile"]')
+/** the one way in there is here, which is the form itself: its driver's own renderer draws it */
+const wayIn = (page: Page) => page.getByTestId('local-submit')
 
 /**
  * A sign-in page drawn by a server that could not read the ways in: it is
@@ -50,23 +49,19 @@ export const loginMethodsUnread = async (browser: Browser) => {
   )
   await context.clearCookies({ name: 'acceptance_fault' })
   await page.getByTestId('sign-in-unavailable').getByRole('button').click()
-  const way = wayIn(page).first()
-  const back = await way.waitFor({ timeout: 10_000 }).then(
-    () => true,
-    () => false,
-  )
-  if (back) await way.click()
-  const opened = back
-    ? await page
-        .getByLabel(/邮箱|email/i)
-        .first()
-        .waitFor({ timeout: 10_000 })
-        .then(
-          () => true,
-          () => false,
-        )
-    : false
-  check('draws the ways in with their renderers once they can be read again', back && opened, {
+  const back = await wayIn(page)
+    .waitFor({ timeout: 10_000 })
+    .then(
+      () => true,
+      () => false,
+    )
+  const opened =
+    back &&
+    (await page
+      .getByLabel(/邮箱|email/i)
+      .first()
+      .isVisible())
+  check('draws the way in with its renderer once it can be read again', back && opened, {
     back,
     opened,
   })

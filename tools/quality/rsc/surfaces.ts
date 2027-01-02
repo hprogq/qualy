@@ -47,7 +47,7 @@ export const underPolicy = async (browser: Browser) => {
       const shell = document.querySelector('[data-testid="auth-shell"]')
       if (state.first === null && shell !== null) state.first = shell
       if (state.first !== null && !state.first.isConnected) state.replaced = true
-      let node = document.querySelector('[data-testid="sign-in-tile"], [data-testid="sign-in-primary"]')
+      let node = document.querySelector('[data-testid="local-submit"]')
       while (node !== null && node !== shell) {
         state.opacity = Math.min(state.opacity, Number(getComputedStyle(node).opacity))
         node = node.parentElement
@@ -58,7 +58,10 @@ export const underPolicy = async (browser: Browser) => {
   `)
   const response = await page.goto(`${site}/login`)
   const markup = await response!.text()
-  check('draws the recent login method in the initial HTML', markup.includes('data-last="true"'))
+  check(
+    'draws the form of the only way in in the initial HTML',
+    markup.includes('data-testid="local-submit"'),
+  )
   const bootstrap = markup.match(
     /<script\b[^>]*>((?:(?!<\/script>)[\s\S])*var root=document\.documentElement;[\s\S]*?)<\/script>/,
   )?.[1]
