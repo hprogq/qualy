@@ -22,7 +22,7 @@ import {
 } from '@qualy/web-runtime'
 import { applicationAt } from './useAppNavigation.ts'
 import { hasEntriesBelow } from './rail.ts'
-import { navigationInk } from './navigation-ink.styles.ts'
+import { chosenInk } from '@qualy/ui/chosen-ink'
 
 // The one bar that never changes: which applications there are, which one is
 // open, and the account. Everything below it belongs to the application.
@@ -372,8 +372,8 @@ function BarLink({
             {...stylex.props(
               styles.word,
               selected ? styles.wordActive : styles.wordIdle,
-              navigationInk.label,
-              selected && navigationInk.selected,
+              chosenInk.word,
+              selected && chosenInk.chosen,
               arrival === 'running' && styles.pulseRunning,
               arrival === 'complete' && styles.pulseComplete,
               word,

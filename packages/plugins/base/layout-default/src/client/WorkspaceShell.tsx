@@ -41,7 +41,7 @@ import { useIsBelow } from '@qualy/ui/use-mobile'
 import { setLayoutPreference, useLayoutPreference } from '@qualy/ui/layout-preferences'
 import { TopBar } from './TopBar.tsx'
 import { AppsBar, BottomBar, MOST_CELLS } from './BottomBar.tsx'
-import { navigationInk } from './navigation-ink.styles.ts'
+import { chosenInk } from '@qualy/ui/chosen-ink'
 import { frontOf, leadsTo, useAppNavigation } from './useAppNavigation.ts'
 import { byOrder, fill, hasEntriesBelow, isHere, useNavDrawer } from './rail.ts'
 import * as m from '#messages'
@@ -127,8 +127,8 @@ function RailEntry({
               data-rail-part="name"
               {...stylex.props(
                 styles.entryLabel,
-                navigationInk.label,
-                navigation.selected(isActive) && navigationInk.selected,
+                chosenInk.word,
+                navigation.selected(isActive) && chosenInk.chosen,
               )}
             >
               {label}

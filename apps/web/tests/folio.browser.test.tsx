@@ -118,6 +118,29 @@ describe('the contents beside the page', () => {
     expect(ground('general')).toBeNull()
   })
 
+  it('sets off the chosen name by ink, and no name becomes any wider for it', async () => {
+    await page.viewport(1280, 800)
+    await render(<Harness height={600} />)
+    await document.fonts.ready
+    const name = (id: string) => line(id).querySelector<HTMLElement>('[data-line-key] > span')!
+    const worn = (id: string) => {
+      const { webkitTextStrokeColor, color, fontWeight } = getComputedStyle(name(id))
+      return { ink: webkitTextStrokeColor === color, fontWeight }
+    }
+    const wide = (id: string) => {
+      const range = document.createRange()
+      range.selectNodeContents(name(id))
+      return range.getBoundingClientRect().width
+    }
+    const before = LINES.map(wide)
+    const weight = worn('reasons').fontWeight
+    expect(worn('general')).toEqual({ ink: true, fontWeight: weight })
+    await page.getByRole('button', { name: 'reasons', exact: true }).click()
+    await expect.poll(() => worn('reasons')).toEqual({ ink: true, fontWeight: weight })
+    await expect.poll(() => worn('general').ink).toBe(false)
+    expect(LINES.map(wide)).toEqual(before)
+  })
+
   it('scrolls what the sheet holds and leaves its head and foot where they are', async () => {
     await page.viewport(1280, 800)
     await render(<Harness height={600} long />)

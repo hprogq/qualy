@@ -5,6 +5,7 @@ import * as stylex from '@stylexjs/stylex'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
 import { Tabs, TabsList, TabsTrigger } from '@qualy/ui/tabs'
+import { chosenInk } from '@qualy/ui/chosen-ink'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useLocale } from '@qualy/web-i18n'
 import { LoadFailure, PageLink, useLoadFailure, usePageNavigate } from '@qualy/web-runtime'
@@ -41,7 +42,6 @@ const styles = stylex.create({
   },
   tabList: { gap: 28 },
   tab: { height: 39, paddingInline: 0, paddingBlock: '8px 0', fontWeight: 400 },
-  tabChosen: { fontWeight: 600 },
   many: {
     marginInlineStart: 7,
     fontSize: 13.5,
@@ -241,12 +241,16 @@ export function RoundsList({
                   table?.capabilities.create === true ||
                   (manyOf('draft') ?? 0) > 0,
               ).map((kind) => (
-                <TabsTrigger
-                  key={kind}
-                  value={kind}
-                  xstyle={[styles.tab, kind === chosen && styles.tabChosen]}
-                >
-                  {nameOf(kind)}
+                <TabsTrigger key={kind} value={kind} xstyle={styles.tab}>
+                  <span
+                    {...stylex.props(
+                      chosenInk.word,
+                      chosenInk.plain,
+                      kind === chosen && chosenInk.chosen,
+                    )}
+                  >
+                    {nameOf(kind)}
+                  </span>
                   <span data-count={manyOf(kind)} {...stylex.props(styles.many)}>
                     {manyOf(kind)}
                   </span>

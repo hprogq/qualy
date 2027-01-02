@@ -4,6 +4,7 @@ import { type ReactNode, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 
+import { chosenInk } from '../../theme/chosen-ink.ts'
 import { marks } from '../../theme/marks.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { railOpen, useRailList } from './list.ts'
@@ -189,22 +190,13 @@ const styles = stylex.create({
     height: { default: 16, [at.slim]: 18 },
     flexShrink: 0,
   },
-  // The stroke lies under the fill, and adds ink without making a name wider.
-  // Its colour is what fades: a width does not do so in every engine.
   label: {
     minWidth: 0,
     maxWidth: '100%',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
-    paintOrder: 'stroke fill',
-    WebkitTextStrokeWidth: '0.015em',
-    WebkitTextStrokeColor: 'transparent',
-    transitionProperty: '-webkit-text-stroke-color',
-    transitionDuration: { default: '150ms', '@media (prefers-reduced-motion: reduce)': '0ms' },
-    transitionTimingFunction: 'ease-out',
   },
-  labelChosen: { WebkitTextStrokeColor: 'currentColor' },
   end: {
     position: 'relative',
     zIndex: 1,
@@ -316,7 +308,13 @@ export function RailEntry({
   const name = (
     <span
       data-rail-part="name"
-      {...stylex.props(styles.label, tall && styles.tallName, chosen && styles.labelChosen, words)}
+      {...stylex.props(
+        styles.label,
+        chosenInk.word,
+        tall && styles.tallName,
+        chosen && chosenInk.chosen,
+        words,
+      )}
     >
       {label}
     </span>

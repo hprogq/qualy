@@ -49,6 +49,7 @@
     "./ring": "./src/components/ring.tsx",
     "./ticker": "./src/components/ticker.tsx",
     "./link-styles": "./src/lib/link-styles.ts",
+    "./chosen-ink": "./src/theme/chosen-ink.ts",
     "./live-mark": "./src/components/live-mark.tsx",
     "./at-width": "./src/components/at-width.tsx",
     "./layout-preferences": "./src/components/layout-preferences.tsx",

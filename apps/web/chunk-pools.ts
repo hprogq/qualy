@@ -75,10 +75,11 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // So do the two that say how sheets of paper are laid: what opens a page
     // out of one of them stands in the entry of every document. And so does
     // what holds the place of a page still for what stands in its frames, with
-    // the contexts of the router that it is read from.
+    // the contexts of the router that it is read from, and the ink a chosen
+    // name wears in every rail and row of tabs.
     {
       name: 'boot-leaves',
-      test: /(?:(?:^|[\\/\0])vite[\\/]preload-helper|[\\/]react-router[\\/]dist[\\/](?:development|production)[\\/]lib[\\/]context\.js$|[\\/]packages[\\/]web[\\/]runtime[\\/]src[\\/](?:session[\\/]document-identity\.ts|missing-code\.ts|routing[\\/]steady-route\.tsx)$|[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/]sheaf[\\/](?:shape|sheet-styles)\.ts$)/,
+      test: /(?:(?:^|[\\/\0])vite[\\/]preload-helper|[\\/]react-router[\\/]dist[\\/](?:development|production)[\\/]lib[\\/]context\.js$|[\\/]packages[\\/]web[\\/]runtime[\\/]src[\\/](?:session[\\/]document-identity\.ts|missing-code\.ts|routing[\\/]steady-route\.tsx)$|[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/](?:components[\\/]sheaf[\\/](?:shape|sheet-styles)|theme[\\/]chosen-ink)\.ts$)/,
       priority: 4,
       includeDependenciesRecursively: false,
     },

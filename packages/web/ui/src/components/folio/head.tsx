@@ -7,6 +7,7 @@ import { ChevronDownIcon, TriangleAlertIcon } from 'lucide-react'
 
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { useAhead } from '../../hooks/use-ahead.ts'
+import { chosenInk } from '../../theme/chosen-ink.ts'
 import { layout } from '../../theme/layout.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { AtWidth } from '../at-width.tsx'
@@ -156,7 +157,6 @@ const styles = stylex.create({
   signWaits: { display: 'grid', width: 44, height: 44, flexShrink: 0, placeItems: 'center' },
   tabList: { alignSelf: 'stretch', gap: { default: 26, [breakpoints.phone]: 20 } },
   tab: { height: 50, paddingInline: 0, fontWeight: 400 },
-  tabChosen: { fontWeight: 600 },
   tabCount: {
     boxSizing: 'border-box',
     marginInlineStart: 7,
@@ -419,13 +419,16 @@ export function FolioTabs({
   return (
     <TabsList aria-label={label} xstyle={styles.tabList} {...ahead}>
       {tabs.map((tab) => (
-        <TabsTrigger
-          key={tab.value}
-          value={tab.value}
-          data-tab={tab.value}
-          xstyle={[styles.tab, tab.value === chosen && styles.tabChosen]}
-        >
-          {tab.name}
+        <TabsTrigger key={tab.value} value={tab.value} data-tab={tab.value} xstyle={styles.tab}>
+          <span
+            {...stylex.props(
+              chosenInk.word,
+              chosenInk.plain,
+              tab.value === chosen && chosenInk.chosen,
+            )}
+          >
+            {tab.name}
+          </span>
           {tab.count !== undefined && tab.count > 0 && (
             <span {...stylex.props(styles.tabCount, tab.due === true && styles.tabCountDue)}>
               {tab.count}

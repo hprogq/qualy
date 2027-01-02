@@ -8,6 +8,7 @@ import { useAhead } from '../../hooks/use-ahead.ts'
 import { useJoins } from '../../hooks/use-joins.ts'
 import { useSlidingMark } from '../../hooks/use-sliding-mark.ts'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
+import { chosenInk } from '../../theme/chosen-ink.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { Words } from '../outline/bone.tsx'
 import { waveAt } from '../outline/wave.ts'
@@ -550,7 +551,10 @@ export function ContentsLine({
             {...stylex.props(
               styles.name,
               styles.block,
-              (strong || chosen) && styles.strong,
+              // one that is heavy anyhow has no need of it
+              strong
+                ? styles.strong
+                : [chosenInk.word, chosenInk.plain, chosen && chosenInk.chosen],
               quiet && !chosen && styles.quiet,
             )}
           >
