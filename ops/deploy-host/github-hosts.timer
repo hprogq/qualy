@@ -1,0 +1,10 @@
+[Unit]
+Description=Look every few minutes whether github.com still answers
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target

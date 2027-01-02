@@ -1,0 +1,143 @@
+#!/bin/bash
+# Keeps github.com reachable from a host whose network loses it.
+#
+#   github-hosts            what the timer runs: looks, and mends what broke
+#   github-hosts --show     says which addresses are in use and how they answer
+#
+# Signing in with GitHub asks github.com for a token from this host. On some
+# networks most of its addresses do not answer, which ones changes by the day,
+# and every name server gives another. So the ones that do are written into
+# /etc/hosts, where the containers find them too (docker asks the host).
+#
+# As long as the first of them answers, nothing is done. When it does not,
+# addresses are gathered from name servers, from lists other people keep and
+# from what worked before, and each is tried from here: what answers
+# elsewhere says little about this host. An address is taken only when it
+# proves to be github.com by its certificate, so a list that is wrong or that
+# somebody tampered with can cost a try and nothing else. Only the lines
+# between the two marks are ever written, and with nothing better to offer
+# they are left as they are.
+set -u
+export LC_ALL=C
+
+HOSTS=${GITHUB_HOSTS_FILE:-/etc/hosts}
+STATE=${GITHUB_HOSTS_STATE:-/var/lib/github-hosts}
+# between two tries of one address: asked in a burst, good ones fail as well
+PAUSE=${GITHUB_HOSTS_PAUSE:-2}
+# what signing in asks for; without a client it is answered 404, which is an answer
+URL=https://github.com/login/oauth/access_token
+BEGIN='# >>> github-hosts: written by its timer, changes here are lost'
+END='# <<< github-hosts'
+KEEP=2
+RESOLVERS='223.5.5.5 119.29.29.29 180.76.76.76 114.114.114.114'
+LISTS='https://raw.hellogithub.com/hosts
+https://gitlab.com/ineo6/hosts/-/raw/master/next-hosts
+https://cdn.jsdelivr.net/gh/ittuann/GitHub-IP-hosts@main/hosts'
+
+# seconds the answer took, or nothing where there was none
+ask() {
+  curl -s -o /dev/null --connect-timeout 4 --max-time 7 --resolve "github.com:443:$1" \
+    -w '%{http_code} %{time_total}' "$URL" 2> /dev/null | awk '$1 == 404 { print $2 }'
+}
+
+# tries an address some times: "<answers> <mean seconds> <address>"
+try() {
+  local address=$1 times=$2 n=0 took all=''
+  while [ "$n" -lt "$times" ]; do
+    [ "$n" -eq 0 ] || sleep "$PAUSE"
+    took=$(ask "$address")
+    all="$all ${took:--}"
+    n=$((n + 1))
+  done
+  printf '%s\n' "$all" | awk -v address="$address" '{
+    for (i = 1; i <= NF; i++) if ($i != "-") { ok++; sum += $i }
+    printf "%d %.3f %s\n", ok, (ok ? sum / ok : 99), address
+  }'
+}
+
+# one public IPv4 address to a line, and nothing else that was on it
+addresses() {
+  awk '
+    $1 !~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { next }
+    {
+      split($1, part, ".")
+      for (i = 1; i <= 4; i++) if (part[i] > 255) next
+      if (part[1] == 0 || part[1] == 10 || part[1] == 127 || part[1] >= 224) next
+      if (part[1] == 172 && part[2] >= 16 && part[2] <= 31) next
+      if (part[1] == 192 && part[2] == 168) next
+      if (part[1] == 169 && part[2] == 254) next
+      if (part[1] == 100 && part[2] >= 64 && part[2] <= 127) next
+      if (!seen[$1]++) print $1
+    }'
+}
+
+# the addresses a hosts file gives github.com itself
+named() { awk '{ sub(/#.*/, ""); for (i = 2; i <= NF; i++) if ($i == "github.com") print $1 }'; }
+
+candidates() {
+  {
+    named < "$HOSTS"
+    cat "$STATE/good" 2> /dev/null
+    for resolver in $RESOLVERS; do dig +short +time=2 +tries=1 "@$resolver" github.com A 2> /dev/null; done
+    printf '%s\n' "$LISTS" | while read -r list; do curl -fsL --max-time 10 --max-filesize 200000 "$list" 2> /dev/null | named; done
+  } | addresses
+}
+
+# writes these addresses between the marks, in place of whatever gave
+# github.com an address before; every other line stays
+write() {
+  local next
+  next=$(mktemp "$HOSTS.XXXXXX") || return 1
+  {
+    awk -v begin="$BEGIN" -v end="$END" '
+      $0 == begin { ours = 1; next }
+      $0 == end { ours = 0; next }
+      ours { next }
+      NF == 2 && $1 !~ /^#/ && $2 == "github.com" { next }
+      { print }' "$HOSTS"
+    printf '%s\n' "$BEGIN"
+    for address in "$@"; do printf '%s github.com\n' "$address"; done
+    printf '%s\n' "$END"
+  } > "$next" && chmod 644 "$next" && mv "$next" "$HOSTS" || { rm -f "$next"; return 1; }
+  # kept for the next time, the newest first
+  { printf '%s\n' "$@"; cat "$STATE/good" 2> /dev/null; } | addresses | head -n 20 > "$STATE/good.next" &&
+    mv "$STATE/good.next" "$STATE/good"
+  if command -v resolvectl > /dev/null; then resolvectl flush-caches || true; fi
+}
+
+case ${1:-} in
+  --try) try "$2" "$3"; exit ;;
+  --show)
+    named < "$HOSTS" | while read -r address; do try "$address" 3; done |
+      awk '{ printf "%s answered %d of 3, %s s\n", $3, $1, $2 }'
+    exit
+    ;;
+  '') ;;
+  *) echo "usage: github-hosts [--show]" >&2; exit 2 ;;
+esac
+
+mkdir -p "$STATE" || exit 1
+exec 9> "$STATE/lock"
+if command -v flock > /dev/null; then flock -n 9 || exit 0; fi
+
+now=$(named < "$HOSTS" | addresses)
+first=$(printf '%s\n' "$now" | head -n 1)
+if [ -n "$first" ]; then
+  [ -n "$(ask "$first")" ] && exit 0
+  # once is a hiccup; it is gone when it goes on
+  sleep "$PAUSE"
+  [ "$(try "$first" 3 | cut -d' ' -f1)" -ge 2 ] && exit 0
+  echo "$first does not answer any more; looking for others"
+fi
+
+# a few at a time, and each of those that answered at all once more in earnest
+best=$(candidates | xargs -P 4 -I{} "$0" --try {} 1 | awk '$1 == 1 { print $2, $3 }' | sort -n |
+  head -n 6 | cut -d' ' -f2 | xargs -P 3 -I{} "$0" --try {} 6 |
+  awk '$1 >= 4' | sort -k1,1nr -k2,2n | head -n "$KEEP" | cut -d' ' -f3)
+if [ -z "$best" ]; then
+  echo "no address of github.com answers from here; $HOSTS is left as it is" >&2
+  exit 1
+fi
+# shellcheck disable=SC2086 # one word to an address
+write $best || { echo "could not write $HOSTS" >&2; exit 1; }
+echo "github.com is at $(printf '%s ' $best)now"

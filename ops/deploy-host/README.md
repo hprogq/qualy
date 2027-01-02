@@ -113,3 +113,22 @@ at it once it serves - after that every step keeps it:
 ```sh
 ln -sfn releases/<release> /opt/qualy/current
 ```
+
+## Keeping github.com reachable
+
+Only for a host whose network does not reach all of GitHub, where signing in
+with it times out: `github-hosts` looks every five minutes whether the address
+in use still answers and finds others when it does not
+([why](../../docs/notes/github-oauth-connectivity.md)). It writes its own
+lines of `/etc/hosts` and nothing else. As root, from a reviewed checkout:
+
+```sh
+install -o root -g root -m 0755 ops/deploy-host/github-hosts /usr/local/sbin/
+install -o root -g root -m 0644 ops/deploy-host/github-hosts.{service,timer} /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now github-hosts.timer
+github-hosts --show            # which addresses are in use and how they answer
+journalctl -u github-hosts     # when it changed them
+```
+
+To be rid of it: `systemctl disable --now github-hosts.timer`, and take the
+lines between its two marks out of `/etc/hosts`.

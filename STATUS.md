@@ -70,12 +70,12 @@
 
 - 2027-01-02 部署 `v0.1.0-rc.47`（revision `4155a1fe7`，签名 tag），服务颜色为 blue，Web release 为 `r_ATVTnqyC0rvOLlsU_RfnaQ`。数据库按用户授权重建，导入当天生成的演示基线；旧库保留为 `qualy_previous`，切换前的备份是 `20270102T060202Z`，切换后是 `20270102T074356Z`。三种外部登录方式（学校 CAS、GitHub、Microsoft）已还原，密钥为新机构重新加密。`doctor` 20 项通过，各账号在服务器上登录核对过，新备份的恢复演练通过（run 53267836287）。旧版本的结构与新库不兼容，不能回滚到 `rc.44`。
 - 发布入口换成单镜像版本，旧文件保留为 `/usr/local/sbin/qualy-deploy.before-rc46`。宿主机已升级软件包、启用新内核并清理 `rc.42` 及以前的镜像。
-- **机构地址还不能从公网访问。** Caddy 的通配符站点和证书已经就绪，还差控制台的几项：域名解析 `*.qualy.hprogq.cn`；EdgeOne 的通配符加速域名与证书；新的边缘函数；存储桶跨域来源；CAS、GitHub、Microsoft 登记 `https://dlufl.qualy.hprogq.cn` 下的回调；前端监控的来源列表。在此之前站点首页能打开，进入机构会失败。
-- **AI 尚未启用。** `.env` 中的服务商密钥和运营方三项等用户填写，标识要用 `qualy-demo`，与基线一致。
+- 机构地址、通配符证书、存储桶跨域来源和边缘函数已由用户在控制台配置，并从公网核对。第三方登录的回调和前端监控的来源列表没有核对。
+- AI 已启用：服务商密钥和运营方已配置，六个模型都用生产密钥实际调用过一次。
 - **EdgeOne 文件签名私钥需要更换。** 新私钥在服务器的 `/opt/qualy/next-key`；边缘函数同时接受新旧公钥以后，再把它写入 `.env` 并重建服务容器，最后从边缘函数去掉旧公钥。
 - 生产数据库启用 `pg_stat_statements`（含 `track_planning`），扩展装在 `monitoring` schema，设置写在数据卷的 `postgresql.auto.conf`；查看与开关方式见 `deploy/README.md` 的 Statement statistics。
 - EO 站点为个人版，主站和文件域名分别配置五分钟流量封顶，见 [EO 切换记录](docs/notes/edgeone-rollout.md)。
-- GitHub token 端点的出站超时以宿主机单域名解析覆盖缓解，覆盖需要维护，见[排查记录](docs/notes/github-oauth-connectivity.md)。
+- GitHub 的地址从宿主机时通时断，由定时任务 `github-hosts` 自动换成可用的地址，见[排查记录](docs/notes/github-oauth-connectivity.md)。
 - 演示邮箱域为 `demo.hprogq.cn`；演示基线的复原方式见[演示数据说明](docs/notes/demo-data.md)。
 
 ## 已知问题
