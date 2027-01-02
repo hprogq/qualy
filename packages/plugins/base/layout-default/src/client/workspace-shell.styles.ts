@@ -12,8 +12,6 @@ const FOOT_ROOM = `calc(${shell.bottomBarHeight} + env(safe-area-inset-bottom))`
 // and of itself on a window too narrow to give a working column 236px. A phone
 // has no rail to fold, and every rule that would reach one says so again.
 const SLIM = '@media (min-width: 768px) and (max-width: 1279.98px)'
-/** wherever there is a rail beside the page at all */
-const RAILED = '@media (min-width: 768px)'
 const REDUCE = '@media (prefers-reduced-motion: reduce)'
 /** the edge of the paper, opaque: where two pieces of it meet they are one line, and not a darker one */
 const EDGE = `color-mix(in srgb, ${tokens.foreground} 11%, ${tokens.background})`
