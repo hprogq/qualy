@@ -86,4 +86,8 @@ export const requireEmpty = async (url: string): Promise<void> => {
   }
 }
 
+/** connections to a demo database, for the tools beside this; each says how many it needs */
+export const openPool = (url: string, max = 2): Pool => new Pool({ connectionString: url, max })
+export type { Pool } from 'pg'
+
 export const describeTarget = (url: string) => identity(url)

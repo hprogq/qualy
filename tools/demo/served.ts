@@ -13,9 +13,8 @@
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
-import { Pool } from 'pg'
 import { demoAccountsFrom } from './accounts.ts'
-import { demoUrl } from './target.ts'
+import { demoUrl, openPool } from './target.ts'
 
 const { values: asked } = parseArgs({ options: { site: { type: 'string' } } })
 const site = asked.site
@@ -136,7 +135,7 @@ const admin = await signIn(accounts.presenters.admin.email, passwords.admin)
 const [student, classLead, , lead] = await Promise.all(
   accounts.personas.map(({ email }) => signIn(email, passwords.others)),
 )
-const pool = new Pool({ connectionString: demoUrl(), max: 2 })
+const pool = openPool(demoUrl())
 const { rows: rounds } = await pool.query<{ id: string; name: string }>(
   `select b.id, b.name from assessment_batches b join tenants t on t.id = b.tenant_id
     where t.slug = 'dlufl' and b.status = 'active' order by b.created_at`,

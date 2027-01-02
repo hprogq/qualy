@@ -121,6 +121,7 @@ fs.writeFileSync(
 )
 /** the story from nothing, as a database in the demo container */
 const tell = async () => {
+  let whole = false
   say('drawing what is dated')
   tool('render-assets.ts', ['--dated'])
 
@@ -185,8 +186,10 @@ const tell = async () => {
       { input: dump, stdio: ['pipe', 'inherit', 'inherit'] },
     )
     docker('exec', KEPT, 'psql', '-U', 'qualy', '-d', DATABASE, '-qc', 'analyze')
+    whole = true
   } finally {
-    spawnSync('docker', ['rm', '-f', '-v', FORGE], { stdio: 'ignore' })
+    if (whole) spawnSync('docker', ['rm', '-f', '-v', FORGE], { stdio: 'ignore' })
+    else console.log(`what there was of it is in ${FORGE}; take it away with docker rm -f ${FORGE}`)
   }
 }
 try {

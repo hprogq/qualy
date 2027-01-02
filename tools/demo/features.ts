@@ -9,11 +9,10 @@
 //
 //   node tools/demo/features.ts [--served]   over QUALY_DEMO_DATABASE_URL
 
-import { Pool } from 'pg'
 import type { PersonaKey } from './accounts.ts'
 import { DEMO_TENANT } from './accounts.ts'
 import { CLOSED, COMPANY, EXPIRED } from './seed/others.ts'
-import { demoUrl } from './target.ts'
+import { demoUrl, openPool, type Pool } from './target.ts'
 
 export type Viewer = PersonaKey | 'admin' | 'retired' | 'anybody'
 export interface Feature {
@@ -409,7 +408,7 @@ export const checkFeatures = async (
 if (import.meta.main) {
   const { demoAccountsFrom } = await import('./accounts.ts')
   const accounts = demoAccountsFrom(process.env)
-  const pool = new Pool({ connectionString: demoUrl(), max: 2 })
+  const pool = openPool(demoUrl())
   const missing = await checkFeatures(
     pool,
     {

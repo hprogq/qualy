@@ -7,7 +7,6 @@
 import fs from 'node:fs'
 import { deserialize } from 'node:v8'
 import { Effect } from 'effect'
-import { Pool } from 'pg'
 import { productRootFor } from '@qualy/assembly'
 import { installProductMessages } from '@qualy/text/node'
 import { manifestPath } from '../lib/manifest.ts'
@@ -19,7 +18,7 @@ import { makeNames } from './seed/names.ts'
 import { randomStream } from './seed/random-stream.ts'
 import { personaPassword } from './seed/personas.ts'
 import { fillToday, type TodayInput } from './seed/today.ts'
-import { demoUrl } from './target.ts'
+import { demoUrl, openPool } from './target.ts'
 import { Timeline } from './timeline.ts'
 
 const [kept] = process.argv.slice(2)
@@ -30,7 +29,7 @@ const found = deserialize(fs.readFileSync(kept)) as Pick<
 > & { readonly history: readonly { readonly batchId: string; readonly status: string }[] }
 const url = demoUrl()
 await installProductMessages(productRootFor(manifestPath()))
-const timeline = new Timeline(() => new Pool({ connectionString: url, max: 1 }))
+const timeline = new Timeline(() => openPool(url, 1))
 await timeline.begin()
 const story = new Story(timeline, CALENDAR.now)
 await runOverDemo(

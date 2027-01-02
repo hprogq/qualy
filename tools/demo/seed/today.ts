@@ -144,9 +144,8 @@ const dateStages = ({ world, story, running }: TodayInput) =>
     const assessment = yield* Assessment
     const t = world.tenantId
     const lead = principalOf(t, world.staff.manager.id)
-    // now, and not in the past: a time that is planned stays as far from the
-    // moment it was written down as it was
-    story.set(CALENDAR.now)
+    // some minutes before the run began, for nothing of the story to be later
+    story.set(new Date(CALENDAR.now.getTime() - 10 * 60_000))
     const ahead = [ago(-14, '18:00'), ago(-17, '10:00')]
     const toCome = (yield* assessment.getPlan(t, running, lead)).filter(
       (phase) => phase.actualEntryAt === null,
@@ -154,8 +153,12 @@ const dateStages = ({ world, story, running }: TodayInput) =>
     for (const [index, phase] of toCome.entries()) {
       const at = ahead[index]
       if (at === undefined) break
-      yield* story.step(schedulePhase(t, running, phase.id, at.getTime(), lead))
+      // a planned time is moved as far back as the step that wrote it
+      // (timeline.ts, COMPANION_COLUMNS): it is written that much later
+      const back = Date.now() - story.at.getTime()
+      yield* story.step(schedulePhase(t, running, phase.id, at.getTime() + back + 400, lead))
     }
+    story.set(ago(1, '12:00'))
   })
 
 /** the next round, begun and not finished: every kind of thing that is still missing */

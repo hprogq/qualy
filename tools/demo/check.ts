@@ -13,10 +13,9 @@
 
 import { Effect } from 'effect'
 import { sql } from 'kysely'
-import { Pool } from 'pg'
 import { Assessment } from '@qualy/plugin-assessment/testkit'
 import { runSql } from '@qualy/plugin-database/testkit'
-import { demoUrl } from './target.ts'
+import { demoUrl, openPool } from './target.ts'
 import { runOverDemo, runSeedingHooks } from './runtime.ts'
 import { positionalOf, seedOptionsOf } from './options.ts'
 import { principalOf } from './seed/context.ts'
@@ -259,7 +258,7 @@ await runOverDemo(
       process.exitCode = 1
     }
     console.log('\neverything there is an example of:')
-    const pool = new Pool({ connectionString: url, max: 2 })
+    const pool = openPool(url)
     const nothing = yield* Effect.promise(() =>
       checkFeatures(
         pool,

@@ -52,13 +52,17 @@ const SCRIPTS_MAY_CONNECT = new Set([
   // the demo seeder: target.ts owns which database it may write (never the
   // developer's own), the runtime points the service graph at it, the
   // timeline rewrites every timestamp column after the run, sign-ins are
-  // bulk-written in SQL, and the snapshot reads the finished database
+  // bulk-written in SQL, and the snapshot reads the finished database; the
+  // branches copy the demo database and bring the copies together, and the
+  // plans are kept by naming what the driver is asked
   'tools/demo/target.ts',
   'tools/demo/runtime.ts',
   'tools/demo/seed.ts',
   'tools/demo/timeline.ts',
   'tools/demo/seed/telemetry.ts',
   'tools/demo/snapshot.ts',
+  'tools/demo/branches.ts',
+  'tools/demo/keep-plans.ts',
   // this file states the patterns, so it contains all of them
   'tools/tests/test-layers.test.ts',
 ])

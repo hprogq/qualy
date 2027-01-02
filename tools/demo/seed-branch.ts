@@ -2,7 +2,6 @@
 // (branches.ts). Started by seed.ts and by nothing else.
 
 import { Effect } from 'effect'
-import { Pool } from 'pg'
 import { productRootFor } from '@qualy/assembly'
 import { installProductMessages } from '@qualy/text/node'
 import { manifestPath } from '../lib/manifest.ts'
@@ -15,6 +14,7 @@ import { runSecondaryCollege } from './seed/secondary.ts'
 import { runTerm, type TermOutcome } from './seed/term.ts'
 import type { TermInput } from './seed/term/setting.ts'
 import type { World } from './seed/world.ts'
+import { openPool } from './target.ts'
 import { rewrite, Timeline } from './timeline.ts'
 
 /** what crosses to another process: everything but what is made of functions */
@@ -36,7 +36,7 @@ export interface BranchAnswer {
 const { url, input, answered } = played<BranchInput>()
 await installProductMessages(productRootFor(manifestPath()))
 const began = Date.now()
-const open = (max: number) => () => new Pool({ connectionString: url, max })
+const open = (max: number) => () => openPool(url, max)
 const timeline = new Timeline(open(1))
 await timeline.begin()
 const story = new Story(timeline, CALENDAR.now)
