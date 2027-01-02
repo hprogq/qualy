@@ -101,7 +101,7 @@ export const placeTestServer = (
   return new Response(
     '<!doctype html><title>drawn</title><p data-path="' + new URL(request.url).pathname +
       '" data-nonce="' + context.nonce + '" data-api="' + context.apiOrigin + '">${releaseId}</p>',
-    { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' } },
+    { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store', 'x-test-traceparent': String(context.traceparent) } },
   )
 }
 `,

@@ -4,7 +4,7 @@ import type { ServerResponse } from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Config, Context, Data, Effect, Layer, Option, Schema, Tracer } from 'effect'
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
+import { HttpRouter, HttpServerRequest, HttpServerResponse, HttpTraceContext } from 'effect/http'
 import sirv from 'sirv'
 import { apiRouteNotFound, insideApi } from '@qualy/api-kit/route-fallback'
 import { RequestContext, WebMetricRoute } from '@qualy/api-kit/request'
@@ -352,6 +352,7 @@ type Draw = (
     readonly publicHost?: string | undefined
     readonly requestId?: string | undefined
     readonly traceId?: string | undefined
+    readonly traceparent?: string | undefined
     readonly onRoute?: ((route: string, kind: 'document' | 'rsc') => void) | undefined
   },
 ) => Promise<Response>
@@ -427,29 +428,33 @@ const drawDocument = (
     let route: string | undefined
     let kind: 'document' | 'rsc' | undefined
     const controller = new AbortController()
-    const response = yield* Effect.tryPromise({
-      try: () =>
-        draw(
-          new Request(web.url, {
-            method: web.method,
-            headers: web.headers,
-            signal: controller.signal,
-          }),
-          {
-            nonce,
-            apiOrigin,
-            dispatchApi,
-            publicHost: correlation?.publicHost,
-            requestId: correlation?.requestId,
-            traceId: correlation?.traceId,
-            onRoute: (matched, matchedKind) => {
-              route = matched
-              kind = matchedKind
+    // what it takes until the document begins, with the reads it waits for under it
+    const response = yield* Effect.useSpan('web.render', (span) =>
+      Effect.tryPromise({
+        try: () =>
+          draw(
+            new Request(web.url, {
+              method: web.method,
+              headers: web.headers,
+              signal: controller.signal,
+            }),
+            {
+              nonce,
+              apiOrigin,
+              dispatchApi,
+              publicHost: correlation?.publicHost,
+              requestId: correlation?.requestId,
+              traceId: correlation?.traceId,
+              traceparent: HttpTraceContext.toHeaders(span)['traceparent'],
+              onRoute: (matched, matchedKind) => {
+                route = matched
+                kind = matchedKind
+              },
             },
-          },
-        ),
-      catch: (cause) => new DrawFailed({ cause }),
-    }).pipe(
+          ),
+        catch: (cause) => new DrawFailed({ cause }),
+      }),
+    ).pipe(
       Effect.onInterrupt(() => Effect.sync(() => controller.abort())),
       Effect.orDie,
     )

@@ -128,6 +128,8 @@ export interface RenderRequest {
   /** the host the viewer addressed, and every read with them: it says which tenant they are at */
   readonly host?: string | undefined
   readonly correlation?: RenderCorrelation
+  /** the trace the document is a part of (w3c `traceparent`), for every read to be told under it */
+  readonly traceparent?: string | undefined
   /** the viewer's own credentials, exactly as they arrived */
   readonly cookie: string | undefined
   /**
@@ -208,6 +210,7 @@ const asTheViewer = HttpClient.mapRequestEffect((asked: HttpClientRequest.HttpCl
         ...(request.host === undefined ? {} : { host: request.host }),
         ...(request.cookie === undefined ? {} : { cookie: request.cookie }),
         ...(request.identity === undefined ? {} : { [QUALY_IDENTITY_HEADER]: request.identity }),
+        ...(request.traceparent === undefined ? {} : { traceparent: request.traceparent }),
         [QUALY_LOCALE_HEADER]: request.locale,
         [QUALY_CLIENT_RELEASE_HEADER]: request.release.releaseId,
         [QUALY_CLIENT_PROTOCOL_HEADER]: String(request.release.clientProtocol),
@@ -294,6 +297,9 @@ const reading = <ApiId extends string, Groups extends HttpApiGroup.Constraint, A
   const network = listened(request)
   return read(clientOf(api)).pipe(
     Effect.provideService(Reading, request),
+    // No span of the client's own: nothing here exports one, and as the parent
+    // it would name to the api it took every read out of the document's trace.
+    Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
     Effect.provideService(
       FetchHttpClient.Fetch,
       onSent === undefined

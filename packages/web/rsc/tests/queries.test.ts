@@ -92,6 +92,33 @@ describe('how a read ended', () => {
     expect(settle(exit)).toEqual({ kind: 'unanswered' })
   })
 
+  it('is made as a part of the trace its document is in', async () => {
+    const api = HttpApi.make('probe').add(
+      HttpApiGroup.make('people').add(
+        HttpApiEndpoint.get('getPeople', '/people', { success: Schema.String }),
+      ),
+    )
+    const asked: Headers[] = []
+    const traceparent = '00-aaaabbbbccccddddeeeeffff00001234-00f067aa0ba902b7-01'
+    await withRenderRequest(
+      {
+        url: new URL('http://site.test/people'),
+        renderedAt: 0,
+        locale: 'zh-CN',
+        release: { releaseId: 'r', clientProtocol: 1 },
+        apiOrigin: 'http://api.test',
+        dispatchApi: async (sent: Request) => {
+          asked.push(sent.headers)
+          return new Response('"all"', { headers: { 'content-type': 'application/json' } })
+        },
+        cookie: undefined,
+        traceparent,
+      } as never,
+      () => readApiExit(api, (client) => client.people.getPeople()),
+    )
+    expect(asked.map((headers) => headers.get('traceparent'))).toEqual([traceparent])
+  })
+
   it("tells the session's refusals from the rest", () => {
     expect(isSessionRefusal({ _tag: 'SESSION_EXPIRED' })).toBe(true)
     expect(isSessionRefusal({ _tag: 'IDENTITY_CHANGED' })).toBe(true)

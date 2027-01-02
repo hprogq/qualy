@@ -23,7 +23,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { QUALY_API_PREFIX } from '@qualy/api-kit'
 import { QUALY_RELEASE_ENDPOINT, ReleaseProbeSchema } from '@qualy/release-contract'
 import { AssemblyInfo } from '@qualy/api-kit/assembled'
@@ -102,6 +102,8 @@ let receiver: Server
 const exported: {
   name: string
   traceId: string
+  spanId: string
+  parentSpanId?: string
   attributes: { key: string; value: { stringValue?: string } }[]
 }[] = []
 /** what this process says about a release a page claims to be running */
@@ -265,15 +267,30 @@ describe('documents against the api mount', () => {
     expect(kinds).toContain('rsc')
     expect(JSON.stringify(labels)).not.toContain('private-id')
     expect(JSON.stringify(labels)).not.toContain('secret')
-    for (let i = 0; i < 40 && !exported.some((span) => span.traceId === traceId); i++)
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    const span = exported.find((candidate) => candidate.traceId === traceId)
+    const own = () =>
+      exported.find(({ traceId: of, name }) => of === traceId && name.startsWith('GET '))
+    await vi.waitFor(() => expect(own()).toBeDefined(), { timeout: 3000 })
+    const span = own()
     expect(span?.name).toBe('GET /telemetry/:id')
     expect(
       span?.attributes.find((attribute) => attribute.key === 'url.path')?.value.stringValue,
     ).toBe('/telemetry/:id')
     expect(JSON.stringify(span)).not.toContain('private-id')
     expect(JSON.stringify(span)).not.toContain('secret')
+  })
+
+  it('has what a document waits for under it, and tells its reads so', async () => {
+    const traceId = 'aaaabbbbccccddddeeeeffff00005678'
+    const answer = await fetch(`${base}/traced`, {
+      headers: { traceparent: `00-${traceId}-00f067aa0ba902b7-01` },
+    })
+    const told = answer.headers.get('x-test-traceparent')
+    await answer.text()
+    const of = (name: string) =>
+      exported.find((one) => one.traceId === traceId && one.name.startsWith(name))
+    await vi.waitFor(() => expect(of('GET ') && of('web.render')).toBeDefined(), { timeout: 3000 })
+    expect(of('web.render')!.parentSpanId).toBe(of('GET ')!.spanId)
+    expect(told).toBe(`00-${traceId}-${of('web.render')!.spanId}-01`)
   })
 
   it('records the route after a streamed document finishes', async () => {

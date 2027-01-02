@@ -98,6 +98,7 @@ const renderRequestOf = (request: Request, context: RenderContext): RenderReques
     dispatchApi: context.dispatchApi,
     host: context.publicHost ?? request.headers.get('host') ?? undefined,
     correlation: { requestId: context.requestId, traceId: context.traceId },
+    traceparent: context.traceparent,
     cookie: request.headers.get('cookie') ?? undefined,
     signal: request.signal,
     surfaces,
@@ -346,6 +347,7 @@ export interface RenderContext extends RenderCorrelation {
    */
   readonly apiOrigin?: string | undefined
   readonly dispatchApi?: RenderRequest['dispatchApi']
+  readonly traceparent?: string | undefined
   /**
    * The host the reader addressed, as the host serving this resolved it: every
    * read goes out to the same one, for it says which tenant they are at.
