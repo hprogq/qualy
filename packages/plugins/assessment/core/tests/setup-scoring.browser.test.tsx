@@ -167,6 +167,37 @@ describe('choosing how a question is scored', () => {
   })
 })
 
+describe('the group its points go to', () => {
+  it('keeps every name whole and within its room, however long it is', async () => {
+    const names = [
+      '全国性官方新闻网站消息报道类投稿累计加分',
+      '省市级官方新闻网站消息报道类投稿累计加分',
+    ]
+    const groups = [
+      paper,
+      ...Array.from({ length: 16 }, (_, at) => ({
+        ...paper,
+        id: `55555555-5555-4555-8555-5555555555${String(at + 10)}`,
+        parentGroupId: PAPER_ID,
+        name: names[at] ?? `分组 ${String(at + 1)}`,
+        cap: '100',
+        sortOrder: at + 1,
+      })),
+    ]
+    await compose({ surfaces: OWN_CALCULATORS, groups })
+    await turnTo('scoring')
+    const list = page.getByTestId('setup-group').getByRole('radiogroup').element()
+    await vi.waitFor(() => expect(list.querySelectorAll('[data-group]').length).toBeGreaterThan(16))
+    // it scrolls down and never across
+    expect(list.scrollHeight).toBeGreaterThan(list.clientHeight)
+    expect(list.scrollWidth).toBe(list.clientWidth)
+    for (const name of names) {
+      const word = page.getByText(name, { exact: true }).element()
+      expect(word.scrollWidth).toBeLessThanOrEqual(word.clientWidth)
+    }
+  })
+})
+
 describe('how many claims count', () => {
   it('says the most a question can give, by how many are counted and what the group takes', async () => {
     await compose({

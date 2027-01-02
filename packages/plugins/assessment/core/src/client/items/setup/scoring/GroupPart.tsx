@@ -37,6 +37,8 @@ const styles = stylex.create({
   owes: { marginInlineStart: 10, fontSize: 13, fontWeight: 400, color: tokens.warningForeground },
   list: {
     display: 'grid',
+    // never wider than its room, however long a name is
+    gridTemplateColumns: 'minmax(0, 1fr)',
     gap: 1,
     maxHeight: { default: 'max(320px, 52vh)', [setupPage.narrow]: 320 },
     marginBlockStart: { default: 18, [setupPage.narrow]: 8 },
@@ -49,9 +51,11 @@ const styles = stylex.create({
   line: {
     position: 'relative',
     display: 'flex',
+    boxSizing: 'border-box',
     minHeight: 40,
     alignItems: 'center',
     gap: 10,
+    paddingBlock: 6,
     paddingInlineEnd: 12,
     borderRadius: 11,
     backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
@@ -84,10 +88,9 @@ const styles = stylex.create({
   name: {
     minWidth: 0,
     flexGrow: 1,
-    overflow: 'hidden',
     fontWeight: 500,
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
+    // two that differ in their last words are told apart
+    overflowWrap: 'anywhere',
   },
   nameDeep: { fontWeight: 400, color: tokens.surfaceMutedForeground },
   nameOn: { fontWeight: 600, color: tokens.foreground },
@@ -150,7 +153,6 @@ export function GroupPart({
                 {...stylex.props(styles.mark, depth > 0 && styles.markDeep, on && styles.markOn)}
               />
               <span
-                title={name}
                 {...stylex.props(styles.name, depth > 0 && styles.nameDeep, on && styles.nameOn)}
               >
                 {name}
