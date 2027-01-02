@@ -201,7 +201,8 @@ await runOverDemo(
     const empty = (
       (yield* runSql(sql`
         select count(*)::int as n from batch_participants p
-         where p.status = 'active'
+          join assessment_batches b on b.tenant_id = p.tenant_id and b.id = p.batch_id
+         where p.status = 'active' and b.status <> 'draft' and b.tenant_id = ${lead.tenant_id}
            and not exists (
              select 1 from entries e
               where e.tenant_id = p.tenant_id and e.participant_id = p.id

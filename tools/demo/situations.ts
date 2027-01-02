@@ -5,7 +5,7 @@ import { Assessment } from '@qualy/plugin-assessment/testkit'
 import { runSql } from '@qualy/plugin-database/testkit'
 import type { SeedOptions } from './options.ts'
 import { principalOf } from './seed/context.ts'
-import type { DemoAccounts, PersonaKey } from './accounts.ts'
+import { DEMO_TENANT, type DemoAccounts, type PersonaKey } from './accounts.ts'
 import { SECONDARY_BATCHES } from './seed/secondary.ts'
 
 // What each demonstration account opens onto, counted.
@@ -643,7 +643,10 @@ export const personaStandings = Effect.fnUntraced(function* (accounts: DemoAccou
   const assessment = yield* Assessment
   const batches = (
     (yield* runSql(
-      sql`select id, name from assessment_batches where name <> all(${SECONDARY_BATCHES.map((one) => one.name)}::text[]) order by created_at`,
+      sql`select b.id, b.name from assessment_batches b join tenants t on t.id = b.tenant_id
+           where t.slug = ${DEMO_TENANT} and b.status <> 'draft'
+             and b.name <> all(${SECONDARY_BATCHES.map((one) => one.name)}::text[])
+           order by b.created_at`,
     )) as {
       rows: { id: string; name: string }[]
     }
