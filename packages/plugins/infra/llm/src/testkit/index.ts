@@ -40,7 +40,7 @@ export const testSettings = (overrides: Partial<LlmSettings> = {}): LlmSettings 
     spareProfiles: new Map(),
     providers: new Map<ProviderCode, ProviderAccess>([['bailian', testAccess]]),
     budgets: {
-      callMicros: creditMicros(200),
+      callMicros: creditMicros(400),
       tenantMicros: creditMicros(10_000),
       personMicros: creditMicros(10_000),
       tenantWindowDays: 30,

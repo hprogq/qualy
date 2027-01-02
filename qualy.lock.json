@@ -1,6 +1,6 @@
 {
   "lockfileVersion": 2,
-  "manifestHash": "sha256:41479776215f14a1a43ac6e6584d7e71b9e7dbcde31581bb631efb6354522703",
+  "manifestHash": "sha256:dce1e72e8da2b00d78180ee4693c96601bb0c55bf585809fd85e3c9f3f71cc5f",
   "resolutionHash": "sha256:5b9a3300495fe21ff2a9609a603aae26c9d5619e071d168c4870d3908607b235",
   "plugins": {
     "@qualy/plugin-account-assist": {

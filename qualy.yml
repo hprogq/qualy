@@ -128,13 +128,15 @@ plugins:
       budgets:
         # Credits, in a rolling window. A credit is a hundredth of a yuan at
         # list price with the models named here (a model that takes their
-        # place has a number of its own, src/profiles.ts), and a question of
-        # the usual kind comes to about six. The most one call may be let
-        # through at, and what a tenant and each person of it may use;
-        # a tenant can be given another limit: `qualy tenant set`.
-        call: 200
+        # place has a number of its own, src/profiles.ts). A question of the
+        # usual kind comes to about six, and a round that is set up from its
+        # regulation to about a thousand: a person can do five of those.
+        # The most one call may be let through at, and what a tenant and each
+        # person of it may use; a tenant can be given another limit:
+        # `qualy tenant set`.
+        call: 400
         tenant: 40000
-        person: 1000
+        person: 6000
         tenantWindowDays: 30
       # Conversations asked at once by one process. Bailian counts five
       # million tokens a minute for qwen4-max; a request is nine thousand and
@@ -150,7 +152,7 @@ plugins:
       turn:
         # calls to a model, and credits
         steps: 32
-        budget: 300
+        budget: 600
   '@qualy/plugin-assessment-publication': {}
   '@qualy/plugin-tasks': {}
   '@qualy/plugin-documents': {}

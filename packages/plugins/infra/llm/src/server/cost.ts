@@ -7,11 +7,9 @@ import { CREDITS_PER_YUAN, type ModelProfile } from '../profiles.ts'
 // Prices are yuan per million tokens, which is exactly millionths of a yuan
 // per token, so a token count times a price is already in the ledger's unit.
 // Both figures are estimates against list prices: the provider's invoice is
-// the bill. The reservation is what a call is admitted against; it is a
-// ceiling for the parts a request can be measured on (text, the schema, the
-// framing allowance) and an estimate for the part it cannot (how a provider
-// counts an image), so a settled cost above it is recorded and reported
-// rather than assumed impossible.
+// the bill. The reservation is what a call is admitted against: an estimate
+// that lies above what providers have been seen to count, so a settled cost
+// above it is recorded and reported rather than assumed impossible.
 
 /**
  * What the provider adds around a request that the request does not show:
@@ -43,6 +41,13 @@ export const IMAGE_FRAMING_TOKENS = 8
 
 const utf8 = new TextEncoder()
 const bytesOf = (text: string): number => utf8.encode(text).length
+/**
+ * Bytes of text that count as one token. The providers counted 2.8 to 4.2 of
+ * them in the product's own calls (docs/notes/effect-ai.md), so this lies
+ * above what comes, without holding a long conversation to a multiple of it.
+ */
+export const BYTES_PER_TOKEN = 2
+const tokensOf = (bytes: number): number => Math.ceil(bytes / BYTES_PER_TOKEN)
 
 /** width and height from a PNG or baseline/progressive JPEG header, or undefined */
 export const imageSize = (
@@ -117,10 +122,9 @@ export const bytesSent = (prompt: Prompt.Prompt): number =>
   )
 
 /**
- * The prompt's upper bound in tokens, or why it may not be sent.
+ * What the prompt is reserved at in tokens, or why it may not be sent.
  *
- * Text is counted by its UTF-8 bytes: the probed models all tokenize bytes,
- * and a byte-level tokenizer never makes more tokens than there are bytes.
+ * Text is counted by its UTF-8 bytes, a token for every BYTES_PER_TOKEN.
  * Files are images only - PNG or JPEG, given as bytes so their size can be
  * read - within a count, a byte size and a side length; anything else is
  * refused here rather than sent and counted by somebody else's rules.
@@ -130,21 +134,21 @@ export const inspectPrompt = (
   profile: ModelProfile,
   schemaSize: number,
 ): PromptInspection => {
-  let tokens = REQUEST_FRAMING_TOKENS + schemaSize
+  let tokens = REQUEST_FRAMING_TOKENS + tokensOf(schemaSize)
   let images = 0
   for (const message of prompt.content) {
     tokens += MESSAGE_FRAMING_TOKENS
     if (typeof message.content === 'string') {
-      tokens += bytesOf(message.content)
+      tokens += tokensOf(bytesOf(message.content))
       continue
     }
     for (const part of message.content) {
       if (part.type === 'text') {
-        tokens += bytesOf(part.text)
+        tokens += tokensOf(bytesOf(part.text))
         continue
       }
       if (part.type !== 'file') {
-        tokens += bytesOf(JSON.stringify(part))
+        tokens += tokensOf(bytesOf(JSON.stringify(part)))
         continue
       }
       if (!profile.images) return { ok: false, reason: 'images-not-supported' }

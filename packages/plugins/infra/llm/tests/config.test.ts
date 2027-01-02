@@ -50,9 +50,9 @@ describe('gateway configuration', () => {
     })
     expect(settings.defaultProfile.code).toBe('bailian/qwen4-max')
     expect(settings.budgets).toEqual({
-      callMicros: 200_000_000n,
+      callMicros: 400_000_000n,
       tenantMicros: 40_000_000_000n,
-      personMicros: 1_000_000_000n,
+      personMicros: 6_000_000_000n,
       tenantWindowDays: 30,
     })
   })

@@ -576,13 +576,13 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       expect(provider.used).toBe(1)
     })
 
-    it('reserves for every byte of text and the schema the request carries', () => {
+    it('reserves for the text and the schema the request carries', () => {
       const profile = profileByCode('bailian/qwen4-max')!
       const short = inspectPrompt(Prompt.make('献血'), profile, schemaBytes(Item))
       const long = inspectPrompt(Prompt.make('献血'.repeat(1000)), profile, schemaBytes(Item))
       if (!short.ok || !long.ok) throw new Error('both are sendable')
-      // three bytes a character in UTF-8
-      expect(long.inputTokens - short.inputTokens).toBe(999 * 6)
+      // three bytes a character in UTF-8, and two bytes a token
+      expect(long.inputTokens - short.inputTokens).toBe(999 * 3)
       expect(schemaBytes(Item)).toBeGreaterThan(
         JSON.stringify(['moral', 'academic', 'sports']).length,
       )

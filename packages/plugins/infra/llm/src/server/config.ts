@@ -431,9 +431,9 @@ export const config = (
         next,
         providers,
         budgets: {
-          callMicros: creditMicros(budgets.call ?? 200),
+          callMicros: creditMicros(budgets.call ?? 400),
           tenantMicros: creditMicros(budgets.tenant ?? 40_000),
-          personMicros: creditMicros(budgets.person ?? 1_000),
+          personMicros: creditMicros(budgets.person ?? 6_000),
           tenantWindowDays: budgets.tenantWindowDays ?? 30,
         },
         concurrency: declared.concurrency ?? 4,
