@@ -42,7 +42,7 @@
 
 ## 下次发布要注意的事
 
-- 每次发布先看有没有新增的 `maintenance` 迁移；`rc.47` 之后还没有。
+- 每次发布先看有没有新增的 `maintenance` 迁移；`rc.48` 之后还没有。
 - COS 的实桶测试只在发布时运行，本机可以先跑一遍：`QUALY_TEST_COS=1 node --env-file=.env node_modules/vitest/vitest.mjs run packages/plugins/infra/storage-cos`。
 - 前端监控的 source map 从 GitHub 上传到腾讯云有时只有十几 KB/s，任务会超时取消；它在发布物之后运行，不影响部署，可以单独重跑。
 
@@ -68,11 +68,11 @@
 
 ## 生产状态
 
+- 2027-01-02 部署 `v0.1.0-rc.48`（revision `6fa27ba9b`，签名 tag），蓝绿切换，没有迁移，服务颜色为 green，Web release 为 `r_0YSMD-c_MWG4O8Dl-Bp6iw`。切换期间连续请求 122 次全部成功，doctor 20 项通过，切换前的备份是 `20270102T112441Z`。包括对话自动整理（§32.149）、页面请求的完整链路等。
 - 2027-01-02 部署 `v0.1.0-rc.47`（revision `4155a1fe7`，签名 tag），服务颜色为 blue，Web release 为 `r_ATVTnqyC0rvOLlsU_RfnaQ`。数据库按用户授权重建，导入当天生成的演示基线；旧库保留为 `qualy_previous`，切换前的备份是 `20270102T060202Z`，切换后是 `20270102T074356Z`。三种外部登录方式（学校 CAS、GitHub、Microsoft）已还原，密钥为新机构重新加密。`doctor` 20 项通过，各账号在服务器上登录核对过，新备份的恢复演练通过（run 53267836287）。旧版本的结构与新库不兼容，不能回滚到 `rc.44`。
 - 发布入口换成单镜像版本，旧文件保留为 `/usr/local/sbin/qualy-deploy.before-rc46`。宿主机已升级软件包、启用新内核并清理 `rc.42` 及以前的镜像。
-- 机构地址、通配符证书、存储桶跨域来源和边缘函数已由用户在控制台配置，并从公网核对。第三方登录的回调和前端监控的来源列表没有核对。
+- 机构地址、通配符证书、存储桶跨域来源和边缘函数已由用户在控制台配置，并从公网核对。前端监控的来源列表已核对：站点和机构地址被接受，其他来源被拒绝。EdgeOne 文件签名密钥已轮换，泄露过的旧密钥已被边缘函数拒绝。第三方登录的回调没有核对。
 - AI 已启用：服务商密钥和运营方已配置，六个模型都用生产密钥实际调用过一次。
-- **旧的 EdgeOne 文件签名公钥需要移除。** 服务端已改用新私钥 `download-20270102`；边缘函数的 `VERIFY_KEYS` 还信任泄露过的 `download-20261027`，需由用户在控制台去掉。
 - 生产数据库启用 `pg_stat_statements`（含 `track_planning`），扩展装在 `monitoring` schema，设置写在数据卷的 `postgresql.auto.conf`；查看与开关方式见 `deploy/README.md` 的 Statement statistics。
 - EO 站点为个人版，主站和文件域名分别配置五分钟流量封顶，见 [EO 切换记录](docs/notes/edgeone-rollout.md)。
 - **GitHub 登录不稳定。** 单个地址失效由定时任务 `github-hosts` 自动替换；宿主机到 GitHub 的线路会整段中断，这时无法登录，见[排查记录](docs/notes/github-oauth-connectivity.md)。
@@ -100,7 +100,8 @@
 
 - 在 TMP 配置备份新鲜度与指标缺失告警，并完成外部可用性和磁盘告警。
 - 复核生产 COS 身份是否具备对象版本枚举所需权限。
-- 删除 `rc.43`、`rc.44` 的镜像（包括 `qualy-sandbox-*`）和 `qualy_previous` 数据库，确认不再需要对照旧数据之后进行。
+- 删除 `rc.44` 的镜像（包括 `qualy-sandbox-*`）和 `qualy_previous` 数据库，确认不再需要对照旧数据之后进行。
+- 批次列表页在生产环境约 210 ms（服务器内测量），其中 `GET /assessment/rounds/front` 约 100 ms：它为每个进行中的批次分别统计待处理的角色任命，每个批次要依次查询六次，可以改为一次查完。
 - 按真实运行数据决定 APM / TMP / RUM 的采样和主观性能阈值，避免同一故障多路重复告警。
 - `qualy.hprogq.cn` 的证书剩余 21 天（2027-01-02 doctor 读数），确认自动续期正常。
 - 百炼 `qwen4-max` 生产放行前：按本账号实际部署核实推理范围（模型上架记录写「中国内地」，北京地域通则写 2026-10-13 起上线的模型默认「中国弹性区」），核对签约主体与适用条款，确认算力调度的地域范围；生产配置运营方 `QUALY_OPERATOR_ID` / `QUALY_OPERATOR_NAME` / `QUALY_OPERATOR_CONTACT`。条款核验、生产批准、机构确认与参评人同意分别判断。
