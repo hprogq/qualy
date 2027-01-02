@@ -29,7 +29,7 @@ const offered = () => page.getByTestId('tenant')
 const names = () =>
   offered()
     .elements()
-    .map((one) => one.querySelector('span > span')!.textContent)
+    .map((one) => one.querySelector('span')!.textContent)
 const kept = () =>
   document.cookie
     .split('; ')
@@ -81,6 +81,24 @@ describe('choosing a tenant', () => {
     await userEvent.type(search, 'x')
     await expect.poll(names).toEqual([])
     await expect.element(page.getByText('没有匹配的机构')).toBeVisible()
+    await page.getByRole('button', { name: '清除' }).click()
+    await expect.element(search).toHaveValue('')
+    await expect.element(search).toHaveFocus()
+    expect(names()).toHaveLength(MANY.length)
+  })
+
+  it('leaves what is over the list where it is, however few are found', async () => {
+    await show({ tenants: MANY, recent: null })
+    const search = page.getByRole('searchbox')
+    await expect.element(search).toBeVisible()
+    const top = () => search.element().getBoundingClientRect().top
+    const before = top()
+    await userEvent.type(search, '11')
+    await expect.poll(names).toEqual(['第 11 学院'])
+    expect(top()).toBe(before)
+    await userEvent.type(search, 'x')
+    await expect.element(page.getByText('没有匹配的机构')).toBeVisible()
+    expect(top()).toBe(before)
   })
 
   it('asks for no name where all of them are in sight', async () => {

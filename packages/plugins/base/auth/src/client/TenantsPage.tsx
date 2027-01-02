@@ -37,11 +37,15 @@ const styles = stylex.create({
     padding: 0,
     listStyleType: 'none',
   },
-  // the rows are cut off by its edge, and the line around each is inside the row
+  // As high whatever is found, so that what is written over it stays where it is.
+  room: {
+    height: 'clamp(228px, calc(var(--sheaf-tall) * 0.46), 404px)',
+    marginTop: 12,
+  },
   long: {
     gap: 8,
-    marginTop: 12,
-    maxHeight: 'clamp(228px, calc(var(--sheaf-tall) * 0.46), 404px)',
+    marginTop: 0,
+    maxHeight: '100%',
     overflowY: 'auto',
     overscrollBehavior: 'contain',
     scrollbarWidth: 'thin',
@@ -49,7 +53,8 @@ const styles = stylex.create({
   },
   row: {
     display: 'flex',
-    minHeight: 68,
+    minHeight: { default: 57, [sheaf.hand]: 56 },
+    flexShrink: 0,
     boxSizing: 'border-box',
     alignItems: 'center',
     gap: 12,
@@ -68,20 +73,13 @@ const styles = stylex.create({
     transform: { default: null, ':active': 'scale(0.99)' },
     outlineOffset: -2,
   },
-  words: { display: 'flex', flex: 1, minWidth: 0, flexDirection: 'column', gap: 2 },
   name: {
+    flex: 1,
+    minWidth: 0,
     fontSize: { default: 16, [sheaf.hand]: 16.5 },
     lineHeight: '24px',
     fontWeight: 500,
     overflowWrap: 'anywhere',
-  },
-  address: {
-    overflow: 'hidden',
-    fontSize: 13,
-    lineHeight: '19px',
-    color: tokens.mutedForeground,
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
   },
   away: {
     display: 'inline-flex',
@@ -186,42 +184,43 @@ export default function TenantsPage({ rendered }: { rendered?: RenderedTenants }
           <>
             <p {...stylex.props(doorstep.hint)}>{m.tenants_hint()}</p>
             {many && <SearchField label={m.tenants_search()} value={search} onChange={setSearch} />}
-            <ul ref={list} {...stylex.props(styles.list, many && styles.long)}>
-              {shown.map(({ name, address }) => (
-                <li key={address}>
-                  <a
-                    href={address}
-                    data-testid="tenant"
-                    aria-disabled={going !== null || undefined}
-                    onClick={(event) => go(event, address)}
-                    {...stylex.props(
-                      stylex.defaultMarker(),
-                      styles.row,
-                      going !== null && going !== address && pageStyles.waits,
-                    )}
-                  >
-                    <span {...stylex.props(styles.words)}>
-                      <span {...stylex.props(styles.name)}>{name}</span>
-                      <span {...stylex.props(styles.address)}>{spoken(address)}</span>
-                    </span>
-                    {address === recent && tenants.length > 1 && (
-                      <span {...stylex.props(pageStyles.last)}>{m.tenants_last()}</span>
-                    )}
-                    <span
-                      aria-hidden
-                      {...stylex.props(styles.away, going === address && styles.turning)}
-                    >
-                      {going === address ? (
-                        <Turning />
-                      ) : (
-                        <ArrowRightIcon size={18} strokeWidth={1.7} />
+            <div {...stylex.props(many && styles.room)}>
+              <ul ref={list} {...stylex.props(styles.list, many && styles.long)}>
+                {shown.map(({ name, address }) => (
+                  <li key={address}>
+                    <a
+                      href={address}
+                      data-testid="tenant"
+                      aria-disabled={going !== null || undefined}
+                      onClick={(event) => go(event, address)}
+                      {...stylex.props(
+                        stylex.defaultMarker(),
+                        styles.row,
+                        going !== null && going !== address && pageStyles.waits,
                       )}
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-            {shown.length === 0 && tenants.length > 0 && <NoMatch>{m.tenants_noMatches()}</NoMatch>}
+                    >
+                      <span {...stylex.props(styles.name)}>{name}</span>
+                      {address === recent && tenants.length > 1 && (
+                        <span {...stylex.props(pageStyles.last)}>{m.tenants_last()}</span>
+                      )}
+                      <span
+                        aria-hidden
+                        {...stylex.props(styles.away, going === address && styles.turning)}
+                      >
+                        {going === address ? (
+                          <Turning />
+                        ) : (
+                          <ArrowRightIcon size={18} strokeWidth={1.7} />
+                        )}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {shown.length === 0 && tenants.length > 0 && (
+                <NoMatch>{m.tenants_noMatches()}</NoMatch>
+              )}
+            </div>
           </>
         )}
       </div>

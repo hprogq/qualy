@@ -878,7 +878,7 @@
   "help_loginMethodsAsk": "怎样添加一种登录方式？",
   "meter_people": "人数",
   "tenants_title": "选择机构",
-  "tenants_hint": "选择后前往该机构的登录页",
+  "tenants_hint": "登录前，请先选择您所在的机构",
   "tenants_search": "搜索机构",
   "tenants_last": "上次选择",
   "tenants_noMatches": "没有匹配的机构",

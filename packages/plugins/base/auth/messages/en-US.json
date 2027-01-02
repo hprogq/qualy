@@ -878,7 +878,7 @@
   "help_loginMethodsAsk": "How do I add a way to sign in?",
   "meter_people": "People",
   "tenants_title": "Choose your institution",
-  "tenants_hint": "You will go on to its sign-in page",
+  "tenants_hint": "Choose the one you belong to before signing in",
   "tenants_search": "Search institutions",
   "tenants_last": "Last chosen",
   "tenants_noMatches": "No institution matches",

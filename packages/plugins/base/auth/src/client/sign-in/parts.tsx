@@ -1,10 +1,11 @@
 import * as stylex from '@stylexjs/stylex'
-import { ArrowLeftIcon, SearchIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ArrowLeftIcon, SearchIcon, XIcon } from 'lucide-react'
+import { useRef, type ReactNode } from 'react'
 import { Wordmark } from '@qualy/brand/wordmark'
 import { noAutofill } from '@qualy/ui/autofill'
 import { sheaf } from '@qualy/ui/sheaf/widths.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'
 import { pageStyles } from './page-styles.ts'
 
@@ -79,6 +80,21 @@ const styles = stylex.create({
     fontFamily: 'inherit',
     fontSize: 'var(--q-input-fz)',
     color: tokens.foreground,
+    '::-webkit-search-cancel-button': { display: 'none' },
+  },
+  clear: {
+    display: 'inline-flex',
+    width: 28,
+    height: 28,
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginInlineEnd: -5,
+    borderWidth: 0,
+    borderRadius: 7,
+    backgroundColor: 'transparent',
+    color: { default: 'inherit', ':hover': tokens.foreground },
+    cursor: 'pointer',
   },
   noMatch: {
     margin: 0,
@@ -193,11 +209,13 @@ export function SearchField({
   value: string
   onChange: (value: string) => void
 }) {
+  const input = useRef<HTMLInputElement>(null)
   return (
     <label {...stylex.props(styles.search)}>
       <SearchIcon size={16} aria-hidden />
       <input
         {...noAutofill}
+        ref={input}
         type="search"
         aria-label={label}
         placeholder={label}
@@ -205,6 +223,19 @@ export function SearchField({
         onChange={(event) => onChange(event.target.value)}
         {...stylex.props(styles.searchInput)}
       />
+      {value !== '' && (
+        <button
+          type="button"
+          aria-label={commonMessages.action_clear()}
+          {...stylex.props(styles.clear)}
+          onClick={() => {
+            onChange('')
+            input.current?.focus()
+          }}
+        >
+          <XIcon size={15} aria-hidden />
+        </button>
+      )}
     </label>
   )
 }
