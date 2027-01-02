@@ -1,3 +1,4 @@
+import { cohortYear } from '../../calendar.ts'
 import { Effect } from 'effect'
 import {
   COMPETITIONS,
@@ -68,7 +69,13 @@ export const fileApplications = (setting: SelectionSetting, { file }: Filing) =>
       ['application', {}],
       ['conduct', {}],
       ['transcript', {}],
-      ['cet4', { 'report-no': `2024${random.int(10000000000, 99999999999)}`, score: report.score }],
+      [
+        'cet4',
+        {
+          'report-no': `${cohortYear(2024)}${random.int(10000000000, 99999999999)}`,
+          score: report.score,
+        },
+      ],
     ] as const
     for (const [index, [item, payload]] of papers.entries()) {
       const paper = PAPERS[item]!
@@ -140,7 +147,7 @@ export const fileApplications = (setting: SelectionSetting, { file }: Filing) =>
             term: random.pick(['24-25-1', '24-25-2', '25-26-1', '25-26-2']),
             kind: kind.value,
             role: software ? 'first' : 'lead',
-            source: software ? '登记号 2025SR000000' : '大学生创新创业训练计划',
+            source: software ? `登记号 ${cohortYear(2025)}SR000000` : '大学生创新创业训练计划',
           },
           software
             ? PROOF_ASSETS.software[0]

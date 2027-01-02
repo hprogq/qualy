@@ -1,4 +1,5 @@
 import type { Effect } from 'effect'
+import { SERVED_ON } from '../calendar.ts'
 import { CAMPUS_ACTIVITIES, COMPETITIONS } from '../catalog.ts'
 import type { Claim } from './claims.ts'
 import { activityIdentityOf } from './claim-identity.ts'
@@ -13,7 +14,7 @@ export const LIVE_TERM_STOP: Moment = [10, '18:00']
 
 export const LIVE_SERVICE = {
   activity: '图书馆志愿服务',
-  date: '2026-05-17',
+  date: SERVED_ON,
   hours: 'live-service-hours',
   confirmation: 'live-service-confirmation',
   duty: 'live-service-duty',

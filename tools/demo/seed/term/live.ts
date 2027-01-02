@@ -185,7 +185,8 @@ export const playLiveScenes = (
           })
           if (ask === undefined)
             return Effect.die(new Error('live supplement has no matching evidence request'))
-          return askOn(entry, ask, judge.as)
+          // what waits for a counsellor is the one's a visitor signs in as
+          return askOn(entry, ask, scene.counsellor ? recorder : judge.as)
         }),
       )
       if (scene.kind === 'supplement-answered') on(10, '16:00', (entry) => answer(entry, false))

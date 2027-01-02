@@ -20,6 +20,8 @@ const NOTES = {
   first:
     '现将本次测评审核结果予以公示。对审核结果有异议的，请在公示期内在相应申报中提出申诉，逾期不再受理。',
   last: '申诉已处理完毕，现将最终结果予以公示。\n\n- 名次按总分在班级内排列，总分相同的名次并列\n- 对结果有疑问的，请联系辅导员',
+  running:
+    '现将本学期综合素质考核的阶段性结果予以公示，尚在审核和申诉中的项目暂未计入。对结果有疑问的，请在公示期内提出申诉或联系辅导员。',
   selection:
     '现将推荐免试研究生综合评价结果予以公示。对结果有异议的，请在公示期内提出申诉，并写明理由。',
 } as const
@@ -91,6 +93,26 @@ export const publishStory = ({
           by: lead,
           timing: { kind: 'stage', stageId: appeals.id },
           audience: (round, start) => sideBySide(round.unitTypes, start, '学院'),
+        })
+      }
+      // the semester that is running: how it stands, for everybody to look over
+      // before the last of it is settled
+      if (status === 'active' && stages.some(({ name }) => name === '材料补报与异议复核')) {
+        const made = now.getTime() - 20 * 60 * MINUTE
+        yield* publish(batchId, {
+          name: '阶段性公示',
+          notes: NOTES.running,
+          asOf: minuteOf(made - 30 * MINUTE),
+          madeAt: new Date(made - 22 * MINUTE),
+          confirmedAt: new Date(made - 9 * MINUTE),
+          by: lead,
+          timing: {
+            kind: 'times',
+            opensAt: minuteOf(made).getTime(),
+            closesAt: minuteOf(made + 6 * DAY).getTime(),
+          },
+          audience: (round, start) =>
+            sideBySide(round.unitTypes, start, '年级', ['班级', '专业', '年级']),
         })
       }
       const closing = stages.at(-1)

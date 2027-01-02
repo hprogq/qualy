@@ -1,3 +1,5 @@
+import { CALENDAR } from '../../calendar.ts'
+import { TERM_PLANS } from '../term/plan.ts'
 import { RESEARCH_KINDS, RESEARCH_ROLES } from '../../catalog.ts'
 import type { FieldSpec, ItemSpec } from '../../rules.ts'
 
@@ -12,14 +14,10 @@ const proof = (label: string, maxCount = 2): FieldSpec => ({
   maxCount,
 })
 
-const TERM_OPTIONS = [
-  { value: '23-24-1', label: '2023-2024学年第一学期' },
-  { value: '23-24-2', label: '2023-2024学年第二学期' },
-  { value: '24-25-1', label: '2024-2025学年第一学期' },
-  { value: '24-25-2', label: '2024-2025学年第二学期' },
-  { value: '25-26-1', label: '2025-2026学年第一学期' },
-  { value: '25-26-2', label: '2025-2026学年第二学期' },
-]
+const TERM_OPTIONS = TERM_PLANS.map(({ term }) => ({
+  value: term,
+  label: CALENDAR.of(term).spoken,
+}))
 
 export const SELECTION_ITEMS: readonly ItemSpec[] = [
   {
@@ -223,7 +221,7 @@ export const SELECTION_ITEMS: readonly ItemSpec[] = [
 ]
 
 /** what the selection is called, which is also how the journeys find it */
-export const SELECTION_NAME = '2027 届软件学院推荐免试研究生综合评价'
+export const SELECTION_NAME = `${CALENDAR.leaves} 届软件学院推荐免试研究生综合评价`
 
 /**
  * What the selection's overview says above its phases: who may apply and

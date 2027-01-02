@@ -1,10 +1,11 @@
+import { SELECTION_NAME } from './seed/selection/rules.ts'
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { Assessment } from '@qualy/plugin-assessment/testkit'
 import { FormulaTemplateLibrary } from '@qualy/plugin-assessment-formula/testkit'
 import { runSql } from '@qualy/plugin-database/testkit'
 import { principalOf } from './seed/context.ts'
-import type { DemoAccounts } from './accounts.ts'
+import { DEMO_TENANT, type DemoAccounts } from './accounts.ts'
 import { TERM_PLANS } from './seed/term/plan.ts'
 import { SECONDARY_BATCHES } from './seed/secondary.ts'
 import { termsToSeed } from './options.ts'
@@ -115,7 +116,9 @@ export const checkDemoCoverage = Effect.fnUntraced(function* (accounts: DemoAcco
   const people = (
     (yield* runSql(sql`select u.id, u.tenant_id, u.email, u.primary_org_node_id,
     ut.code as type_code from users u join user_types ut on ut.id = u.user_type_id
-    where u.email = any(${[accounts.presenters.admin.email, ...accounts.personas.map((a) => a.email)]}::text[])`)) as {
+    join tenants t on t.id = u.tenant_id
+    where t.slug = ${DEMO_TENANT}
+      and u.email = any(${[accounts.presenters.admin.email, ...accounts.personas.map((a) => a.email)]}::text[])`)) as {
       rows: {
         id: string
         tenant_id: string
@@ -175,10 +178,7 @@ export const checkDemoCoverage = Effect.fnUntraced(function* (accounts: DemoAcco
     )
   }
   check(
-    batches.some(
-      (batch) =>
-        batch.name === '2027 届软件学院推荐免试研究生综合评价' && batch.status === 'active',
-    ),
+    batches.some((batch) => batch.name === SELECTION_NAME && batch.status === 'active'),
     'selection remains active',
   )
   const mainActive = batches.filter(
@@ -214,7 +214,8 @@ export const checkDemoCoverage = Effect.fnUntraced(function* (accounts: DemoAcco
       const inbox = yield* assessment.listReviewQueue(
         t,
         batch.id,
-        { limit: '10' },
+        // as many as the page shows before anybody turns it
+        {},
         principalOf(t, person.id),
       )
       check(inbox.items.length > 0, `${batch.name}: ${key} review queue is populated`)
@@ -222,10 +223,10 @@ export const checkDemoCoverage = Effect.fnUntraced(function* (accounts: DemoAcco
       if (key === 'counsellor' && ids.length > 0) {
         const histories = yield* historiesOf(ids)
         const kinds = new Set(histories.map(historyKind))
-        console.log(`    first ten of the queue: ${historyCounts(histories)}`)
+        console.log(`    first page of the queue: ${historyCounts(histories)}`)
         check(
           kinds.size >= 4,
-          `${batch.name}: counsellor’s first ten have at least four history patterns`,
+          `${batch.name}: counsellor’s first page has at least four history patterns`,
         )
         const asked = yield* assessment.listAwaitingSupplements(
           t,

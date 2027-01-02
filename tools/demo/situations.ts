@@ -1,3 +1,4 @@
+import { SELECTION_NAME } from './seed/selection/rules.ts'
 import { Effect } from 'effect'
 import { sql, type RawBuilder } from 'kysely'
 import { Assessment } from '@qualy/plugin-assessment/testkit'
@@ -132,7 +133,7 @@ export const personaSituations = Effect.fnUntraced(function* (accounts: DemoAcco
   const tenantId = people[0]?.tenant_id
   const current = (
     (yield* runSql(
-      sql`select id from assessment_batches where status = 'active' and name = '2027 届软件学院推荐免试研究生综合评价'`,
+      sql`select id from assessment_batches where status = 'active' and name = ${SELECTION_NAME}`,
     )) as { rows: { id: string }[] }
   ).rows[0]?.id
   const situations: Situation[] = []

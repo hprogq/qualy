@@ -1,4 +1,5 @@
 import type { Term } from '../rules.ts'
+import { CALENDAR, daysFrom } from '../calendar.ts'
 import type { Claim } from './claims.ts'
 import { EPISODE_DOORS, TRIAL_NOTICE, type Episode, type EpisodeKind } from './episodes.ts'
 
@@ -196,19 +197,10 @@ export const descriptionsOf = (staging: Staging, episodes: readonly Episode[]) =
   return said
 }
 
-const SEASONS: Readonly<Record<Term, string>> = {
-  '23-24-1': '2023年秋季学期',
-  '23-24-2': '2024年春季学期',
-  '24-25-1': '2024年秋季学期',
-  '24-25-2': '2025年春季学期',
-  '25-26-1': '2025年秋季学期',
-  '25-26-2': '2026年春季学期',
-}
-
 const filing = (term: Term): Stage => ({
   phaseKey: 'entry',
   displayName: '材料填报',
-  description: `提交${SEASONS[term]}的加分材料，每项附证明；学业成绩、寝室卫生与学生干部任职由辅导员统一导入，无需申报。`,
+  description: `提交${CALENDAR.of(term).season}的加分材料，每项附证明；学业成绩、寝室卫生与学生干部任职由辅导员统一导入，无需申报。`,
   permissionProfile: FILING,
   enters: [0, '08:00'],
 })
@@ -244,6 +236,12 @@ const archive: Stage = {
   permissionProfile: [],
   enters: [13, '10:00'],
 }
+
+// what falls on the calendar while a round runs: appeals of the third one are
+// open at the start of the semester after it, the last one's filing now
+const SPORTS_DAY = CALENDAR.of('24-25-1').spring ? '秋季运动会' : '春季运动会'
+const [, REPORTS_MONTH, REPORTS_DAY] = daysFrom(CALENDAR.last.opens, 6).split('-').map(Number)
+const REPORTS = `${CALENDAR.last.spring ? '六月' : '十二月'}四、六级成绩报告单${REPORTS_MONTH}月${REPORTS_DAY}日起`
 
 // A batch's description says what its term has of its own: a change of
 // rules, or why a stage was moved. What filing asks for every term is the
@@ -288,8 +286,8 @@ export const STAGING: Readonly<Record<Term, Staging>> = {
       at: [10, '09:10'],
       phaseKey: 'appeal',
       displayName: '结果申诉（顺延）',
-      notice: '因学院春季运动会，申诉截止时间顺延。',
-      reason: '学院春季运动会期间顺延申诉截止时间',
+      notice: `因学院${SPORTS_DAY}，申诉截止时间顺延。`,
+      reason: `学院${SPORTS_DAY}期间顺延申诉截止时间`,
     },
   },
   // the rules are published three days before filing opens
@@ -335,8 +333,7 @@ export const STAGING: Readonly<Record<Term, Staging>> = {
       stage: {
         phaseKey: 'late-language',
         displayName: '语言技能证书补充提交',
-        description:
-          '六月四、六级成绩报告单9月7日起由教务处发放，填报期内未能申报的同学可在本阶段补报「语言技能证书」；其他项目不再接受新申报，审核照常进行。',
+        description: `${REPORTS}由教务处发放，填报期内未能申报的同学可在本阶段补报「语言技能证书」；其他项目不再接受新申报，审核照常进行。`,
         permissionProfile: LATE_FILING,
         enters: [6, '09:00'],
       },

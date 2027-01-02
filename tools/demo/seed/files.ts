@@ -4,6 +4,7 @@ import { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import { Assessment } from '@qualy/plugin-assessment/testkit'
 import { Storage } from '@qualy/plugin-storage/server/service'
+import { DATED } from '../pictures.ts'
 import { DEMO_STORAGE_ROOT } from '../runtime.ts'
 
 // Files, the way a browser would have uploaded them: the product reserves the
@@ -16,6 +17,8 @@ import { DEMO_STORAGE_ROOT } from '../runtime.ts'
 // its own copy of the bytes.
 
 const ASSETS = path.resolve('tools/demo/assets')
+/** the pictures that say when, drawn for the day of this run (render-assets.ts --dated) */
+export const DRAWN = path.resolve(process.env.QUALY_DEMO_PICTURES ?? 'data/demo-pictures')
 
 const objectPath = (tenantId: string, attachmentId: string) =>
   path.resolve(DEMO_STORAGE_ROOT, 'attachments', tenantId, attachmentId)
@@ -28,9 +31,16 @@ const place = (from: string, tenantId: string, attachmentId: string) => {
 
 const sizes = new Map<string, number>()
 const assetFile = (asset: string) => {
-  const file = path.join(ASSETS, `${asset}.jpg`)
+  const file = path.join(DATED.includes(asset) ? DRAWN : ASSETS, `${asset}.jpg`)
   if (!sizes.has(asset)) sizes.set(asset, fs.statSync(file).size)
   return { file, size: sizes.get(asset)! }
+}
+
+/** bytes where the backend keeps an object that was just reserved */
+export const placeBytes = (tenantId: string, attachmentId: string, bytes: Uint8Array) => {
+  const target = objectPath(tenantId, attachmentId)
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  fs.writeFileSync(target, bytes)
 }
 
 /** one proof image uploaded for a question, by whoever is filing it */
@@ -66,9 +76,7 @@ export const stageWorkbook = (tenantId: string, bytes: Buffer, filename: string,
       declaredMime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       size: BigInt(bytes.byteLength),
     })
-    const target = objectPath(tenantId, ticket.attachmentId)
-    fs.mkdirSync(path.dirname(target), { recursive: true })
-    fs.writeFileSync(target, bytes)
+    placeBytes(tenantId, ticket.attachmentId, bytes)
     const meta = yield* storage.completeUpload({
       tenantId,
       ownerUserId: as.userId,

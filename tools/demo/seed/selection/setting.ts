@@ -6,6 +6,7 @@ import type { SeedOptions } from '../../options.ts'
 import type { Ask } from '../asks.ts'
 import { principalOf, type Random, type Story } from '../context.ts'
 import type { Versions } from '../items.ts'
+import type { Library } from '../library.ts'
 import { EventQueue } from '../queue.ts'
 import type { SelectionHistory } from '../selection-scenes.ts'
 import type { Student, World } from '../world.ts'
@@ -20,6 +21,7 @@ import { policiesOf } from './policies.ts'
 export interface SelectionInput {
   readonly world: World
   readonly versions: Versions
+  readonly library: Library
   readonly story: Story
   readonly random: Random
   /** Explicit source batches, including the current term's provisional results. */

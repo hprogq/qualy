@@ -20,16 +20,16 @@ import type { Pool } from 'pg'
 export const MOVED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   tenants: ['created_at', 'updated_at'],
   tenant_operations: ['at'],
-  auth_providers: ['created_at', 'updated_at'],
+  auth_providers: ['created_at', 'updated_at', 'deleted_at'],
   auth_provider_user_types: ['created_at'],
-  user_auth_bindings: ['bound_at'],
+  user_auth_bindings: ['bound_at', 'revoked_at'],
   permissions: ['created_at', 'updated_at'],
   org_types: ['created_at', 'updated_at'],
   org_type_rules: ['created_at'],
-  org_nodes: ['created_at', 'updated_at'],
+  org_nodes: ['created_at', 'updated_at', 'deleted_at'],
   user_types: ['created_at', 'updated_at'],
   user_type_allowed_org_types: ['created_at'],
-  users: ['created_at', 'updated_at'],
+  users: ['created_at', 'updated_at', 'deleted_at'],
   roles: ['created_at', 'updated_at'],
   role_permissions: ['created_at'],
   role_allowed_user_types: ['created_at'],
@@ -74,6 +74,37 @@ export const MOVED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   administrative_record_operation_rows: ['created_at'],
   batch_config_revisions: ['created_at'],
   batch_state_changes: ['began_at', 'recorded_at'],
+  administrative_entry_import_events: ['created_at'],
+  administrative_record_operation_events: ['created_at'],
+  batch_access_denies: ['created_at'],
+  batch_access_refusals: ['created_at'],
+  checked_findings: ['checked_at'],
+  phase_templates: ['created_at', 'updated_at'],
+  role_grant_rules: ['created_at'],
+  role_permission_withdrawals: ['withdrawn_at'],
+  tenant_setting_values: ['created_at', 'updated_at'],
+  directory_imports: ['created_at'],
+  directory_import_events: ['created_at'],
+  directory_import_nodes: ['created_at'],
+  directory_import_rows: ['created_at'],
+  charters: ['created_at', 'updated_at', 'withdrawn_at'],
+  charter_editions: ['created_at', 'updated_at', 'published_at'],
+  charter_clauses: ['edited_at'],
+  charter_doubts: ['settled_at'],
+  charter_pages: ['confirmed_at'],
+  charter_pictures: ['drawn_at'],
+  charter_shares: ['shared_at'],
+  dictionaries: ['created_at', 'updated_at', 'withdrawn_at'],
+  dictionary_editions: ['created_at', 'updated_at', 'published_at'],
+  dictionary_imports: ['created_at', 'applied_at'],
+  dictionary_rows: ['changed_at'],
+  dictionary_shares: ['shared_at'],
+  item_clauses: ['bound_at'],
+  item_dictionaries: ['bound_at'],
+  review_points: ['updated_at', 'removed_at'],
+  review_point_versions: ['written_at'],
+  background_tasks: ['created_at', 'due_at', 'started_at', 'finished_at'],
+  tenant_allowances: ['counts_from', 'changed_at'],
 }
 
 /**
@@ -116,8 +147,29 @@ export const NODE_CLOCK_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   storage_attachments: ['created_at', 'bound_at'],
 }
 
+/** what the library and the tasks write is stamped by this process throughout */
+const NODE_CLOCK_TABLES: ReadonlySet<string> = new Set([
+  'charters',
+  'charter_editions',
+  'charter_clauses',
+  'charter_doubts',
+  'charter_pages',
+  'charter_pictures',
+  'charter_shares',
+  'dictionaries',
+  'dictionary_editions',
+  'dictionary_imports',
+  'dictionary_rows',
+  'dictionary_shares',
+  'item_clauses',
+  'item_dictionaries',
+  'review_points',
+  'review_point_versions',
+  'background_tasks',
+])
+
 const onNodeClock = (table: string, column: string) =>
-  NODE_CLOCK_COLUMNS[table]?.includes(column) ?? false
+  NODE_CLOCK_TABLES.has(table) || (NODE_CLOCK_COLUMNS[table]?.includes(column) ?? false)
 
 /**
  * Columns whose value can land a moment before the step that wrote it
@@ -129,9 +181,12 @@ export const LEADING_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   role_grants: ['revoked_at'],
 }
 
+/** a moment on the database's clock, to the microsecond: a `Date` would cut it short */
+type Moment = string
+
 interface Window {
-  readonly startedAt: Date
-  readonly endedAt: Date
+  readonly startedAt: Moment
+  readonly endedAt: Moment
   readonly nodeStartedAt: Date
   readonly nodeEndedAt: Date
   readonly at: Date
@@ -139,24 +194,36 @@ interface Window {
 
 export class Timeline {
   readonly windows: Window[] = []
-  started = new Date(0)
-  readonly #pool: Pool
+  started: Moment = '1970-01-01T00:00:00Z'
+  readonly #open: () => Pool
+  #pool: Pool | undefined
 
   /**
    * Windows are read off the database's own clock: the services stamp rows
    * with its now(), and a container's clock can sit milliseconds away from
    * this process's - enough to leave a row just outside its step.
    */
-  constructor(pool: Pool) {
-    this.#pool = pool
+  constructor(open: () => Pool) {
+    this.#open = open
+  }
+
+  /** lets go of its connection, for the database to be copied; it opens another when it needs one */
+  async rest(): Promise<void> {
+    const pool = this.#pool
+    this.#pool = undefined
+    await pool?.end()
   }
 
   async begin(): Promise<void> {
     this.started = await this.#clock()
   }
 
-  #clock = async (): Promise<Date> =>
-    (await this.#pool.query<{ now: Date }>('select clock_timestamp() as now')).rows[0]!.now
+  #clock = async (): Promise<Moment> =>
+    (
+      await (this.#pool ??= this.#open()).query<{ now: string }>(
+        'select clock_timestamp()::text as now',
+      )
+    ).rows[0]!.now
 
   /** the same, for work done outside the service graph */
   async record<A>(at: Date, work: () => Promise<A>): Promise<A> {
@@ -173,6 +240,8 @@ export class Timeline {
       const result = yield* effect
       const endedAt = yield* Effect.promise(clock)
       const nodeEndedAt = new Date()
+      // this process's clock counts in milliseconds, and the next step is not to begin in this one
+      while (Date.now() <= nodeEndedAt.getTime());
       windows.push({ startedAt, endedAt, nodeStartedAt, nodeEndedAt, at })
       return result
     })
@@ -284,6 +353,21 @@ export const rewrite = async (pool: Pool, timeline: Timeline): Promise<number> =
             where w.clock = $1
               and t.${quote(column)} between w.started_at and w.ended_at`,
           [clockOf(table, column)],
+        )
+        moved += result.rowCount ?? 0
+      }
+    }
+    // of those tables some columns are the database's own all the same: what
+    // one clock did not place, the other does
+    for (const [table, columns] of Object.entries(MOVED_COLUMNS)) {
+      if (!NODE_CLOCK_TABLES.has(table)) continue
+      for (const column of columns) {
+        const result = await client.query(
+          `update ${quote(table)} t
+              set ${quote(column)} = w.at + (t.${quote(column)} - w.started_at)
+             from demo_windows w
+            where w.clock = 'db'
+              and t.${quote(column)} between w.started_at and w.ended_at`,
         )
         moved += result.rowCount ?? 0
       }

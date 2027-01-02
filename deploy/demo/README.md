@@ -6,26 +6,24 @@
 
 ## 1. 生成基线（在开发机上）
 
-先准备独立的空演示库和可用沙箱。重建数据库是明确的准备操作，不把现有模板库或开发库作为试运行目标。私有配置放在 Git 忽略的 `data/demo-private.env`，权限为 `0600`，至少提供：
+准备好正在运行的演示数据库（`docker compose --profile demo up -d postgres-demo`）。私有配置放在 Git 忽略的 `data/demo-private.env`，权限为 `0600`，至少提供：
 
-| 变量                                | 用途                             |
-| ----------------------------------- | -------------------------------- |
-| `QUALY_DEMO_DATABASE_URL`           | 空的独立演示数据库，不能是开发库 |
-| `QUALY_DEMO_STORAGE_ROOT`           | 本次生成独占的附件目录           |
-| `QUALY_DEMO_SNAPSHOT_ROOT`          | 本次基线包的输出目录             |
-| `QUALY_DEMO_EMAIL_DOMAIN`           | 本次生成的演示账号邮箱域         |
-| `QUALY_DEMO_ADMIN_PASSWORD`         | 系统管理员的本地生成密码         |
-| `QUALY_DEMO_PERSONA_PASSWORD`       | 四个人物账号的本地生成密码       |
-| `QUALY_DEMO_STUDENT_BUSINESS_NO`    | 学生主角私下提供的 CAS 学号      |
-| `QUALY_DEMO_CLASS_LEAD_BUSINESS_NO` | 班级负责人私下提供的 CAS 学号    |
+| 变量                                | 用途                                          |
+| ----------------------------------- | --------------------------------------------- |
+| `QUALY_DEMO_SNAPSHOT_ROOT`          | 基线包的输出目录，不写是 `data/demo-baseline` |
+| `QUALY_DEMO_EMAIL_DOMAIN`           | 本次生成的演示账号邮箱域                      |
+| `QUALY_DEMO_ADMIN_PASSWORD`         | 系统管理员的本地生成密码                      |
+| `QUALY_DEMO_PERSONA_PASSWORD`       | 四个人物账号的本地生成密码                    |
+| `QUALY_DEMO_STUDENT_BUSINESS_NO`    | 学生主角私下提供的 CAS 学号                   |
+| `QUALY_DEMO_CLASS_LEAD_BUSINESS_NO` | 班级负责人私下提供的 CAS 学号                 |
 
 密码均至少 15 位。具体连接串、密码与真实学号不写入命令文本、仓库或本文。在仓库目录执行：
 
 ```sh
-mise exec -- node --env-file-if-exists=.env --env-file=data/demo-private.env tools/demo/seed.ts
-mise exec -- node --env-file-if-exists=.env --env-file=data/demo-private.env tools/demo/check.ts
-mise exec -- node --env-file-if-exists=.env --env-file=data/demo-private.env tools/demo/snapshot.ts
+mise exec -- pnpm demo:make
 ```
+
+这条命令生成、检查、启动产品产生 AI 内容，最后导出 `qualy-demo.dump` 和 `storage.tar.gz`，约十几分钟，不改动已有的演示数据库，上一份基线移到 `previous-<时间>`。步骤与原因见[演示数据说明](../../docs/notes/demo-data.md#生成检查与预览)。
 
 生成默认包含软件学院前五个归档学期、进行中的第六学期及推免，以及英语学院的一归档一进行中批次。通过数据库检查、附件检查与五账号浏览器走查后，才把同次产出的 `qualy-demo.dump` 和 `storage.tar.gz` 交付服务器。具体耗时与文件大小以本次运行结果为准。
 
@@ -48,6 +46,7 @@ mise exec -- node --env-file-if-exists=.env --env-file=data/demo-private.env too
   浏览器控制台里没有 CSP 报错再保留；有报错就先退回 `report` 并记下是哪一页。
 - `QUALY_BASELINE_PASSWORD_ADMIN`、`_STUDENT`、`_CLASS_LEAD`、`_COUNSELLOR`、`_LEAD`：五个账号在这台服务器上的密码，
   每个至少 15 位、不含本人的名字或邮箱。缺任何一个，导入在停服之前就拒绝。
+- 基线中另有两个带密码的账号，导入时分别使用上面的密码：已停用的 `retired@<邮箱域>` 用辅导员的密码，企业机构 `example-works` 的 `admin@<邮箱域>` 用系统管理员的密码。
 - `QUALY_PUBLIC_URL`：站点的 https 地址。机构的地址在它前面加上机构标识，找回密码、验证邮箱与第三方登录都回到机构的地址，因此域名解析、边缘与证书都需要通配符（见[反向代理说明](../../ops/reverse-proxy/README.md)）。
 - `QUALY_DEMO_TENANT`：基线中机构的标识，目前生成的基线为 `dlufl`；机构有独立地址之前生成的基线为 `default`。必须与基线一致，恢复不会改名；需要改名时用 `deploy/qualy.sh tenant set <标识> --slug <新标识>`，再重新导出基线。
 - `QUALY_DEMO_EMAIL_DOMAIN`：基线中已有的账号邮箱域，必须与基线一致（生成时的域，或用 `rehome.sh` 换过之后的域）。它与网站地址及 `QUALY_MAIL_FROM` 分别配置；恢复不会修改账号邮箱。脚本在临时库导入完成后、停服前核对五个账号，配置与基线不匹配时拒绝继续。

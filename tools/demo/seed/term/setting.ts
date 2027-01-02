@@ -10,6 +10,7 @@ import { buildTermItems, reviewPolicyOf, scoringConfigOf, type Versions } from '
 import { openingDescription, STAGING } from '../stages.ts'
 import { LIVE_TERM_STOP, liveStagingOf, liveTermScenes, TermQueue } from '../term-scenes.ts'
 import type { Student, World } from '../world.ts'
+import { type Library, noteRoundPoints } from '../library.ts'
 import { dayAt, specOf, type TermPlan } from './plan.ts'
 
 // A term set up: its batch, its questions, the people in it, and everything
@@ -45,6 +46,8 @@ export interface TermInput {
   /** what the student a visitor signs in as goes through this term (episodes.ts `episodesOf`) */
   readonly episodes: readonly Episode[]
   readonly versions: Versions
+  /** the regulations and lists in force as the round is set up */
+  readonly library: Library
   readonly story: Story
   readonly random: Random
   /** people who go on leave during this term, chosen before it starts */
@@ -96,7 +99,16 @@ export const setUpTerm = (input: TermInput) =>
       assessment.replacePlan(t, batch.id, { specs: staging.stages.map(specOf) }, lead),
       300,
     )
-    const built = yield* buildTermItems(world, plan.term, batch.id, versions, story, lead)
+    const built = yield* buildTermItems(
+      world,
+      plan.term,
+      batch.id,
+      versions,
+      story,
+      lead,
+      input.library,
+    )
+    yield* story.step(noteRoundPoints(lead, batch.id), 120)
     const items = new Map(built.items)
     if (episodes.some((episode) => episode.kind === 'item-void')) {
       // a question tried for this term, and voided a day into filing

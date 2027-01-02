@@ -3,6 +3,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import { Assessment, fixedScoring } from '@qualy/plugin-assessment/testkit'
 import { GROUPS, itemsOf, type ItemSpec, type Term } from '../rules.ts'
 import type { Story } from './context.ts'
+import { type Library, partsOf } from './library.ts'
 import type { World } from './world.ts'
 
 // A term's questions, turned into the configuration the item service takes.
@@ -77,6 +78,25 @@ export const scoringConfigOf = (spec: ItemSpec, versions: Versions) => {
   const scoring = spec.scoring
   if (scoring.kind === 'fixed') {
     return fixedScoring(scoring.value, aggregator)
+  }
+  if (scoring.kind === 'table') {
+    return {
+      version: 1,
+      calculator: {
+        ref: 'lookup@1',
+        config: { axes: scoring.axes, amounts: scoring.amounts },
+      },
+      aggregator,
+      recognitions: scoring.axes.map(({ key, title }) => ({
+        handle: key,
+        label: title,
+        refinement: null,
+        defaultFromFieldId: key,
+      })),
+      bindings: Object.fromEntries(
+        scoring.axes.map(({ key }) => [key, { kind: 'recognition', handle: key }]),
+      ),
+    }
   }
   const versionId = versions.get(scoring.formula)?.[scoring.version - 1]
   if (versionId === undefined) {
@@ -168,6 +188,7 @@ export const buildTermItems = (
   story: Story,
   /** whoever sets the term up; formulas bind only for their author */
   as: Principal,
+  library: Library,
 ) =>
   Effect.gen(function* () {
     const assessment = yield* Assessment
@@ -193,6 +214,7 @@ export const buildTermItems = (
               ...(spec.description === undefined
                 ? {}
                 : { displayConfig: { description: spec.description } }),
+              ...partsOf(spec.key, library, 'term'),
             },
           },
           as,

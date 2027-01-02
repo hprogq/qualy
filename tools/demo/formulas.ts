@@ -411,6 +411,11 @@ const RESEARCH_KINDS = [
   ['software', '专业相关知识产权成果 - 软件著作权', ['1', '0.8', '0.6', '0.4', '0.2']],
 ] as const
 
+/** the points of each kind, from whoever led the work to its fourth participant */
+export const RESEARCH_POINTS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  RESEARCH_KINDS.map(([kind, , points]) => [kind, points]),
+)
+
 const research: FormulaSpec = {
   key: 'research',
   name: '科研',

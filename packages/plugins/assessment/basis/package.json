@@ -54,7 +54,8 @@
     "./db": "./src/db/entities.ts",
     "./errors": "./src/errors.ts",
     "./package.json": "./package.json",
-    "./plugin": "./src/plugin.ts"
+    "./plugin": "./src/plugin.ts",
+    "./testkit": "./src/testkit.ts"
   },
   "imports": {
     "#messages": {

@@ -1,3 +1,4 @@
+import { CALENDAR, daysFrom, typedMonth } from '../calendar.ts'
 import { requestSupplementAtCurrentStage } from './review-stage.ts'
 import { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
@@ -148,7 +149,7 @@ export const SCRIPTED_ASKS = {
       file: '省级立项通知书',
       asset: 'research-3',
       filename: '省级立项通知书.jpg',
-      note: '项目已于 2025 年 11 月升为省级立项',
+      note: `项目已于 ${typedMonth(daysFrom(CALENDAR.of('25-26-1').material.start, 75))}升为省级立项`,
     },
   },
   // the selection: a zone's award, appealed as the province's

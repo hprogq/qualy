@@ -102,6 +102,11 @@ student@$demo_email_domain QUALY_BASELINE_PASSWORD_STUDENT
 class-lead@$demo_email_domain QUALY_BASELINE_PASSWORD_CLASS_LEAD
 counsellor@$demo_email_domain QUALY_BASELINE_PASSWORD_COUNSELLOR
 lead@$demo_email_domain QUALY_BASELINE_PASSWORD_LEAD"
+# Two more a baseline may hold, which take a password of these: the teacher
+# whose account was closed, and the administrator of the company beside the
+# school. A baseline from before there were any has neither.
+OTHERS="$demo_tenant retired@$demo_email_domain QUALY_BASELINE_PASSWORD_COUNSELLOR
+example-works admin@$demo_email_domain QUALY_BASELINE_PASSWORD_ADMIN"
 # every password is there before the site goes down, not found missing after
 unset_passwords=$(printf '%s\n' "$ACCOUNTS" | while read -r email variable; do
   [ -n "$(env_get "$variable")" ] || printf '%s ' "$variable"
@@ -268,6 +273,19 @@ echo "$step"
 printf '%s\n' "$ACCOUNTS" | while read -r email variable; do
   compose run --rm --no-deps -T tools \
     node apps/cli/src/main.ts auth set-password --tenant "$demo_tenant" \
+    --email "$email" --from-env "$variable" < /dev/null
+done
+printf '%s\n' "$OTHERS" | while read -r tenant email variable; do
+  there=$(compose exec -T postgres sh -c '
+    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -XAt -v ON_ERROR_STOP=1 \
+      -v email="$1" -v tenant="$2"' sh "$email" "$tenant" <<'SQL'
+select count(*) from users u join tenants t on t.id = u.tenant_id
+ where t.slug = :'tenant' and u.email = :'email' and u.deleted_at is null;
+SQL
+  )
+  [ "$there" = 1 ] || continue
+  compose run --rm --no-deps -T tools \
+    node apps/cli/src/main.ts auth set-password --tenant "$tenant" \
     --email "$email" --from-env "$variable" < /dev/null
 done
 

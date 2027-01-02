@@ -1,3 +1,5 @@
+import { CALENDAR } from '../calendar.ts'
+
 export const SCHOOL_NAME = '大连外国语大学'
 
 export const SCHOOL_ORG_TYPES = [
@@ -38,7 +40,7 @@ export const SECONDARY_CLASSES = Array.from({ length: 6 }, (_, index) => ({
   key: `english-2023-${index + 1}`,
   no: index + 1,
   major: secondaryMajorOf(index),
-  name: `${index < 4 ? '英语' : '翻译'}2023级${index + 1}班`,
+  name: `${index < 4 ? '英语' : '翻译'}${CALENDAR.cohort}级${index + 1}班`,
   direction: index < 2 ? '国际传播' : null,
   size: 30,
 }))

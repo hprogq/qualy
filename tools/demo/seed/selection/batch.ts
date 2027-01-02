@@ -1,6 +1,8 @@
+import { CALENDAR } from '../../calendar.ts'
 import { Effect } from 'effect'
 import type { ItemSpec } from '../../rules.ts'
 import { scoringConfigOf } from '../items.ts'
+import { noteRoundPoints, partsOf } from '../library.ts'
 import type { SelectionPolicies } from './policies.ts'
 import {
   GROUPS,
@@ -27,7 +29,10 @@ export const setUpBatch = (base: SelectionBase, { policy, conductPolicy }: Selec
         {
           name: SELECTION_NAME,
           descriptionMd: SELECTION_DESCRIPTION,
-          materialRange: { start: '2023-09-01', end: '2026-09-01' },
+          materialRange: {
+            start: CALENDAR.first.material.start,
+            end: CALENDAR.last.material.end,
+          },
           import: { orgNodeIds: [world.grade], userTypeIds: [] },
         },
         lead,
@@ -110,6 +115,7 @@ export const setUpBatch = (base: SelectionBase, { policy, conductPolicy }: Selec
               formConfig: { fields: spec.fields },
               scoringConfig: scoringConfigOf(spec, versions),
               reviewPolicy: spec.key === 'conduct' ? conductPolicy : policy(false),
+              ...partsOf(spec.key, base.library, 'selection'),
             },
           },
           lead,
@@ -119,6 +125,7 @@ export const setUpBatch = (base: SelectionBase, { policy, conductPolicy }: Selec
       yield* story.step(assessment.setItemStatus(t, created.id, { status: 'active' }, lead), 20)
       items.set(spec.key, { id: created.id, spec })
     }
+    yield* story.step(noteRoundPoints(lead, batch.id), 120)
     const phases = yield* assessment.getPlan(t, batch.id, lead)
     return { batch, items, phases }
   })

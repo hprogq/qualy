@@ -16,6 +16,12 @@ const PERSONAS = {
   },
   lead: { key: 'lead', label: '综测负责人', variable: 'QUALY_BASELINE_PASSWORD_LEAD' },
 } as const
+/** somebody whose account was closed: they know their password, and are not let in */
+const RETIRED = {
+  key: 'retired',
+  label: '已停用的教师',
+  variable: 'QUALY_BASELINE_PASSWORD_COUNSELLOR',
+}
 
 export type PersonaKey = (typeof PERSONAS)[keyof typeof PERSONAS]['key']
 
@@ -69,6 +75,7 @@ export const demoAccountsFor = (rawDomain: string) => {
   return {
     domain,
     presenters,
+    retired: { ...RETIRED, email: address(RETIRED.key) },
     personas: [presenters.student, presenters.classLead, presenters.counsellor, presenters.lead],
     offices: {
       schoolRules: address(OFFICE_NAMES.schoolRules),

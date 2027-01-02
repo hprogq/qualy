@@ -1,3 +1,4 @@
+import { CALENDAR } from '../calendar.ts'
 import fs from 'node:fs'
 import { Effect } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -137,7 +138,8 @@ describe('an active term', () => {
       expect(html).toContain(LIVE_SERVICE.date)
       const dates = html.match(/\d{4}-\d{2}-\d{2}/g) ?? []
       expect(dates.length).toBeGreaterThan(0)
-      expect(dates.every((date) => date >= '2026-03-01' && date < '2026-09-01')).toBe(true)
+      const { start, end } = CALENDAR.last.material
+      expect(dates.every((date) => date >= start && date <= end)).toBe(true)
       expect(fs.existsSync(new URL(`../assets/${asset}.jpg`, import.meta.url))).toBe(true)
     }
     expect(PICTURES[LIVE_SERVICE.confirmation]).not.toContain('具体职责')

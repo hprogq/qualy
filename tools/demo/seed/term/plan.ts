@@ -1,4 +1,5 @@
 import type { Term } from '../../rules.ts'
+import { CALENDAR } from '../../calendar.ts'
 import { cst } from '../context.ts'
 import type { Stage } from '../stages.ts'
 
@@ -8,8 +9,8 @@ export interface TermPlan {
   readonly term: Term
   /**
    * The school's own name for the term's batch: its academic year and term,
-   * the grade it covers, and what the school calls the exercise - 测评 until
-   * 2025-2026, 考核 from then on, so a renamed programme shows in the list.
+   * the grade it covers, and what the school calls the exercise - 测评 for
+   * the first four, 考核 from then on, so a renamed programme shows in the list.
    */
   readonly name: string
   readonly material: { readonly start: string; readonly end: string }
@@ -21,56 +22,29 @@ export interface TermPlan {
   readonly onLeave: number
 }
 
-export const TERM_PLANS: readonly TermPlan[] = [
-  {
-    term: '23-24-1',
-    name: '2023-2024-1 软件学院 2023 级本科生综合素质测评',
-    material: { start: '2023-09-01', end: '2024-03-01' },
-    day: '2024-03-01',
-    appeals: 36,
-    onLeave: 6,
-  },
-  {
-    term: '23-24-2',
-    name: '2023-2024-2 软件学院 2023 级本科生综合素质测评',
-    material: { start: '2024-03-01', end: '2024-09-01' },
-    day: '2024-09-02',
-    appeals: 106,
-    onLeave: 3,
-  },
-  {
-    term: '24-25-1',
-    name: '2024-2025-1 软件学院 2023 级本科生综合素质测评',
-    material: { start: '2024-09-01', end: '2025-03-01' },
-    day: '2025-03-03',
-    appeals: 80,
-    onLeave: 0,
-  },
-  {
-    term: '24-25-2',
-    name: '2024-2025-2 软件学院 2023 级本科生综合素质测评',
-    material: { start: '2025-03-01', end: '2025-09-01' },
-    day: '2025-09-01',
-    appeals: 168,
-    onLeave: 0,
-  },
-  {
-    term: '25-26-1',
-    name: '2025-2026-1 软件学院 2023 级本科生综合素质考核',
-    material: { start: '2025-09-01', end: '2026-03-01' },
-    day: '2026-03-15',
-    appeals: 154,
-    onLeave: 0,
-  },
-  {
-    term: '25-26-2',
-    name: '2025-2026-2 软件学院 2023 级本科生综合素质考核',
-    material: { start: '2026-03-01', end: '2026-09-01' },
-    day: '2026-09-01',
-    appeals: 72,
-    onLeave: 0,
-  },
-]
+/** appeals each term had, from the real counts, and who took leave during it */
+const LIVED: Readonly<Record<Term, { readonly appeals: number; readonly onLeave: number }>> = {
+  '23-24-1': { appeals: 36, onLeave: 6 },
+  '23-24-2': { appeals: 106, onLeave: 3 },
+  '24-25-1': { appeals: 80, onLeave: 0 },
+  '24-25-2': { appeals: 168, onLeave: 0 },
+  '25-26-1': { appeals: 154, onLeave: 0 },
+  '25-26-2': { appeals: 72, onLeave: 0 },
+}
+/** what the school called the exercise: renamed for the fifth of them */
+const RENAMED: readonly Term[] = ['25-26-1', '25-26-2']
+
+export const TERM_PLANS: readonly TermPlan[] = (Object.keys(LIVED) as Term[]).map((term) => {
+  const { code, material, opens } = CALENDAR.of(term)
+  const exercise = RENAMED.includes(term) ? '综合素质考核' : '综合素质测评'
+  return {
+    term,
+    name: `${code} 软件学院 ${CALENDAR.cohort} 级本科生${exercise}`,
+    material,
+    day: opens,
+    ...LIVED[term],
+  }
+})
 
 /** what the batch's name calls the term's exercise */
 export const exerciseOf = (plan: TermPlan) =>

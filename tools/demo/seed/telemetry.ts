@@ -1,4 +1,5 @@
 import type { Pool } from 'pg'
+import { DEMO_TENANT } from '../accounts.ts'
 
 // Sign-ins, written after the story is placed.
 //
@@ -21,7 +22,9 @@ const AGENTS = [
 export const writeSignIns = async (pool: Pool): Promise<number> => {
   const provider = (
     await pool.query<{ id: string; tenant_id: string }>(
-      `select id, tenant_id from auth_providers where code = 'local'`,
+      `select p.id, p.tenant_id from auth_providers p join tenants t on t.id = p.tenant_id
+        where p.code = 'local' and t.slug = $1`,
+      [DEMO_TENANT],
     )
   ).rows[0]!
   // every first act of a person on a day, whatever the act was
@@ -43,7 +46,7 @@ export const writeSignIns = async (pool: Pool): Promise<number> => {
       select f.user_id, f.at,
              ('x' || substr(md5(f.user_id::text), 1, 8))::bit(32)::int::bigint as seed
         from firsts f
-        join users u on u.id = f.user_id
+        join users u on u.id = f.user_id and u.tenant_id = $1
         join user_types t on t.id = u.user_type_id and t.is_system = false
     ),
     placed as (

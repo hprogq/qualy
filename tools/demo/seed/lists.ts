@@ -35,12 +35,18 @@ export const filledTemplate = async (
     columns.flatMap(({ kind, key, column }) => (kind === 'evidence' ? [[key, column]] : [])),
   )
   const determined = columns.flatMap(({ kind, column }) => (kind === 'recognition' ? [column] : []))
-  if (spec.scoring.kind === 'formula')
-    for (const { fromField } of Object.values(spec.scoring.recognitions)) {
-      if (fromField !== undefined && own.has(fromField)) continue
-      const column = determined.shift()
-      if (fromField !== undefined && column !== undefined) own.set(fromField, column)
-    }
+  const { scoring } = spec
+  const filledFrom =
+    scoring.kind === 'formula'
+      ? Object.values(scoring.recognitions).map(({ fromField }) => fromField)
+      : scoring.kind === 'table'
+        ? scoring.axes.map(({ key }) => key)
+        : []
+  for (const fromField of filledFrom) {
+    if (fromField !== undefined && own.has(fromField)) continue
+    const column = determined.shift()
+    if (fromField !== undefined && column !== undefined) own.set(fromField, column)
+  }
   const last = sheet.getRow(1).cellCount
   for (const { student, values } of rows) {
     const row = sheet.addRow([student.number, student.name])

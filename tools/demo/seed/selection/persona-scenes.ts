@@ -1,3 +1,4 @@
+import { cohortYear } from '../../calendar.ts'
 import { Effect } from 'effect'
 import { SCRIPTED_ASKS } from '../asks.ts'
 import { addMinutes, principalOf } from '../context.ts'
@@ -49,7 +50,10 @@ export const playPersona = (setting: SelectionSetting, acts: Acts) => {
     ['transcript', {}, PAPERS['transcript']!.flawed],
     [
       'cet4',
-      { 'report-no': `2024${random.int(10000000000, 99999999999)}`, score: report.score },
+      {
+        'report-no': `${cohortYear(2024)}${random.int(10000000000, 99999999999)}`,
+        score: report.score,
+      },
       report.asset,
     ],
   ] as const
@@ -167,7 +171,10 @@ export const playPersona = (setting: SelectionSetting, acts: Acts) => {
   )
   scene(ago(10, '21:00'), () =>
     reviseAs(one('research-b'), '已按登记证书改正成果名称与登记号', {
-      payload: { title: '校园服务数据可视化平台 V1.0', source: '登记号 2025SR000000' },
+      payload: {
+        title: '校园服务数据可视化平台 V1.0',
+        source: `登记号 ${cohortYear(2025)}SR000000`,
+      },
     }),
   )
   scene(ago(9, '10:00'), () => passStep(one('research-b')))

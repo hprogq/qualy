@@ -13,6 +13,7 @@
 
 import { Effect } from 'effect'
 import { sql } from 'kysely'
+import { Pool } from 'pg'
 import { Assessment } from '@qualy/plugin-assessment/testkit'
 import { runSql } from '@qualy/plugin-database/testkit'
 import { demoUrl } from './target.ts'
@@ -26,6 +27,7 @@ import {
   personaStandings,
 } from './situations.ts'
 import { TERM_PLANS } from './seed/term/plan.ts'
+import { checkFeatures } from './features.ts'
 import { checkDemoCoverage } from './coverage.ts'
 import { productRootFor } from '@qualy/assembly'
 import { compileMessages } from '@qualy/message-build'
@@ -63,7 +65,9 @@ await runOverDemo(
     }
     const as = principalOf(lead.tenant_id, lead.id)
     const batches = (
-      (yield* runSql(sql`select id, name, status from assessment_batches order by created_at`)) as {
+      (yield* runSql(
+        sql`select id, name, status from assessment_batches where tenant_id = ${lead.tenant_id} order by created_at`,
+      )) as {
         rows: { id: string; name: string; status: string }[]
       }
     ).rows
@@ -251,6 +255,29 @@ await runOverDemo(
     if (missing.length > 0) {
       console.log(
         `\nmissing:\n  ${missing.map((one) => `${one.account}: ${one.label}`).join('\n  ')}`,
+      )
+      process.exitCode = 1
+    }
+    console.log('\neverything there is an example of:')
+    const pool = new Pool({ connectionString: url, max: 2 })
+    const nothing = yield* Effect.promise(() =>
+      checkFeatures(
+        pool,
+        {
+          admin: accounts.presenters.admin.email,
+          retired: accounts.retired.email,
+          student: accounts.presenters.student.email,
+          'class-lead': accounts.presenters.classLead.email,
+          counsellor: accounts.presenters.counsellor.email,
+          lead: accounts.presenters.lead.email,
+        },
+        false,
+      ),
+    )
+    yield* Effect.promise(() => pool.end())
+    if (nothing.length > 0) {
+      console.log(
+        `\nnothing to show for:\n  ${nothing.map(({ who, what }) => `${who}: ${what}`).join('\n  ')}`,
       )
       process.exitCode = 1
     }

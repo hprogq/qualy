@@ -1,6 +1,7 @@
 // The proof pictures of the demonstration, as the HTML they are drawn from.
-// tools/demo/render-assets.ts turns each into tools/demo/assets/<name>.jpg,
-// and the rendered files are what gets committed and uploaded.
+// tools/demo/render-assets.ts turns each into a file. The ones without a date
+// are the same every time, and are committed under tools/demo/assets; the ones
+// with one (`DATED`) are drawn for the day the demonstration is made.
 //
 // A claim needs something attached, and real certificates carry real names,
 // numbers and seals. These are drawn from HTML instead: a certificate, a
@@ -11,7 +12,15 @@
 // filed in, or before it, would contradict the claim it backs. A picture one
 // episode or scene cites alone is dated to fit that one claim.
 
+import { CALENDAR, daysFrom, HELD_LAST_SEMESTER, inCharacters, SERVED_ON } from './calendar.ts'
 import { SECONDARY_ACTIVITIES, type SecondaryActivity } from './seed/secondary-activities.ts'
+
+// the days that are written on them (calendar.ts): papers signed for the
+// selection, service of the first semester and of the fifth
+const SIGNED = daysFrom(CALENDAR.today, -20)
+const FIRST_SERVICE = daysFrom(CALENDAR.first.material.start, 78)
+const LATER_SERVICE = daysFrom(CALENDAR.of('25-26-1').material.start, 47)
+const yearOf = (index: number) => `${CALENDAR.cohort + index}-${CALENDAR.cohort + index + 1}`
 
 const seal = (text: string) => `
 <svg class="seal" viewBox="0 0 200 200" width="150" height="150">
@@ -108,7 +117,7 @@ const form = (
      <p style="margin-top:26px;font-size:21px;text-indent:0">${statement}</p>
      <div class="sign">${signatures
        .map(({ who, signed }) => `${who}：${signed ? scrawl : '________'}`)
-       .join('<br/>')}<br/>二〇二六年九月</div></div>`,
+       .join('<br/>')}<br/>${inCharacters(SIGNED)}</div></div>`,
     '#fff',
   )
 
@@ -126,10 +135,10 @@ const transcript = (stamped: boolean) =>
   page(
     `<div class="plain"><div class="bar"></div><h2>学生成绩单（前三学年，节选）</h2>
      <table><tr><th>学年</th><th>课程</th><th>学分</th><th>成绩</th></tr>
-     <tr><td>2023-2024</td><td>高等数学</td><td>5</td><td>91</td></tr>
-     <tr><td>2023-2024</td><td>程序设计基础</td><td>4</td><td>95</td></tr>
-     <tr><td>2024-2025</td><td>数据结构</td><td>4</td><td>93</td></tr>
-     <tr><td>2025-2026</td><td>操作系统</td><td>4</td><td>89</td></tr></table>
+     <tr><td>${yearOf(0)}</td><td>高等数学</td><td>5</td><td>91</td></tr>
+     <tr><td>${yearOf(0)}</td><td>程序设计基础</td><td>4</td><td>95</td></tr>
+     <tr><td>${yearOf(1)}</td><td>数据结构</td><td>4</td><td>93</td></tr>
+     <tr><td>${yearOf(2)}</td><td>操作系统</td><td>4</td><td>89</td></tr></table>
      <p style="margin-top:26px;font-size:19px;color:#555;text-indent:0">教务处盖章后有效，本页为演示用截图。</p>
      ${stamped ? seal('大连外国语大学教务处') : ''}</div>`,
     '#fff',
@@ -200,21 +209,21 @@ export const PICTURES: Readonly<Record<string, string>> = {
   'live-service-hours': table(
     '志愿服务平台时长记录',
     ['服务项目', '服务日期', '时段', '累计时长'],
-    [['图书馆志愿服务', '2026-05-17', '09:00–12:00 / 14:00–17:00', '6 小时']],
+    [['图书馆志愿服务', SERVED_ON, '09:00–12:00 / 14:00–17:00', '6 小时']],
     '服务地点：大连外国语大学图书馆。平台已记录签到与签退，本页为服务时长记录。',
   ),
   'live-service-confirmation': certificate(
     '志愿服务证明',
-    '兹证明该同学于 2026-05-17 参加图书馆志愿服务，累计服务 6 小时，全程按时签到与签退，特此证明。',
+    `兹证明该同学于 ${SERVED_ON} 参加图书馆志愿服务，累计服务 6 小时，全程按时签到与签退，特此证明。`,
     '大连外国语大学图书馆',
-    '2026-05-18',
+    daysFrom(SERVED_ON, 1),
     '#f4f7fd',
   ),
   'live-service-duty': certificate(
     '服务鉴定意见',
-    '该同学于 2026-05-17 参加图书馆志愿服务，累计服务 6 小时。具体职责包括：协助图书分类与归架，引导读者使用自助借还设备，整理阅览区并维护现场秩序。以上服务内容经现场负责人核实，履职认真，予以确认。',
+    `该同学于 ${SERVED_ON} 参加图书馆志愿服务，累计服务 6 小时。具体职责包括：协助图书分类与归架，引导读者使用自助借还设备，整理阅览区并维护现场秩序。以上服务内容经现场负责人核实，履职认真，予以确认。`,
     '大连外国语大学图书馆',
-    '2026-05-19',
+    daysFrom(SERVED_ON, 2),
     '#f4f7fd',
   ),
   'campus-1': certificate(
@@ -233,19 +242,19 @@ export const PICTURES: Readonly<Record<string, string>> = {
     '校园文化活动参与名单（节选）',
     ['序号', '学院', '班级', '参与形式'],
     [
-      ['1', '软件学院', '软件2023级', '工作人员'],
-      ['2', '软件学院', '软件2023级', '观众（全天）'],
-      ['3', '软件学院', '软件2023级', '志愿者'],
-      ['4', '软件学院', '软件2023级', '观众'],
+      ['1', '软件学院', `软件${CALENDAR.cohort}级`, '工作人员'],
+      ['2', '软件学院', `软件${CALENDAR.cohort}级`, '观众（全天）'],
+      ['3', '软件学院', `软件${CALENDAR.cohort}级`, '志愿者'],
+      ['4', '软件学院', `软件${CALENDAR.cohort}级`, '观众'],
     ],
     '名单由活动主办单位公示，本页为演示用截图。',
   ),
   // 24-25-1: an award from the term before, on a certificate issued in this one
   'campus-4': certificate(
     '荣誉证书',
-    '该同学在二〇二四年五月举办的心理情景剧微电影大赛中荣获<b>三等奖</b>，特发此证。',
+    `该同学在${inCharacters(HELD_LAST_SEMESTER)}举办的心理情景剧微电影大赛中荣获<b>三等奖</b>，特发此证。`,
     '大连外国语大学学生工作处',
-    '二〇二四年十月',
+    inCharacters(daysFrom(CALENDAR.of('24-25-1').material.start, 40)),
     '#fdf2f2',
   ),
   'competition-1': certificate(
@@ -367,7 +376,7 @@ export const PICTURES: Readonly<Record<string, string>> = {
     '获奖通知',
     '本届竞赛初赛由各市承办赛区组织，赛区获奖名单报省组委会统一审核公布，赛区获奖按<b>省级</b>认定。',
     '省大学生竞赛组织委员会',
-    '二〇二六年七月',
+    inCharacters(daysFrom(CALENDAR.today, -60)),
     '#f4f7fd',
   ),
   'roster-1': table(
@@ -434,7 +443,7 @@ export const PICTURES: Readonly<Record<string, string>> = {
     '考核意见',
     '经班级评议与班主任审核，该生思想政治表现良好，遵守校纪校规，同意推荐。',
     '大连外国语大学软件学院',
-    '班主任（签字）　二〇二六年九月',
+    `班主任（签字）　${inCharacters(SIGNED)}`,
     '#f3f8f3',
   ),
   'transcript-1': transcript(true),
@@ -482,7 +491,7 @@ export const PICTURES: Readonly<Record<string, string>> = {
     '获奖证书',
     '该参赛队在省级大学生学科竞赛滨海赛区选拔赛中荣获<b>赛区二等奖</b>。',
     '滨海赛区竞赛组织委员会',
-    '二〇二六年五月',
+    inCharacters(daysFrom(CALENDAR.today, -120)),
   ),
   'competition-6': glared(
     '获奖证书',
@@ -509,8 +518,8 @@ export const PICTURES: Readonly<Record<string, string>> = {
     '志愿服务时长记录（示例）',
     ['服务项目', '服务时间', '时长（小时）', '状态'],
     [
-      ['新生报到迎新志愿服务', '2023-09-02', '6', '已认证'],
-      ['社区养老院助老服务', '2023-11-18', '4', '已认证'],
+      ['开学报到志愿服务', daysFrom(FIRST_SERVICE, -77), '6', '已认证'],
+      ['社区养老院助老服务', FIRST_SERVICE, '4', '已认证'],
     ],
     '数据截取自志愿服务平台，本页为演示用截图。',
   ),
@@ -518,23 +527,45 @@ export const PICTURES: Readonly<Record<string, string>> = {
     '志愿服务时长记录（示例）',
     ['服务项目', '服务时间', '时长（小时）', '状态'],
     [
-      ['图书馆志愿服务', '2025-10-18', '3', '已认证'],
-      ['城市马拉松志愿者', '2025-11-09', '12', '已认证'],
+      ['图书馆志愿服务', LATER_SERVICE, '3', '已认证'],
+      ['城市马拉松志愿者', daysFrom(LATER_SERVICE, 22), '12', '已认证'],
     ],
     '数据截取自志愿服务平台，本页为演示用截图。',
   ),
   'service-1': certificate(
     '志愿服务证明',
-    '该同学于二〇二三年十一月十八日参加社区养老院助老服务，服务时长 4 小时，工作认真负责。',
+    `该同学于${inCharacters(FIRST_SERVICE, true)}参加社区养老院助老服务，服务时长 4 小时，工作认真负责。`,
     '滨海市社区养老服务中心',
-    '二〇二三年十二月',
+    inCharacters(daysFrom(FIRST_SERVICE, 20)),
     '#f4f7fd',
   ),
   'service-2': certificate(
     '志愿服务证明',
-    '该同学于二〇二五年十月十八日参加图书馆志愿服务，服务时长 3 小时，表现良好。',
+    `该同学于${inCharacters(LATER_SERVICE, true)}参加图书馆志愿服务，服务时长 3 小时，表现良好。`,
     '大连外国语大学图书馆',
-    '二〇二五年十月',
+    inCharacters(daysFrom(LATER_SERVICE, 5)),
     '#f4f7fd',
   ),
 }
+
+/** the pictures that say when: the same picture of another day is another picture */
+export const DATED: readonly string[] = [
+  'live-service-hours',
+  'live-service-confirmation',
+  'live-service-duty',
+  'campus-3',
+  'campus-4',
+  'application-1',
+  'application-2',
+  'conduct-1',
+  'conduct-2',
+  'signature-1',
+  'transcript-1',
+  'transcript-2',
+  'notice-2',
+  'competition-5',
+  'hours-1',
+  'hours-2',
+  'service-1',
+  'service-2',
+]

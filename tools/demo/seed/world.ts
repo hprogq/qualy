@@ -1,3 +1,4 @@
+import { CALENDAR, cohortYear } from '../calendar.ts'
 import { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import { Org } from '@qualy/plugin-org/server'
@@ -146,7 +147,7 @@ const classKeyOf = (cohort: string, no: number) => `${cohort}-${no}`
 
 /** a class the way the school writes it: 软件2023级5班（软工） */
 export const classNameOf = (cohort: string, no: number, major: MajorKey) =>
-  `软件${cohort}级${no}班（${MAJORS.find((m) => m.key === major)!.short}）`
+  `软件${cohortYear(cohort)}级${no}班（${MAJORS.find((m) => m.key === major)!.short}）`
 
 export const buildWorld = (input: {
   tenantId: string
@@ -218,7 +219,7 @@ export const buildWorld = (input: {
     const academicOffice = yield* node(root, '部门', '教务处', 30)
     const college = yield* node(campuses.lushun, '学院', '软件学院', 10)
     const collegeOffice = yield* node(college, '部门', '教务办公室', 90)
-    const grade = yield* node(college, '年级', '2023级')
+    const grade = yield* node(college, '年级', `${CALENDAR.cohort}级`)
     const majors = new Map<MajorKey, string>()
     for (const [index, major] of MAJORS.entries()) {
       majors.set(major.key, yield* node(grade, '专业', major.name, index))
@@ -297,7 +298,7 @@ export const buildWorld = (input: {
       for (let seat = 1; seat <= unit.size; seat++) {
         planned.push({
           name: nextName(),
-          number: `23099${String(no).padStart(2, '0')}${String(seat).padStart(2, '0')}`,
+          number: `${String(CALENDAR.cohort).slice(2)}099${String(no).padStart(2, '0')}${String(seat).padStart(2, '0')}`,
           classKey: classKeyOf('2023', no),
           major,
           activity: random.next() ** 1.6,
@@ -323,9 +324,9 @@ export const buildWorld = (input: {
     }
     const personaNumbers = new Set([privateIdentity.student, privateIdentity.classLead])
     const staffPlanned = [
-      { name: nextName(), number: 'T2019031', placement: grade },
-      { name: nextName(), number: 'T2021017', placement: grade },
-      { name: nextName(), number: 'T2016004', placement: college },
+      { name: nextName(), number: `T${cohortYear(2019)}031`, placement: grade },
+      { name: nextName(), number: `T${cohortYear(2021)}017`, placement: grade },
+      { name: nextName(), number: `T${cohortYear(2016)}004`, placement: college },
     ]
     const created = yield* story.step(
       transaction(
@@ -503,6 +504,33 @@ export const buildWorld = (input: {
       '学院',
     )
 
+    // keeping the college's regulations and lists, and naming who reviews:
+    // roles of their own for the same reason as sharing formulas
+    const librarian = yield* role(
+      'assessment-library',
+      '章程与字典维护',
+      ['assessment.charter.manage'],
+      faculty,
+      '学院',
+    )
+    const appointer = yield* role(
+      'reviewer-appointment',
+      '审核人任命',
+      ['iam.grant.read', 'iam.grant.manage'],
+      faculty,
+      '学院',
+    )
+    // whoever holds it may give these roles and no other
+    yield* story.step(
+      access.roles.setGrantableRoles(
+        tenantId,
+        appointer,
+        [classLead, majorLead],
+        (yield* access.roles.get(tenantId, appointer, admin)).role.version,
+        admin,
+      ),
+    )
+
     const grants = new Map<string, string>()
     const grant = (
       userId: string,
@@ -558,6 +586,8 @@ export const buildWorld = (input: {
     yield* grant(staffIds[2]!, manager, college, 'subtree')
     yield* grant(staffIds[2]!, inspector, college, 'subtree')
     yield* grant(staffIds[2]!, formulaSharer, college, 'subtree')
+    yield* grant(staffIds[2]!, librarian, college, 'subtree')
+    yield* grant(staffIds[2]!, appointer, college, 'subtree')
     yield* grant(admin.userId, inspector, college, 'subtree')
     grants.set(
       `${staffIds[2]!}:${ruleKeeper}`,
@@ -602,7 +632,7 @@ export const buildWorld = (input: {
     )
 
     const secondaryCollege = yield* node(campuses.lushun, '学院', '英语学院', 20)
-    const secondaryGrade = yield* node(secondaryCollege, '年级', '2023级')
+    const secondaryGrade = yield* node(secondaryCollege, '年级', `${CALENDAR.cohort}级`)
     const secondaryOfficeNode = yield* node(secondaryCollege, '部门', '教务办公室', 90)
     const secondaryMajors = new Map<SecondaryMajorKey, string>()
     for (const [index, major] of SECONDARY_MAJORS.entries()) {
@@ -630,7 +660,7 @@ export const buildWorld = (input: {
     const secondaryPlanned = SECONDARY_CLASSES.flatMap((unit) =>
       Array.from({ length: unit.size }, (_, seat) => ({
         name: nextName(),
-        number: `23998${String(unit.no).padStart(2, '0')}${String(seat + 1).padStart(2, '0')}`,
+        number: `${String(CALENDAR.cohort).slice(2)}998${String(unit.no).padStart(2, '0')}${String(seat + 1).padStart(2, '0')}`,
         classKey: unit.key,
         major: unit.major,
         activity: random.next() ** 1.6,
@@ -662,8 +692,8 @@ export const buildWorld = (input: {
       id: secondaryCreated[index]!.id,
     }))
     const secondaryStaffPlanned = [
-      { name: nextName(), number: 'T2022035', placement: secondaryGrade },
-      { name: nextName(), number: 'T2018012', placement: secondaryCollege },
+      { name: nextName(), number: `T${cohortYear(2022)}035`, placement: secondaryGrade },
+      { name: nextName(), number: `T${cohortYear(2018)}012`, placement: secondaryCollege },
     ]
     const secondaryStaffCreated = yield* story.step(
       transaction(

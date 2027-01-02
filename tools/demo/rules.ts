@@ -28,6 +28,7 @@ import {
   RESEARCH_ROLES,
   VOCATIONAL_CERTIFICATES,
 } from './catalog.ts'
+import { RESEARCH_POINTS } from './formulas.ts'
 import type { TERMS } from './compile.ts'
 
 export type Term = (typeof TERMS)[number]
@@ -111,6 +112,7 @@ export type FieldSpec =
     }
 
 export type ScoringSpec =
+  | TableSpec
   /** one score per claim, fixed by the administrator */
   | { readonly kind: 'fixed'; readonly value: string }
   | {
@@ -128,6 +130,18 @@ export type ScoringSpec =
         Record<string, { readonly label: string; readonly fromField?: string }>
       >
     }
+
+/** a table as the rules print one: what its rows are, what its columns are, and the points */
+export interface TableSpec {
+  readonly kind: 'table'
+  readonly axes: readonly {
+    /** the filed choice each reads, which a reviewer confirms or corrects */
+    readonly key: string
+    readonly title: string
+    readonly options: readonly { readonly value: string; readonly label: string }[]
+  }[]
+  readonly amounts: readonly (readonly string[])[]
+}
 
 export interface ItemSpec {
   readonly key: string
@@ -584,6 +598,44 @@ const research: ItemSpec = {
   aggregator: 'sum',
 }
 
+/** how a table writes an option a formula calls `paper_core` */
+const hyphened = (value: string) => value.replaceAll('_', '-')
+/** what is filed on a question scored by a table, in the table's spelling of its options */
+export const filedOn = (
+  { scoring }: ItemSpec,
+  payload: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> =>
+  scoring.kind !== 'table'
+    ? payload
+    : {
+        ...payload,
+        ...Object.fromEntries(
+          scoring.axes.flatMap(({ key }) =>
+            typeof payload[key] === 'string' ? [[key, hyphened(payload[key])]] : [],
+          ),
+        ),
+      }
+
+const TABLED_KINDS = choicesOf(RESEARCH_KINDS).map(({ value, label }) => ({
+  value: hyphened(value),
+  label,
+}))
+/** the same points as a table of two conditions, which needs nobody to read a program */
+const researchByTable: ItemSpec = {
+  ...research,
+  fields: research.fields.map((field) =>
+    field.key === 'kind' && field.type === 'choice' ? { ...field, options: TABLED_KINDS } : field,
+  ),
+  scoring: {
+    kind: 'table',
+    axes: [
+      { key: 'kind', title: '认定类别', options: TABLED_KINDS },
+      { key: 'role', title: '认定身份', options: choicesOf(RESEARCH_ROLES) },
+    ],
+    amounts: RESEARCH_KINDS.map(({ value }) => RESEARCH_POINTS[value]!),
+  },
+}
+
 // --- 文体表现 ----------------------------------------------------------------
 
 const sportsBase: ItemSpec = {
@@ -597,6 +649,13 @@ const sportsBase: ItemSpec = {
   aggregator: 'sum',
 }
 
+const CADRE_TIERS = [
+  { value: 'president', label: '学生组织主席团成员、分团委副书记' },
+  { value: 'officer', label: '学生组织部长、年级长、团支书、班长' },
+  { value: 'deputy', label: '学生组织副部长、学习委员' },
+  { value: 'member', label: '学生组织部员、其他班委' },
+]
+
 const cadre: ItemSpec = {
   key: 'cadre',
   title: '学生干部',
@@ -605,25 +664,13 @@ const cadre: ItemSpec = {
   maxEntries: 3,
   fields: [
     { key: 'post', type: 'text', label: '职务', required: true, maxLength: 40 },
-    {
-      key: 'tier',
-      type: 'choice',
-      label: '职务等级',
-      required: true,
-      options: [
-        { value: 'president', label: '学生组织主席团成员、分团委副书记' },
-        { value: 'officer', label: '学生组织部长、年级长、团支书、班长' },
-        { value: 'deputy', label: '学生组织副部长、学习委员' },
-        { value: 'member', label: '学生组织部员、其他班委' },
-      ],
-    },
+    { key: 'tier', type: 'choice', label: '职务等级', required: true, options: CADRE_TIERS },
   ],
+  // one condition, one column of points
   scoring: {
-    kind: 'formula',
-    formula: 'cadre',
-    version: 1,
-    constants: {},
-    recognitions: { tier: { label: '职务等级', fromField: 'tier' } },
+    kind: 'table',
+    axes: [{ key: 'tier', title: '职务等级', options: CADRE_TIERS }],
+    amounts: [['3'], ['2'], ['1.5'], ['1']],
   },
   aggregator: 'max',
   description: '身兼多职者按最高职务计分',
@@ -796,7 +843,7 @@ export const itemsOf = (term: Term): readonly ItemSpec[] => {
     failing,
     competition(first ? 1 : 2),
     last ? language : vocational,
-    research,
+    last || term === '25-26-1' ? researchByTable : research,
     sportsBase,
     cadre,
     sport,

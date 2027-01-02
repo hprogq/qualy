@@ -1,3 +1,4 @@
+import { cohortYear } from '../../calendar.ts'
 import { Effect } from 'effect'
 import { UserProvisioning } from '@qualy/auth-contract/provisioning'
 import { transaction } from '@qualy/plugin-database/server'
@@ -53,7 +54,7 @@ export const appointReviewers = ({ world, story, t, ago }: SelectionBase) =>
           t,
           (['cs', 'se', 'ne', 'is'] as const).map((major, index) => ({
             displayName: world.nextName(),
-            businessNo: `T20${18 + index}0${index + 5}`,
+            businessNo: `T${cohortYear(2018 + index)}0${index + 5}`,
             userTypeId: world.userTypes.faculty,
             primaryOrgNodeId: world.grade,
           })),

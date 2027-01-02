@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
+import { filedOn } from '../../rules.ts'
 import { answerAsk, type Ask, requestAsk } from '../asks.ts'
 import type { Claim } from '../claims.ts'
 import { addMinutes } from '../context.ts'
@@ -48,7 +49,7 @@ export const makeFiling = (
         {
           itemId: item.id,
           participantId: participants.get(student.id)!,
-          payload: { ...claim.payload, proof: [proof] },
+          payload: { ...filedOn(item.spec, claim.payload), proof: [proof] },
         },
         me,
       )
@@ -140,7 +141,7 @@ export const makeFiling = (
         t,
         entry.entryId,
         {
-          payload: { ...entry.payload, proof: [...entry.attachments] },
+          payload: { ...filedOn(item.spec, entry.payload), proof: [...entry.attachments] },
           note: options.note ?? '已核对材料，请重新审核',
         },
         me,

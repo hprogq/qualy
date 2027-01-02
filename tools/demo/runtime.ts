@@ -8,6 +8,7 @@ import { Assembled, BootHookFailed } from '@qualy/api-kit/assembled'
 import { sql } from 'kysely'
 import { runSql } from '@qualy/plugin-database/testkit'
 import { describeTarget } from './target.ts'
+import { keepPlans } from './keep-plans.ts'
 import { BOOT_HOOKS } from './boot-hooks.ts'
 
 // The product's own service graph, pointed at the demo database.
@@ -96,6 +97,7 @@ export const runOverDemo = async <A>(
   url: string,
   program: Effect.Effect<A, unknown, never>,
 ): Promise<A> => {
+  keepPlans()
   process.env.DATABASE_URL = url
   // a key Resend will refuse: whatever a service does while seeding, no
   // message leaves this machine

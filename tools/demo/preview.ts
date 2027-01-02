@@ -14,7 +14,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { assertPresenterAccounts, demoAccountsFrom } from './accounts.ts'
+import { assertPresenterAccounts, DEMO_TENANT, demoAccountsFrom } from './accounts.ts'
 
 const accounts = demoAccountsFrom(process.env)
 const CONTAINER = 'qualy-postgres-demo'
@@ -101,7 +101,7 @@ const found = execFileSync(
     ...expectedEmails.flatMap((email, index) => ['-v', `email${index}=${email}`]),
   ],
   {
-    input: `select t.slug, u.email from users u join tenants t on t.id = u.tenant_id where u.deleted_at is null and u.email = any(array[${expectedEmails.map((_, index) => `:'email${index}'`).join(', ')}]);\n`,
+    input: `select t.slug, u.email from users u join tenants t on t.id = u.tenant_id where t.slug = '${DEMO_TENANT}' and u.deleted_at is null and u.email = any(array[${expectedEmails.map((_, index) => `:'email${index}'`).join(', ')}]);\n`,
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'inherit'],
   },
@@ -114,7 +114,6 @@ assertPresenterAccounts(
   accounts,
   found.map(([, email]) => email),
 )
-// an older baseline has its tenant under another name
 const [slug] = found[0]!
 
 // Sign in privately with the credentials used to generate the baseline.

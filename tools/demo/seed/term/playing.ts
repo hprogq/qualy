@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { HELD_LAST_SEMESTER, typedMonth } from '../../calendar.ts'
 import { sql } from 'kysely'
 import { runSql } from '@qualy/plugin-database/testkit'
 import { SCRIPTED_APPEALS, type ScriptedAppeal } from '../../catalog.ts'
@@ -16,6 +17,9 @@ import type { makeRerouting } from './rerouting.ts'
 import type { Filed, TermSetting } from './setting.ts'
 
 // The term of the student a visitor signs in as, written out (episodes.ts).
+
+/** when the contest of the certificate issued a semester late was held */
+const HELD_BEFORE = typedMonth(HELD_LAST_SEMESTER)
 
 export const playEpisodes = (
   term: TermSetting,
@@ -239,7 +243,7 @@ export const playEpisodes = (
           '20:00',
           rejectNow(
             '相关时间不在有效范围内',
-            '证书写明活动在 2024 年 5 月举办，不在本学期材料范围内',
+            `证书写明活动在 ${HELD_BEFORE} 举办，不在本学期材料范围内`,
           ),
         )
         on(9, '11:10', appeal('issuedThisTerm'))
@@ -249,7 +253,7 @@ export const playEpisodes = (
             {
               kind: 'reject',
               reason: '相关时间不在有效范围内',
-              comment: '经复核，该活动于 2024 年 5 月举办，属上一学期，维持原决定',
+              comment: `经复核，该活动于 ${HELD_BEFORE} 举办，属上一学期，维持原决定`,
             },
             5 * 60,
           ),

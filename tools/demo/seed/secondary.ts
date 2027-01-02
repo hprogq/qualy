@@ -8,26 +8,21 @@ import type { World } from './world.ts'
 import { awake, cst, principalOf, type Story } from './context.ts'
 import { publishFormula } from './formulas.ts'
 import { scoringConfigOf } from './items.ts'
-import { itemsOf } from '../rules.ts'
+import { CALENDAR, daysFrom } from '../calendar.ts'
+import { itemsOf, type Term } from '../rules.ts'
 import { stageProof } from './files.ts'
 import { answerAsk, requestAsk } from './asks.ts'
 import { FILING, APPEAL } from './stages.ts'
 import { randomStream } from './random-stream.ts'
 import { drawSecondaryActivities, SECONDARY_ACTIVITIES } from './secondary-activities.ts'
 
+const batchOf = (term: Term, day: string, active: boolean) => {
+  const { code, material } = CALENDAR.of(term)
+  return { name: `${code} 英语学院本科生综合素质考核`, day, active, material }
+}
 export const SECONDARY_BATCHES = [
-  {
-    name: '2025-2026-1 英语学院本科生综合素质考核',
-    day: '2026-03-16',
-    active: false,
-    material: { start: '2025-09-01', end: '2026-03-01' },
-  },
-  {
-    name: '2025-2026-2 英语学院本科生综合素质考核',
-    day: '2026-09-02',
-    active: true,
-    material: { start: '2026-03-01', end: '2026-09-01' },
-  },
+  batchOf('25-26-1', daysFrom(CALENDAR.of('25-26-1').opens, 1), false),
+  batchOf('25-26-2', daysFrom(CALENDAR.last.opens, 1), true),
 ] as const
 
 /** A second college with its own staff and records, never borrowing the main college's authority. */
@@ -38,7 +33,7 @@ export const runSecondaryCollege = (world: World, story: Story) =>
     const school = world.secondary
     const as = principalOf(t, school.staff.manager.id)
     const counsellor = principalOf(t, school.staff.counsellor.id)
-    story.set(cst('2026-03-02T10:00:00'))
+    story.set(cst(`${daysFrom(SECONDARY_BATCHES[0].day, -14)}T10:00:00`))
     const identity = yield* publishFormula(t, 'identity', as, story)
     const versions = new Map([['identity', identity.versionIds]])
     const academic = itemsOf('25-26-2').find((item) => item.key === 'academic-base')!

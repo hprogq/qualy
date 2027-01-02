@@ -1,3 +1,4 @@
+import { CALENDAR, cohortYear } from '../calendar.ts'
 import library from '../library.json' with { type: 'json' }
 import {
   ARTICLE_KINDS,
@@ -196,7 +197,7 @@ export const claimsOf = (
         ? `登记号 DEMO-SR-${random.int(10000, 99999)}`
         : kind.value.startsWith('project')
           ? '大学生创新创业训练计划'
-          : `《计算机应用示例》${random.int(2024, 2026)} 年第 ${random.int(1, 12)} 期`
+          : `《计算机应用示例》${random.int(cohortYear(2024), Number(CALENDAR.today.slice(0, 4)))} 年第 ${random.int(1, 12)} 期`
     return {
       item: 'research',
       payload: { title, kind: kind.value, role: random.weighted(RESEARCH_ROLES).value, source },

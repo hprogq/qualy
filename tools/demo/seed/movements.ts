@@ -1,3 +1,4 @@
+import { cohortYear } from '../calendar.ts'
 import { Effect } from 'effect'
 import { Org } from '@qualy/plugin-org/server'
 import { Iam } from '@qualy/plugin-auth/server'
@@ -62,7 +63,7 @@ const join = (world: World, cohort: string, major: MajorKey, random: Random, sto
     let seat = 60
     let number = ''
     do {
-      number = `${cohort.slice(2)}099${String(unit.no).padStart(2, '0')}${String(seat++)}`
+      number = `${String(cohortYear(cohort)).slice(2)}099${String(unit.no).padStart(2, '0')}${String(seat++)}`
     } while (taken.has(number))
     const created = yield* story.step(
       transaction(
@@ -174,7 +175,7 @@ const cohortClass = (world: World, cohort: string, major: MajorKey, no: number, 
     const grade = yield* story.step(
       org.createNode(
         world.tenantId,
-        { parentId: world.college, orgTypeId: world.types.grade, name: `${cohort}级` },
+        { parentId: world.college, orgTypeId: world.types.grade, name: `${cohortYear(cohort)}级` },
         world.admin,
       ),
     )
