@@ -57,22 +57,20 @@ export const tenantBySlug = (slug: string, hold = false) =>
       Effect.map((row) => (row === undefined ? undefined : toTenant(row))),
     )
 
-/** how many others go by this name, which nothing forbids */
-export const namesakes = (name: string, exceptId?: string) =>
+/** whoever goes by this name already, in whatever letters: a visitor knows one from another by it */
+export const tenantByName = (name: string, exceptId?: string) =>
   db
     .query((k) =>
       k
         .selectFrom('Tenant')
         .select('slug')
-        .where('name', '=', name)
+        .where((eb) =>
+          eb(eb.fn<string>('lower', ['name']), '=', eb.fn<string>('lower', [eb.val(name)])),
+        )
         .$if(exceptId !== undefined, (q) => q.where('id', '<>', exceptId!))
-        .orderBy('slug')
-        .execute(),
+        .executeTakeFirst(),
     )
-    .pipe(
-      Effect.orDie,
-      Effect.map((rows) => rows.map(({ slug }) => slug)),
-    )
+    .pipe(Effect.orDie)
 
 export const insertTenant = (input: {
   slug: string

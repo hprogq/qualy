@@ -28,7 +28,7 @@ const one = <Row>(statement: ReturnType<typeof sql<Row>>) =>
 /** a tenant that is on, with somebody who can be signed in */
 const tenantWithPerson = Effect.fn('tenantWithPerson')(function* (slug: string) {
   const tenant = (yield* one(
-    sql<{ id: string }>`insert into tenants (slug, name) values (${slug}, 'One') returning id`,
+    sql<{ id: string }>`insert into tenants (slug, name) values (${slug}, ${slug}) returning id`,
   )).id
   const orgType = (yield* one(
     sql<{ id: string }>`

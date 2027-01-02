@@ -152,6 +152,10 @@ describe.runIf(postgresAvailable)('the tenants of a deployment', () => {
       [await create('arts', '--colour', 'red'), "Unknown option '--colour'"],
       [await qualy('create', 'arts', '--name', 'X'), 'needs --name and --admin-email'],
       [
+        await qualy('create', 'arts', '--name', ' 法学院 ', '--admin-email', 'x@x.example'),
+        'law goes by the name 法学院 already',
+      ],
+      [
         await qualy('create', 'arts', '--name', 'X', '--admin-email', 'nobody'),
         'not an email address',
       ],
@@ -184,11 +188,14 @@ describe.runIf(postgresAvailable)('the tenants of a deployment', () => {
 
   it('changes what it is told to and says what was before, in the trail without the amounts', async () => {
     await qualy('create', 'arts', '--name', '艺术学院', '--admin-email', 'dean@law.example')
+    // the name of another is not to be had
+    const same = await qualy('set', 'law', '--name', '艺术学院')
+    expect(same.said).toContain('arts goes by the name 艺术学院 already')
     const changed = await qualy(
       'set',
       'law',
       '--name',
-      '艺术学院',
+      '法学与政治学院',
       '--slug',
       'graduate-law',
       '--ai=50,000',
@@ -198,19 +205,18 @@ describe.runIf(postgresAvailable)('the tenants of a deployment', () => {
       '2999-12-31',
       '--hidden',
     )
-    expect(changed.said).toMatch(/name +法学院 -> 艺术学院/)
+    expect(changed.said).toMatch(/name +法学院 -> 法学与政治学院/)
     expect(changed.said).toMatch(/slug +law -> graduate-law/)
     expect(changed.said).toMatch(/expires +never -> 2999-12-31 23:59/)
     expect(changed.said).toMatch(/listed +listed -> hidden/)
     expect(changed.said).toMatch(/--ai +40,000 credits \(the usual\) -> 50,000 credits/)
     expect(changed.said).toMatch(/--storage +20 GB -> 64 GB \(the usual\)/)
-    expect(changed.said).toContain('note: arts goes by the same name')
     expect(changed.said).toContain('everybody signs in once more')
     // the root goes on bearing the tenant's name
     const units = await rows(
       sql`select n.name from org_nodes n join tenants t on t.id = n.tenant_id where t.slug = 'graduate-law'`,
     )
-    expect(units).toEqual([{ name: '艺术学院' }])
+    expect(units).toEqual([{ name: '法学与政治学院' }])
     expect((await qualy('set', 'graduate-law', '--hidden')).said).toContain('like that already')
     expect((await qualy('set', 'graduate-law', '--slug', 'arts')).said).toContain(
       'arts is the address of 艺术学院 already',
@@ -244,7 +250,9 @@ describe.runIf(postgresAvailable)('the tenants of a deployment', () => {
     expect(await use('graduate-law')).toBe('12,500 of 50,000 credits in 30 days (25%), given to it')
     expect(await use('arts')).toBe('12,500 of 40,000 credits in 30 days (31%)')
     const listed = (await qualy('list')).said
-    expect(listed).toMatch(/graduate-law +艺术学院 +open, hidden +0 +12,500 \/ 50,000 credits/)
+    expect(listed).toMatch(
+      /graduate-law +法学与政治学院 +open, hidden +0 +12,500 \/ 50,000 credits/,
+    )
     expect(listed).toContain('2 in all, 1 open. Together: People 0; AI 25,000 of 90,000 credits')
     expect((await qualy('reset', 'graduate-law', '--ai')).code).toBe(0)
     expect(await use('graduate-law')).toBe('0 of 50,000 credits in 30 days (0%), given to it')

@@ -83,9 +83,6 @@ const invited = ({ email, link, mailed }: Invitation, asked: boolean) =>
     ...(asked && !mailed ? ['the mail could not be sent; hand over the link instead'] : []),
   )
 
-const sameName = (slugs: readonly string[]) =>
-  slugs.length === 0 ? [] : [`note: ${slugs.join(', ')} goes by the same name`]
-
 // --- what there is ---
 
 export const listing = command(
@@ -222,7 +219,6 @@ export const creating = command(
     })
     yield* say(
       `${slug} is made: ${made.tenant.name}`,
-      ...sameName(made.namesakes),
       ...(now ? [] : [`nobody can sign in yet; look at it with: qualy tenant show ${slug}`]),
       ...(now ? [] : [`and open it with: qualy tenant enable ${slug}`]),
     )
@@ -314,7 +310,7 @@ export const setting = command(
     if (Object.keys(values).length === 0) return yield* usageError('set what?', usage)
     if (values.listed && values.hidden)
       return yield* usageError('--listed or --hidden, not both', usage)
-    const { tenant, changes, signedOut, namesakes } = yield* change(yield* runOf('set'), slug, {
+    const { tenant, changes, signedOut } = yield* change(yield* runOf('set'), slug, {
       name: values.name,
       slug: values.slug,
       expiresAt: yield* expiryFrom(values.expires, usage),
@@ -322,10 +318,7 @@ export const setting = command(
       limits: yield* limitsFrom(limits.meters, values, usage),
     })
     if (changes.length === 0) return yield* say(`${slug} is like that already`)
-    yield* say(
-      ...inColumns(changes.map(({ what, from, to }) => [what, `${from} -> ${to}`])),
-      ...sameName(namesakes),
-    )
+    yield* say(...inColumns(changes.map(({ what, from, to }) => [what, `${from} -> ${to}`])))
     if (tenant.slug !== slug)
       yield* say(
         `everybody signs in once more at the new address (${signedOut} session(s) ended); sign-in through another server has to be told of it there`,

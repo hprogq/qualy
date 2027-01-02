@@ -40,8 +40,8 @@ import {
   countOperations,
   deleteTenant,
   insertTenant,
+  tenantByName,
   tenantBySlug,
-  namesakes,
   operationsPage,
   recordOperation,
   updateTenant,
@@ -110,6 +110,12 @@ const goodName = (name: string) =>
   name.trim() === '' || name.trim().length > 255
     ? refuse('a tenant needs a name, of 255 letters at most')
     : Effect.succeed(name.trim())
+
+/** a visitor chooses by the name, so no two go by one */
+const freeName = (name: string, exceptId?: string) =>
+  Effect.flatMap(tenantByName(name, exceptId), (found) =>
+    found === undefined ? Effect.void : refuse(`${found.slug} goes by the name ${name} already`),
+  )
 
 const held = (slug: string) =>
   Effect.flatMap(tenantBySlug(slug, true), (found) =>
@@ -286,6 +292,7 @@ export const create = Effect.fn('Tenancy.create')(function* (run: Run, input: Ne
   const adminName = yield* goodName(input.adminName)
   const taken = yield* tenantBySlug(slug)
   if (taken !== undefined) return yield* refuse(`${slug} is the address of ${taken.name} already`)
+  yield* freeName(name)
   const org = yield* OrgProvisioning
   const accounts = yield* SystemAccounts
   const roles = yield* RoleProvisioning
@@ -317,7 +324,7 @@ export const create = Effect.fn('Tenancy.create')(function* (run: Run, input: Ne
       return made
     }),
   )
-  return { tenant, namesakes: yield* namesakes(name, tenant.id) }
+  return { tenant }
 })
 
 /** a link for the first password where nobody set one yet, and a mail with one where it is asked for */
@@ -430,6 +437,7 @@ export const change = Effect.fn('Tenancy.change')(function* (run: Run, slug: str
       const trail: AuditChange[] = []
       let signedOut = 0
       if (is.name !== was.name) {
+        yield* freeName(is.name, was.id)
         changes.push({ what: 'name', from: was.name, to: is.name })
         trail.push({ field: 'name', from: was.name, to: is.name })
         yield* org.renameRoot(was.id, was.name, is.name)
@@ -464,7 +472,6 @@ export const change = Effect.fn('Tenancy.change')(function* (run: Run, slug: str
         tenant: is,
         changes,
         signedOut,
-        namesakes: is.name === was.name ? [] : yield* namesakes(is.name, is.id),
       }
     }),
   )

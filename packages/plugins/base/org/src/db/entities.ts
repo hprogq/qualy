@@ -21,7 +21,8 @@ export const Tenant = defineEntity({
   properties: {
     id: p.uuid().primary().defaultRaw('uuidv7()'),
     slug: p.string().length(63).unique('tenants_slug_key'),
-    name: p.string().length(255),
+    // what a visitor chooses by, so no two are called the same
+    name: p.string().length(255).unique('tenants_name_key'),
     logoUrl: p.string().length(2048).nullable(),
     // enabled=false or a past expiresAt blocks new logins and invalidates
     // existing sessions; expiresAt null means no expiry

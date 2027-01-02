@@ -94,7 +94,7 @@ describe.runIf(postgresAvailable)('a question asked twice in one request', () =>
     }
   }
   const seeded = (slug: string) =>
-    run(`insert into tenants (slug, name, enabled) values ('${slug}', 'one', true)`)
+    run(`insert into tenants (slug, name, enabled) values ('${slug}', '${slug}', true)`)
 
   it('answers the second from the first, in rows of its own', async () => {
     const { value, reads } = await asked(
@@ -107,7 +107,7 @@ describe.runIf(postgresAvailable)('a question asked twice in one request', () =>
         return { first, second, third: yield* named('twice'), other: yield* named('nobody') }
       }),
     )
-    expect(value.second).toEqual([{ slug: 'twice', name: 'one' }])
+    expect(value.second).toEqual([{ slug: 'twice', name: 'twice' }])
     expect(value.third).toEqual(value.second)
     expect(value.other).toEqual([])
     expect(reads).toBe(2)
