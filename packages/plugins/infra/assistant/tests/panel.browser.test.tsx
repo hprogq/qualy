@@ -552,7 +552,7 @@ describe('docked assistant', () => {
     )
   })
 
-  it('opens a conversation at what was said last, and takes nobody to what is written after it', async () => {
+  it('opens a conversation at its end and goes along with it, until the reader turns back', async () => {
     const lines = (from: number, many: number) =>
       Array.from({ length: many }, (_, i) => wrote(`第 ${String(from + i)} 段说明`))
     const entries = [said('先说说规定'), ...lines(1, 30), said('再说说例外'), ...lines(31, 30)]
@@ -560,34 +560,53 @@ describe('docked assistant', () => {
     await show(of)
     await resume(of)
     const thread = page.getByTestId('assistant-thread').element()
-    const from = (text: string) =>
-      page.getByText(text, { exact: true }).element().getBoundingClientRect().top -
-      thread.getBoundingClientRect().top
-    await expect.element(page.getByText('第 60 段说明')).toBeInTheDocument()
-    // the reader's own last words stand at the head, and the answer under them
-    await vi.waitFor(() => expect(from('再说说例外')).toBeGreaterThan(0))
-    expect(from('再说说例外')).toBeLessThan(60)
+    const seen = (text: string) => {
+      const box = page.getByText(text, { exact: true }).element().getBoundingClientRect()
+      const frame = thread.getBoundingClientRect()
+      return box.top >= frame.top && box.bottom <= frame.bottom
+    }
+    const inView = async (text: string) => {
+      await expect.element(page.getByText(text, { exact: true })).toBeInTheDocument()
+      await vi.waitFor(() => expect(seen(text)).toBe(true), { timeout: 3000 })
+    }
     const latest = page.getByTestId('assistant-latest')
-    await expect.element(latest).toHaveAttribute('data-going', 'true')
-    // more is written at the foot; the view stays where it is
-    const before = thread.scrollTop
-    of.go({ entries: [...entries, wrote('写到一半')] })
-    await expect.element(page.getByText('写到一半')).toBeInTheDocument()
-    expect(thread.scrollTop).toBe(before)
-    // whoever goes to the end is kept there, until they turn away from it
-    await latest.click()
-    await vi.waitFor(() => expect(from('写到一半')).toBeLessThan(thread.clientHeight))
+    await inView('第 60 段说明')
     await expect.element(latest).not.toBeInTheDocument()
-    of.go({ entries: [...entries, wrote('写到一半'), ...lines(61, 10)] })
-    await expect.element(page.getByText('第 70 段说明')).toBeInTheDocument()
-    await vi.waitFor(() => expect(from('第 70 段说明')).toBeLessThan(thread.clientHeight))
-    thread.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, bubbles: true }))
+    of.go({ entries: [...entries, ...lines(61, 10)] })
+    await inView('第 70 段说明')
+
+    // turned back, by whatever hand: left there, and told that it goes on
     thread.scrollTop -= 300
+    await expect.element(latest).toHaveAttribute('data-going', 'true')
     const turned = thread.scrollTop
-    of.go({ entries: [...entries, wrote('写到一半'), ...lines(61, 20)], turn: turn('completed') })
+    of.go({ entries: [...entries, ...lines(61, 20)] })
     await expect.element(page.getByText('第 80 段说明')).toBeInTheDocument()
     expect(thread.scrollTop).toBe(turned)
+    // come to the end again by themselves: taken along again
+    thread.scrollTop = thread.scrollHeight
+    await expect.element(latest).not.toBeInTheDocument()
+    of.go({ entries: [...entries, ...lines(61, 30)] })
+    await inView('第 90 段说明')
+
+    // the first small step back counts at once
+    thread.dispatchEvent(new WheelEvent('wheel', { deltaY: -20, bubbles: true }))
+    const step = thread.scrollTop
+    of.go({ entries: [...entries, ...lines(61, 40)] })
+    await expect.element(page.getByText('第 100 段说明')).toBeInTheDocument()
+    expect(thread.scrollTop).toBe(step)
+    await latest.click()
+    await inView('第 100 段说明')
+    of.go({ entries: [...entries, ...lines(61, 50)] })
+    await inView('第 110 段说明')
+
+    // nobody is carried away from words they have marked
+    document.getSelection()!.selectAllChildren(page.getByText('第 109 段说明').element())
+    const marked = thread.scrollTop
+    of.go({ entries: [...entries, ...lines(61, 60)], turn: turn('completed') })
+    await expect.element(page.getByText('第 120 段说明')).toBeInTheDocument()
+    expect(thread.scrollTop).toBe(marked)
     await expect.element(latest).not.toHaveAttribute('data-going')
+    document.getSelection()!.removeAllRanges()
   })
 
   it('offers what is worth doing now under what was done, and sends it when it is pressed', async () => {

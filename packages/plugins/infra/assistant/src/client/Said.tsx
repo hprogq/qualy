@@ -17,7 +17,6 @@ const FOLDED = 153
 const s = stylex.create({
   me: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 },
   // where a conversation opens, before any script has run (Thread)
-  last: { scrollSnapAlign: 'start' },
   on: {
     display: 'flex',
     maxWidth: '88%',
@@ -214,14 +213,12 @@ export function Sent({
   text,
   files,
   on = [],
-  last = false,
   onFile,
 }: {
   text: string
   files: readonly Along[]
   on?: readonly { readonly icon: string; readonly name: string }[]
   /** nothing was said after it */
-  last?: boolean
   /** saves one of them; none while the message is on its way */
   onFile?: (index: number) => void
 }) {
@@ -234,7 +231,7 @@ export function Sent({
     if (el) tell(el.scrollHeight > FOLDED + 40)
   }, [text])
   return (
-    <div data-said="" {...stylex.props(s.me, last && s.last)}>
+    <div data-said="" {...stylex.props(s.me)}>
       {on.map(({ icon, name }, at) => (
         <span key={at} {...stylex.props(s.on)}>
           <NamedIcon name={icon} className={stylex.props(s.onIcon).className} />
@@ -325,10 +322,8 @@ export function Sent({
 
 export function Asked({
   pairs,
-  last = false,
 }: {
   pairs: readonly { readonly question: string; readonly answer: string }[]
-  last?: boolean
 }) {
   return (
     <div
@@ -336,7 +331,7 @@ export function Asked({
       data-testid="assistant-asked"
       role="group"
       aria-label={m.asked()}
-      {...stylex.props(s.asked, last && s.last)}
+      {...stylex.props(s.asked)}
     >
       {pairs.map((p, at) => (
         <div key={at} {...stylex.props(s.pair)}>

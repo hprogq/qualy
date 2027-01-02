@@ -352,7 +352,7 @@ describe('a turn on its way', () => {
     expect(page.getByTestId('assistant-step').elements()).toHaveLength(7)
   })
 
-  it('stands what was sent at the head, and leaves the view where it is while it is answered', async () => {
+  it('stands what was sent at the head, and goes along with the answer once it reaches the foot', async () => {
     const lines = Array.from({ length: 30 }, (_, i) => wrote(`第 ${String(i + 1)} 段说明`))
     const before = [said('先说说规定'), ...lines]
     const of = talk({ entries: before, turn: turn('completed') })
@@ -375,16 +375,21 @@ describe('a turn on its way', () => {
       timeout: 3000,
     })
     const from = thread.element().scrollTop
+    /** how much of what is written stands under the foot */
+    const under = () =>
+      thread.element().querySelector('[data-said]')!.parentElement!.getBoundingClientRect().bottom -
+      box(thread).bottom
     const long = '例外有很多。'.repeat(160)
     of.go({ turn: turn('running', { writing: long }) })
-    await expect
-      .element(page.getByTestId('assistant-latest'), { timeout: 5000 })
-      .toHaveAttribute('data-going', 'true')
-    expect(thread.element().scrollTop).toBe(from)
+    await vi.waitFor(() => expect(thread.element().scrollTop).toBeGreaterThan(from + 200), {
+      timeout: 5000,
+    })
+    expect(under()).toBeLessThan(40)
+    await expect.element(page.getByTestId('assistant-latest')).not.toBeInTheDocument()
     of.go({ entries: [...before, said('再说说例外'), wrote(long)], turn: turn('completed') })
     // the same words, whole: they are not written a second time
     await expect.element(page.getByTestId('assistant-writing')).not.toBeInTheDocument()
-    expect(thread.element().scrollTop).toBe(from)
+    await vi.waitFor(() => expect(under()).toBeLessThan(40))
   })
 })
 

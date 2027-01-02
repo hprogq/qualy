@@ -92,7 +92,6 @@ export function Timeline({
   onFile: (message: string, index: number) => void
 }) {
   const blocks = blocksOf(entries)
-  const last = blocks.findLast(({ kind }) => kind === 'user' || kind === 'answers')
   return blocks.map((block, at) => {
     const comes = isFresh(block.id) && shared.sharp
     switch (block.kind) {
@@ -103,7 +102,6 @@ export function Timeline({
             text={block.text}
             files={block.files}
             on={block.on}
-            last={block === last}
             onFile={(index) => onFile(block.id, index)}
           />
         )
@@ -118,7 +116,7 @@ export function Timeline({
           />
         )
       case 'answers':
-        return <Asked key={block.id} pairs={block.pairs} last={block === last} />
+        return <Asked key={block.id} pairs={block.pairs} />
       case 'steps':
         return (
           <StepList

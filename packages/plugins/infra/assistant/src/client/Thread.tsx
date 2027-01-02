@@ -45,8 +45,8 @@ import { waitingIn } from './use-thread.ts'
 /** how far under the head of the panel the reader's own words come to stand */
 const UNDER_HEAD = 8
 
-// a conversation a server drew opens at what was said last, before any script
-// has run: for a moment it can rest nowhere else (components/rail/list.ts)
+// a conversation a server drew opens at its end, before any script has run:
+// for a moment it can rest nowhere else (components/rail/list.ts)
 const begins = stylex.keyframes({
   from: { scrollSnapType: 'y mandatory' },
   to: { scrollSnapType: 'y mandatory' },
@@ -81,7 +81,7 @@ const s = stylex.create({
     gap: { default: 14, [breakpoints.phone]: 15 },
     paddingBlock: { default: '8px 20px', [breakpoints.phone]: '10px 20px' },
   },
-  room: { flexShrink: 0 },
+  room: { flexShrink: 0, scrollSnapAlign: 'end' },
   // one that is there at once is not announced
   bones: {
     display: 'grid',
@@ -236,13 +236,18 @@ function useOutOfSight(frame: RefObject<HTMLElement | null>, waiting: string) {
   return out
 }
 
+/** how near the end counts as at it */
+const NEAR = 36
+/** how long what was sent may take to come to the head */
+const ARRIVES_MS = 700
+
 /**
- * Keeps to what the reader is at.
+ * Keeps the end of the conversation in view.
  *
- * A model writes ten times faster than anybody reads, so the view does not run
- * after it. What was sent comes to stand at the head, what is answered grows
- * under it, and the view stays where it is; whether there is more below is
- * said. Somebody who goes to the end is kept there until they turn away from it.
+ * What was sent comes to stand at the head, and what is answered grows under
+ * it; once it reaches the foot the view goes along. Somebody who turns back is
+ * left where they are, until they come to the end again or send something. And
+ * whoever presses or selects something in it is not carried away from it.
  */
 function usePlace({
   id,
@@ -263,9 +268,14 @@ function usePlace({
   const said = useRef<HTMLDivElement>(null)
   const room = useRef<HTMLDivElement>(null)
   const [under, tell] = useState(false)
-  const follows = useRef(false)
+  const follows = useRef(true)
+  /** something in it was pressed, and may open under the hand */
+  const touched = useRef(false)
   /** something was sent from here, and what stands under it has the room to grow in */
   const holds = useRef(false)
+  /** the view is on its way to what was sent, until then */
+  const arrives = useRef(0)
+  const top = useRef(0)
 
   const look = useCallback(() => {
     const [view, words, free] = [roll.current, said.current, room.current]
@@ -278,34 +288,52 @@ function usePlace({
         : 0
     const given = `${String(Math.max(0, Math.round(wants)))}px`
     if (free.style.height !== given) free.style.height = given
-    const end = words.offsetTop + words.offsetHeight - view.clientHeight
-    if (follows.current && view.scrollTop < end) view.scrollTop = end
-    tell(end - view.scrollTop > 36)
-  }, [])
-  const toLast = useCallback((behavior: ScrollBehavior) => {
-    const [view, words] = [roll.current, said.current]
-    const last = words && [...words.querySelectorAll<HTMLElement>('[data-said]')].at(-1)
-    if (!view || !last) return
-    view.scrollTo({ top: last.offsetTop - view.offsetTop - UNDER_HEAD, behavior })
+    const end = words.offsetTop + words.offsetHeight - view.offsetTop - view.clientHeight
+    const marked = document.getSelection()
+    const reads =
+      touched.current || (marked?.isCollapsed === false && words.contains(marked.anchorNode))
+    const along = follows.current && !reads && performance.now() >= arrives.current
+    if (along && view.scrollTop < end) {
+      view.scrollTop = end
+      top.current = view.scrollTop
+    }
+    tell(end - view.scrollTop > NEAR)
   }, [])
 
-  // another conversation, or the panel come up again: at what was said last
+  // another conversation, or the panel come up again: at the end of it
   useLayoutEffect(() => {
     holds.current = false
-    follows.current = false
+    follows.current = true
+    touched.current = false
+    arrives.current = 0
     look()
-    toLast('instant')
-    look()
-  }, [id, open, ready, look, toLast])
+  }, [id, open, ready, look])
+  // an answer that begins is gone along with by whoever was at the end before
+  useLayoutEffect(() => {
+    if (!going) return
+    touched.current = false
+  }, [going])
   const before = useRef(sent)
   useLayoutEffect(() => {
     if (before.current === sent) return
     before.current = sent
+    const view = roll.current
+    const last = [...(said.current?.querySelectorAll<HTMLElement>('[data-said]') ?? [])].at(-1)
+    if (!view || !last) return
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     holds.current = true
-    follows.current = false
+    follows.current = true
+    touched.current = false
+    arrives.current = performance.now() + (still ? 0 : ARRIVES_MS)
     look()
-    toLast(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
-  }, [sent, look, toLast])
+    view.scrollTo({
+      top: last.offsetTop - view.offsetTop - UNDER_HEAD,
+      behavior: still ? 'instant' : 'smooth',
+    })
+    // what was written meanwhile may have gone past the foot
+    const later = setTimeout(look, ARRIVES_MS)
+    return () => clearTimeout(later)
+  }, [sent, look])
   useLayoutEffect(look)
   useEffect(() => {
     const [view, words] = [roll.current, said.current]
@@ -313,18 +341,35 @@ function usePlace({
     const sizes = new ResizeObserver(look)
     sizes.observe(view)
     sizes.observe(words)
-    const turns = (event: Event) => {
-      if (event instanceof WheelEvent && event.deltaY > 0) return
-      follows.current = false
+    const scrolled = () => {
+      const [from, to] = [top.current, view.scrollTop]
+      top.current = to
+      // what got shorter moves the view up as well, and leaves it at the end
+      const ends = to >= view.scrollHeight - view.clientHeight - 1
+      if (to < from && !ends) follows.current = false
+      look()
+      const end = words.offsetTop + words.offsetHeight - view.offsetTop - view.clientHeight
+      if (to > from && end - to <= NEAR) {
+        follows.current = true
+        touched.current = false
+      }
     }
-    view.addEventListener('scroll', look, { passive: true })
+    // said at once: the first step of a turn back is a small one
+    const turns = (event: WheelEvent) => {
+      if (event.deltaY < 0) follows.current = false
+    }
+    const presses = ({ target }: PointerEvent) => {
+      if (target instanceof Element && target.closest('button, a, [role="button"]'))
+        touched.current = true
+    }
+    view.addEventListener('scroll', scrolled, { passive: true })
     view.addEventListener('wheel', turns, { passive: true })
-    view.addEventListener('touchmove', turns, { passive: true })
+    words.addEventListener('pointerdown', presses, { passive: true })
     return () => {
       sizes.disconnect()
-      view.removeEventListener('scroll', look)
+      view.removeEventListener('scroll', scrolled)
       view.removeEventListener('wheel', turns)
-      view.removeEventListener('touchmove', turns)
+      words.removeEventListener('pointerdown', presses)
     }
   }, [look])
   return {
@@ -335,11 +380,14 @@ function usePlace({
     toEnd: () => {
       const [view, words] = [roll.current, said.current]
       if (!view || !words) return
-      follows.current = going
+      follows.current = true
+      touched.current = false
+      arrives.current = performance.now() + ARRIVES_MS
       view.scrollTo({
-        top: words.offsetTop + words.offsetHeight - view.clientHeight,
+        top: words.offsetTop + words.offsetHeight - view.offsetTop - view.clientHeight,
         behavior: 'smooth',
       })
+      setTimeout(look, ARRIVES_MS)
     },
   }
 }
