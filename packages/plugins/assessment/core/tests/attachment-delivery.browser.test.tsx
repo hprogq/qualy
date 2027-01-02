@@ -161,15 +161,21 @@ describe('attachment delivery in the browser', () => {
 
   it('opens the original even if the native thumbnail request failed', async () => {
     await mount('image/png')
-    await page.getByRole('button', { name: NAME }).click()
-    await expect.poll(() => document.querySelector('.PhotoView-Portal')).not.toBeNull()
-    await expect
-      .poll(() =>
-        [...document.querySelectorAll<HTMLImageElement>('.PhotoView-Portal img')].some((img) =>
-          img.getAttribute('src')?.includes('purpose=original'),
-        ),
-      )
-      .toBe(true)
+    // nothing answers here, so the picture is gone again in a moment: what is
+    // asked is whether it was there, however late anybody looks
+    const shown = new Set<string>()
+    const look = () => {
+      for (const img of document.querySelectorAll('.PhotoView-Portal img'))
+        shown.add(img.getAttribute('src') ?? '')
+    }
+    const watch = new MutationObserver(look)
+    watch.observe(document.body, { subtree: true, childList: true, attributeFilter: ['src'] })
+    try {
+      await page.getByRole('button', { name: NAME }).click()
+      await expect.poll(() => [...shown].some((src) => src.includes('purpose=original'))).toBe(true)
+    } finally {
+      watch.disconnect()
+    }
   })
 
   it('builds original and thumbnail URLs from the same document and context', () => {
