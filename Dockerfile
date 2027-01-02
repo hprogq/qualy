@@ -33,7 +33,7 @@
 # the exact node the repository's toolchain pins (mise.toml, CI), by digest:
 # a tag is a name somebody can move, and a release rebuilt from the same
 # commit has to start from the same bytes
-ARG NODE_IMAGE=node:26.15.1-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e
+ARG NODE_IMAGE=node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 
 FROM ${NODE_IMAGE} AS source
 # Node 25 stopped bundling corepack; it comes from npm at a pinned version

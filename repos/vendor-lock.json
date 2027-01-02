@@ -1,10 +1,10 @@
 {
   "sources": {
     "@mikro-orm/core": {
-      "packageVersion": "7.2.15",
-      "tag": "v7.2.15",
-      "commit": "d8b4a8c38db07f0c9183157c33ca7f9d6edbd631",
-      "contentSha256": "9c5fd0f2b631701a02389246833fd0b6e7012a31d4fffbf5eedb56e5debe3c55"
+      "packageVersion": "7.2.16",
+      "tag": "v7.2.16",
+      "commit": "f2a95e1561f0a4494dfe221790c3c5c2a2e32e38",
+      "contentSha256": "4044d9b0bd3cabf4a89653f45aa816bec31d8abb7d01793bbf4b328afe7fd38e"
     },
     "effect": {
       "packageVersion": "4.2.2",
