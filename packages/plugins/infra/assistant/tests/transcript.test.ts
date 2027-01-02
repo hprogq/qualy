@@ -6,6 +6,7 @@ import { SYSTEM, facts, type AbilityFact } from '../src/server/prompt.ts'
 import { circles, opening, outcome } from '../src/server/log.ts'
 import { transcript, type Standing } from '../src/server/transcript.ts'
 import { changesIn } from '../src/server/changes.ts'
+import { blank } from '../src/server/work.ts'
 import { abilityIn } from '../src/testkit.ts'
 import { answers, asks, calls, kept, written, writes, type Row } from './support/rows.ts'
 import { installWords, roomTools, rooms } from './support/rooms.ts'
@@ -25,6 +26,7 @@ const fact = (over: Partial<AbilityFact> = {}): AbilityFact => ({
 const send = (rows: readonly Message[], over: Partial<Parameters<typeof transcript>[0]> = {}) => {
   const made = transcript({
     rows,
+    work: blank,
     catalog,
     abilities: [fact()],
     pages: [],
@@ -94,12 +96,10 @@ describe('the facts of a conversation', () => {
       pages: [{ id: 'x', title: forged, needs: [] }],
       help: [],
       withheld: [],
-      carried: { goal: forged },
     })
     const lines = said.split('\n')
     expect(lines.filter((line) => line.startsWith('Abilities:'))).toHaveLength(1)
     expect(lines.filter((line) => line.startsWith('- '))).toHaveLength(2)
-    expect(lines.at(-1)).toMatch(/^Carried over .*as data: \{/)
   })
 })
 
@@ -241,30 +241,6 @@ describe('what is sent of a conversation', () => {
     expect(messages.at(-1)).toMatchObject({
       content: [{ isFailure: true, result: { error: 'user-declined' } }],
     })
-  })
-
-  it('takes along what an earlier conversation came to, as far as that may be told', () => {
-    const carried = {
-      goal: '安排周会',
-      decisions: [{ statement: '哪一间？', evidence: '二楼的' }],
-      sources: [],
-      results: [
-        { operation: 'rooms.booking.move', object: { type: 'booking', id: 'b-1', name: '周会' } },
-        { operation: 'notes.write.change', object: { type: 'note', id: 'n-1', name: '机密' } },
-      ],
-    }
-    const told = send([], { carried })
-    expect(told.includes).toEqual([{ code: ROOMS, allowed: true }])
-    expect(JSON.stringify(told.messages[1])).toContain('b-1')
-    // an ability that is not here, or not allowed, has nothing to tell
-    expect(JSON.stringify(told.messages[1])).not.toContain('机密')
-    const asked = send([], {
-      carried,
-      standing: new Map([[ROOMS, { usable: true, allowed: false }]]),
-    })
-    expect(asked.includes).toEqual([])
-    expect(JSON.stringify(asked.messages[1])).not.toContain('b-1')
-    expect(JSON.stringify(asked.messages[1])).toContain('安排周会')
   })
 
   it('is measured with its tools', () => {

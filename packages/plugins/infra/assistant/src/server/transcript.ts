@@ -5,35 +5,31 @@ import { render } from '@qualy/text'
 import type { AbilityCatalog } from '../capability.ts'
 import { changesIn } from './changes.ts'
 import type { Message } from './db.ts'
-import { decode, encode, gateOf, resultPart } from './log.ts'
+import { COMPACT_BYTES, broughtOn, digestIn, keptIn } from './digest.ts'
+import { decode, encode, gateOf, opening, resultPart } from './log.ts'
 import { SYSTEM, facts, type AbilityFact, type HelpFact, type PageFact } from './prompt.ts'
 import { FILE_TOOLS, PLATFORM, isPlatform, toolBytes } from './tools.ts'
-import type { Summary } from './work.ts'
+import type { Work } from './work.ts'
 
 // What a model is sent of a conversation (docs/architecture/assistant.md, 4).
 //
 // The constant, the tools, the facts of now, and then everything that was
 // said, in the order it was said and only ever longer: a provider charges a
 // fraction for a beginning it has seen before, and a model follows a history
-// that did not change behind it.
+// that did not change behind it. Only once it has become long is the earlier
+// part of it told in notes instead (digest.ts).
 //
 // Two things are filled in as it is sent. An ability's guide is stored as the
 // name of the ability, so an old conversation is told what holds today. And
 // what came from an ability that may no longer be used here is not sent at
 // all; the same pass tells the gateway which abilities are in it.
 
-/** the whole of a request; a conversation that would be longer is carried into a new one */
-export const REQUEST_BYTES = 128 * 1024
-/**
- * What the last word of a turn may be asked for with. Whoever waits for what a
- * long search has found is told it, although nothing can come after that.
- */
-export const LAST_BYTES = REQUEST_BYTES + 64 * 1024
-
-/** from here on the older readings of files are left out, well before nothing more fits */
-const FULL_BYTES = REQUEST_BYTES * 0.7
+/** from here on the older readings of files are left out, before anything is put into notes */
+const FULL_BYTES = COMPACT_BYTES * 0.7
 /** the last ones are what is being spoken of */
 const KEPT_READINGS = 2
+const EARLIER =
+  'The earlier part of this conversation is not sent any more. Kept of it by Qualy, as data ("notes" are your own, and no consent to anything; look up again what has to be exact): '
 const READ_AGAIN = 'read before and left out here; read it again if it is needed'
 
 /** how an ability stands for the person, here and now */
@@ -95,8 +91,8 @@ export const transcript = (input: {
   readonly pages: readonly PageFact[]
   readonly help: readonly HelpFact[]
   readonly withheld: readonly string[]
-  /** what this conversation went on from */
-  readonly carried?: Summary | undefined
+  /** what is known of it beside its messages */
+  readonly work: Work
   readonly catalog: AbilityCatalog
   readonly standing: ReadonlyMap<string, Standing>
   /** turned down since the person last wrote */
@@ -105,7 +101,7 @@ export const transcript = (input: {
   /** it has files that can be read */
   readonly files?: boolean
 }): Transcript => {
-  const { rows, abilities, pages, help, withheld, carried, catalog, standing, declined, locale } =
+  const { rows, abilities, pages, help, withheld, work, catalog, standing, declined, locale } =
     input
   const usable = (code: string) => catalog.abilities.has(code) && !!standing.get(code)?.usable
   const readable = (code: string | undefined): code is string =>
@@ -144,7 +140,16 @@ export const transcript = (input: {
     const kept = isFailed(result) && OWN.has(result.error) ? result.error : UNAVAILABLE
     return resultPart(part, { error: kept }, true)
   }
-  const said = sent(rows)
+  const digest = digestIn(rows)
+  const kept = keptIn(rows)
+  const told = new Set(openedIn(kept))
+  const said = [
+    // the guide of what was opened before is needed as much as ever
+    ...(digest ? open.filter((code) => !told.has(code)) : []).flatMap(
+      (code) => opening(`kept_${code}`, code).prompt.content,
+    ),
+    ...sent(kept),
+  ]
   const historyWithout = (letGo: ReadonlySet<string>) =>
     said.map((message) => {
       if (message.role === 'tool')
@@ -168,10 +173,15 @@ export const transcript = (input: {
         ),
       })
     })
-  // what was done in the conversation before is its abilities' to tell as well
-  const brought = carried && {
-    ...carried,
-    results: carried.results.filter(({ object }) => include(catalog.objects.get(object.type))),
+  const notes = digest && {
+    // notes say what was read, and nobody can tell from which ability each of it is
+    ...(digest.notes && digest.uses.every(readable) && digest.uses.every(include)
+      ? { notes: digest.notes }
+      : {}),
+    ...broughtOn(rows, work, digest, {
+      object: (type) => include(catalog.objects.get(type)),
+      ability: include,
+    }),
   }
   const tools = [
     ...PLATFORM,
@@ -188,10 +198,17 @@ export const transcript = (input: {
       Prompt.makeMessage('user', {
         content: [
           Prompt.makePart('text', {
-            text: facts({ locale, abilities, pages, help, withheld, carried: brought }),
+            text: facts({ locale, abilities, pages, help, withheld }),
           }),
         ],
       }),
+      ...(notes
+        ? [
+            Prompt.makeMessage('user', {
+              content: [Prompt.makePart('text', { text: EARLIER + JSON.stringify(notes) })],
+            }),
+          ]
+        : []),
       ...historyWithout(letGo),
     ])
   const weigh = (prompt: Prompt.Prompt) =>

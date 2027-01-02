@@ -44,8 +44,8 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
     .handle('listConversations', ({ query }) =>
       asked.pipe(Effect.flatMap(({ service, as }) => service.list(as, query))),
     )
-    .handle('createConversation', ({ payload }) =>
-      asked.pipe(Effect.flatMap(({ service, as }) => service.create(as, payload.carryFrom))),
+    .handle('createConversation', () =>
+      asked.pipe(Effect.flatMap(({ service, as }) => service.create(as))),
     )
     .handle('getConversation', ({ params, query }) =>
       asked.pipe(

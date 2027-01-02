@@ -41,8 +41,3 @@ export class AssistantFileRefused extends Schema.TaggedError<AssistantFileRefuse
   { reason: Schema.Literals(FILE_REFUSALS) },
   { httpApiStatus: 409, identifier: 'AssistantFileRefused' },
 ) {}
-export class ConversationFull extends Schema.TaggedError<ConversationFull>()(
-  'ASSISTANT_CONVERSATION_FULL',
-  {},
-  { httpApiStatus: 409, identifier: 'AssistantConversationFull' },
-) {}

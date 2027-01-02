@@ -16,7 +16,7 @@ import {
   type AssistantReference,
 } from '@qualy/web-runtime'
 import * as m from '#messages'
-import type { AssistantRefused, ConversationFull } from '../errors.ts'
+import type { AssistantRefused } from '../errors.ts'
 import type { Answer, Send } from '../input.ts'
 import type { Here } from '../view.ts'
 import { client } from './api.ts'
@@ -44,7 +44,7 @@ type Sending =
       readonly ability: string | undefined
       readonly page: Send['page']
     }
-type Failure = AssistantRefused | ConversationFull
+type Failure = AssistantRefused
 
 export function TalkProvider({
   phone,
@@ -91,7 +91,6 @@ export function TalkProvider({
         }
       : null
   const about = apart ? null : (proposed ?? here.data?.about ?? null)
-  const [filled, setFull] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const busy = useRef(false)
   const detail = useThread(id)
@@ -129,7 +128,6 @@ export function TalkProvider({
     draft.clear()
     quiz.reset()
     turnTo('talk')
-    setFull(false)
     leave(null)
   }
   // Unsent words are asked about in the panel itself before anything
@@ -208,20 +206,11 @@ export function TalkProvider({
     onError: fail,
     onSettled: refresh,
   })
-  const carry = useApiMutation({
-    mutationFn: (_: void) => api.createConversation({ payload: { carryFrom: id } }),
-    onSuccess: (result) => {
-      select(result.id)
-      setFull(false)
-    },
-    onError: fail,
-    onSettled: refresh,
-  })
   const send = useApiMutation<{ id: string }, Failure, Sending>({
     mutationFn: async (draft: Sending) => {
       let target = id
       if (!target) {
-        target = (await run(api.createConversation({ payload: {} }))).id
+        target = (await run(api.createConversation())).id
         select(target)
       }
       const params = { id: target }
@@ -267,7 +256,6 @@ export function TalkProvider({
       if (draft.answers) quiz.reset()
     },
     onError: (refusal: Failure) => {
-      if (refusal._tag === 'ASSISTANT_CONVERSATION_FULL') return setFull(true)
       // somebody goes on with it in another window: what they said there is
       // read now, and what was sent here is theirs to send again
       if (refusal.reason === 'conflict') return void toast.message(m.movedOn())
@@ -461,8 +449,6 @@ export function TalkProvider({
     },
     permitting: permit.isPending,
     changes,
-    full: filled || broken === 'full',
-    carry: carry.isPending ? undefined : () => carry.mutate(),
     switchTo,
     rename: (input) => rename.mutate(input),
     erase: (gone, done) => erase.mutate(gone, { onSuccess: () => done?.() }),

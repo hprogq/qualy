@@ -100,7 +100,7 @@ const talk = async (
   /** whether what it asks to look at is allowed, or the question left standing */
   allow = true,
 ) => {
-  const { id } = await call('POST', TALKS, {})
+  const { id } = await call('POST', TALKS)
   const at = `${TALKS}/${id}`
   for (const text of questions) {
     const { conversation } = await call('GET', at)

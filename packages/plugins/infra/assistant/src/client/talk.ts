@@ -73,8 +73,6 @@ export interface Talk {
   readonly permit: (decision: 'allow' | 'decline') => void
   readonly permitting: boolean
   readonly changes: ReturnType<typeof useChanges>
-  readonly full: boolean
-  readonly carry: (() => void) | undefined
   /** goes to another conversation, or to a new one */
   readonly switchTo: (id: string) => void
   readonly rename: (input: { id: string; revision: number; title: string }) => void

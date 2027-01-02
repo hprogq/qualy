@@ -303,7 +303,7 @@ export const outcome = (change: ChangeRow) => ({
 })
 
 /** an ability opened before the model asks for it */
-export const opening = (sequence: number, ability: string) => ({
+export const opening = (sequence: number | string, ability: string) => ({
   prompt: exchange(`open_${sequence}`, 'open_ability', { code: ability }, { ability }),
   artifact: { opened: ability },
 })

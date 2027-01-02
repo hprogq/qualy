@@ -37,6 +37,7 @@ import {
   stoppedOf,
 } from './log.ts'
 import { isFiling, isPlatform, type FilingTool } from './tools.ts'
+import { digestOf } from './digest.ts'
 import { Looked, ReadLeaves, Searched } from './files/told.ts'
 import { DECLINED, type Standing } from './transcript.ts'
 import { summaryOf, type Work } from './work.ts'
@@ -397,6 +398,10 @@ export const project = (input: {
       })
       continue
     }
+    if (digestOf(row)) {
+      entries.push({ kind: 'digested', id })
+      continue
+    }
     const stopped = stoppedOf(row)
     if (stopped) {
       entries.push({
@@ -530,10 +535,6 @@ export const project = (input: {
   const all = [...changes.values()]
   const { goal, decisions, sources } = summaryOf(work, begunWith(rows), all)
   const came = [
-    ...(work.carried?.results ?? []).map(({ object, ...result }) => ({
-      ...result,
-      objects: [object],
-    })),
     ...all.map(({ operation, note, ...change }) => ({
       operation,
       note,

@@ -40,7 +40,6 @@ const TOLD: { readonly [code: string]: Broken } & Record<
   LlmRefusedReason | LlmFailureKind,
   Broken
 > = {
-  ASSISTANT_CONVERSATION_FULL: 'full',
   [LAPSED]: 'changed',
   [DISCARDED]: 'changed',
   'tenant-disabled': 'changed',
@@ -61,8 +60,6 @@ const TOLD: { readonly [code: string]: Broken } & Record<
   unreachable: 'failed',
   incomplete: 'failed',
 }
-/** on record for a turn whose model had the last word because there was no room for more */
-export const ROOM: Cut = 'room'
 /** what its reader is told; without a code they stopped it themselves */
 export const brokenBy = (code: string | null): Broken =>
   code === null ? 'stopped' : (TOLD[code] ?? 'failed')

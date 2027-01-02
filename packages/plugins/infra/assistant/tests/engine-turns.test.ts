@@ -173,28 +173,70 @@ describe.runIf(postgresAvailable)('a turn', () => {
     )
   })
 
-  it('tells what it has found once the conversation takes in no more', async () => {
+  // 112 KB each: with the third of them it is time to make notes
+  const pasted = (word: string) => word.repeat(37_500)
+
+  it('goes on in the same conversation however much was said, by notes of the earlier part', async () => {
     const provider = script(
-      calls(...Array.from({ length: 12 }, (_, floor) => search(`${floor} 楼`))),
-      writes('一楼有两间，其余楼层没有。'),
+      writes('好的。'),
+      writes('好的。'),
+      writes('要点：周会在二楼，可坐 10 人。'),
+      writes('看完了。'),
+      calls(search()),
+      writes('二楼有一间。'),
     )
     await run(
       provider,
       Effect.gen(function* () {
-        const { say, read } = yield* begin()
-        const view = yield* say('字'.repeat(37_500), { ability: ROOMS })
-        // the answer stands, and that nothing can come after it is said beside it
-        expect(view.turn).toMatchObject({ status: 'completed', broken: 'full' })
-        expect(view.entries?.at(-1)).toMatchObject({
-          kind: 'text',
-          text: '一楼有两间，其余楼层没有。',
-        })
-        expect(closedBy(provider.requests[1]!)).toContain('as long as it may be')
-        expect(yield* recorded).toEqual({ status: 'completed', why: 'room' })
-        expect(yield* Effect.flip(say('三楼呢？'))).toMatchObject({
-          _tag: 'ASSISTANT_CONVERSATION_FULL',
-        })
-        expect(yield* read).toMatchObject({ turn: { broken: 'full' } })
+        const { say } = yield* begin()
+        yield* say(pasted('甲'), { ability: ROOMS })
+        yield* say(pasted('乙'))
+        const view = yield* say(pasted('丙'))
+        expect(view.turn).toMatchObject({ status: 'completed', broken: null })
+        // the notes are asked for with all of it, and then sent in its place
+        const [, , asked, next] = provider.requests.map((one) => sent(one).said.join('\n'))
+        expect(asked).toContain('甲甲')
+        expect(asked).toContain('go on from the notes you write now')
+        // of the words it began with as much as says what it is for
+        expect(next!.split('甲').length).toBeLessThan(1_100)
+        expect(next).not.toContain('乙乙')
+        expect(next).toContain('丙丙')
+        expect(next).toContain('可坐 10 人')
+        // what its reader has of it is all of it, with a line where the notes begin
+        expect(kindsIn(view)).toEqual(['user', 'text', 'user', 'text', 'user', 'digested', 'text'])
+        // and no more of them are made until there is need again
+        expect((yield* say('二楼呢？')).turn).toMatchObject({ status: 'completed', broken: null })
+        expect(provider.requests).toHaveLength(6)
+        expect(sent(provider.requests[5]!).said.join('\n')).toContain('可坐 10 人')
+      }),
+    )
+  })
+
+  it('goes on without notes where its model writes none, as long as that is possible', async () => {
+    const none = { ...writes(''), usage: { prompt: 10, completion: 0 } }
+    const provider = script(
+      writes('好的。'),
+      writes('好的。'),
+      none,
+      writes('看完了。'),
+      none,
+      writes('也看完了。'),
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say } = yield* begin()
+        for (const word of ['甲', '乙', '丙']) yield* say(pasted(word), { ability: ROOMS })
+        // a little over it all of it is still sent
+        expect(sent(provider.requests[3]!).said.join('\n')).toContain('甲甲')
+        const view = yield* say(pasted('丁'))
+        expect(view.turn).toMatchObject({ status: 'completed', broken: null })
+        const last = sent(provider.requests[5]!).said.join('\n')
+        expect(last).not.toContain('乙乙')
+        expect(last).toContain('丁丁')
+        // what it began with is the platform's to tell
+        expect(last).toContain('甲甲')
+        expect(last.split('甲').length).toBeLessThan(1_100)
       }),
     )
   })

@@ -15,7 +15,7 @@ import {
   type Refused,
   type ToolContext,
 } from '../capability.ts'
-import { ConversationFull, type AssistantRefused } from '../errors.ts'
+import type { AssistantRefused } from '../errors.ts'
 import { makeAlong } from './along.ts'
 import type { Approvals, Worked } from './approvals.ts'
 import {
@@ -37,6 +37,7 @@ import { FEATURE, db, end, latest, noteAbilities, owned, type Conversation } fro
 import { DISCARDED, cutBy, failureCode } from './ending.ts'
 import { runFiling, withPictures, type Filed } from './files/told.ts'
 import type { Reader } from './files/reader.ts'
+import { COMPACT_BYTES, cutAt, type Digest } from './digest.ts'
 import { fileAmong, filed } from './files/kept.ts'
 import { earlierIn } from './earlier.ts'
 import { stepOf } from './entries.ts'
@@ -55,7 +56,7 @@ import {
 } from './log.ts'
 import { cardAddress, nextCard } from './cards.ts'
 import { linksIn } from './links.ts'
-import { CLOSING, NAMING, type Cut } from './prompt.ts'
+import { CLOSING, DIGESTING, NAMING, type Cut } from './prompt.ts'
 import { quoting } from './quotes.ts'
 import { open, type Log } from './store.ts'
 import { titleIn } from './title.ts'
@@ -67,15 +68,7 @@ import {
   platform,
   type FilingTool,
 } from './tools.ts'
-import {
-  ANSWER_FIRST,
-  DECLINED,
-  NOT_OPEN,
-  LAST_BYTES,
-  REQUEST_BYTES,
-  UNAVAILABLE,
-  UNKNOWN,
-} from './transcript.ts'
+import { ANSWER_FIRST, DECLINED, NOT_OPEN, UNAVAILABLE, UNKNOWN } from './transcript.ts'
 import { workOf, type Work } from './work.ts'
 
 // How a turn goes (docs/architecture/assistant.md, 5).
@@ -150,7 +143,6 @@ const FILE_DOING = {
 const CLOSED = {
   steps: 'closedOpen',
   budget: 'closedOpen',
-  room: 'closedFull',
   circles: 'closedStill',
   unusable: 'closedStill',
 } as const satisfies Record<Cut, string>
@@ -490,6 +482,65 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (
     }
   })
 
+  /**
+   * Puts the earlier part of the conversation into notes, and says whether it
+   * did. Without notes a little more still fits, so it is asked again at the
+   * next step; past that the platform's own record has to do.
+   */
+  const digest = Effect.fn('Assistant.digest')(function* (
+    as: Principal,
+    id: string,
+    turnId: string,
+    { prompt, tools, includes, bytes }: Composed,
+    upTo: number,
+  ) {
+    along.look(turnId, text(m.digesting), undefined)
+    const notes = yield* withDb(
+      ask(
+        as,
+        id,
+        turnId,
+        {
+          // as it was sent before, tools and all: a provider has all of it at hand
+          prompt: Prompt.concat(prompt, Prompt.make([{ role: 'user', content: DIGESTING }])),
+          tools,
+          capabilities: includes,
+          maxOutputTokens: 8192,
+        },
+        true,
+      ).pipe(
+        Stream.runCollect,
+        Effect.map((parts) =>
+          parts
+            .flatMap((part) => (part.type === 'text-delta' ? [part.delta] : []))
+            .join('')
+            .trim(),
+        ),
+      ),
+    ).pipe(
+      Effect.tapError((error) =>
+        Effect.logWarning('a long conversation got no notes', { reason: error._tag }),
+      ),
+      Effect.orElseSucceed(() => ''),
+      Effect.ensuring(Effect.sync(() => along.ran(turnId))),
+    )
+    if (!notes && bytes < COMPACT_BYTES * 1.25) return false
+    yield* tx(
+      as,
+      Effect.gen(function* () {
+        const log = yield* open(yield* active(as, id, turnId))
+        const made: Digest = {
+          upTo,
+          notes,
+          uses: includes.flatMap(({ code, allowed }) => (allowed ? [code] : [])),
+        }
+        yield* log.append(turnId, { prompt: silent, artifact: { digest: made } })
+        yield* log.save()
+      }),
+    ).pipe(down(turnId))
+    return true
+  })
+
   const step = Effect.fn('Assistant.step')(
     function* (
       as: Principal,
@@ -498,7 +549,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (
       locale: SupportedLocale,
       named: Effect.Effect<void>,
     ) {
-      const context = yield* tx(
+      const gather = tx(
         as,
         Effect.gen(function* () {
           const row = yield* active(as, id, turnId)
@@ -519,22 +570,24 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (
             locale,
             yield* filed(row, log.rows),
           )
-          const replies = repliesIn(log.rows, turnId)
-          // with nothing found yet there is nothing to be told either
-          const full = composed.bytes > REQUEST_BYTES
-          if (full && replies === 0) return yield* new ConversationFull()
           return {
             ...composed,
             held,
             quoted: quoting(log.rows, catalog),
             zone: zoneIn(log.rows),
             earlier: (ability: string) => earlierIn(log.rows, catalog, ability),
-            replies,
-            full,
+            replies: repliesIn(log.rows, turnId),
+            cut: composed.bytes > COMPACT_BYTES ? cutAt(log.rows) : undefined,
           }
         }),
       )
-      if (context.full) return 'room'
+      let context = yield* gather
+      if (
+        context.held === undefined &&
+        context.cut !== undefined &&
+        (yield* digest(as, id, turnId, context, context.cut))
+      )
+        context = yield* gather
       const response =
         context.held ??
         (yield* withDb(
@@ -734,37 +787,34 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (
           return { ...composed, replies: repliesIn(log.rows, turnId) }
         }),
       )
-      const words =
-        context.bytes > LAST_BYTES
-          ? ''
-          : yield* withDb(
-              ask(
-                as,
-                id,
-                turnId,
-                {
-                  prompt: Prompt.concat(
-                    yield* withPictures(reader, as, context.files, context.prompt),
-                    Prompt.make([{ role: 'user', content: CLOSING[cut] }]),
-                  ),
-                  tools: [],
-                  capabilities: context.includes,
-                  maxOutputTokens: 2048,
-                },
-                true,
-              ).pipe(
-                along.hear(turnId, context.replies, context.includes),
-                Stream.runCollect,
-                Effect.match({
-                  onFailure: () => '',
-                  onSuccess: (parts) =>
-                    parts
-                      .flatMap((part) => (part.type === 'text-delta' ? [part.delta] : []))
-                      .join('')
-                      .trim(),
-                }),
-              ),
-            )
+      const words = yield* withDb(
+        ask(
+          as,
+          id,
+          turnId,
+          {
+            prompt: Prompt.concat(
+              yield* withPictures(reader, as, context.files, context.prompt),
+              Prompt.make([{ role: 'user', content: CLOSING[cut] }]),
+            ),
+            tools: [],
+            capabilities: context.includes,
+            maxOutputTokens: 2048,
+          },
+          true,
+        ).pipe(
+          along.hear(turnId, context.replies, context.includes),
+          Stream.runCollect,
+          Effect.match({
+            onFailure: () => '',
+            onSuccess: (parts) =>
+              parts
+                .flatMap((part) => (part.type === 'text-delta' ? [part.delta] : []))
+                .join('')
+                .trim(),
+          }),
+        ),
+      )
       yield* named
       const said = words || render(text(m[CLOSED[cut]]), { locale })
       yield* tx(

@@ -17,7 +17,6 @@ import {
   MessageCircleQuestionIcon,
 } from 'lucide-react'
 import { downloadText, fileNameOf } from '@qualy/ui/download'
-import { Button } from '@qualy/ui/button'
 import { NamedIcon } from '@qualy/ui/named-icon'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -56,7 +55,6 @@ const rising = stylex.keyframes({
 })
 const spinning = stylex.keyframes({ to: { transform: 'rotate(1turn)' } })
 const showing = stylex.keyframes({ from: { opacity: 0 } })
-const HAIR = `inset 0 0 0 1px ${t.border}`
 const s = stylex.create({
   frame: {
     position: 'relative',
@@ -186,22 +184,10 @@ const s = stylex.create({
   },
   overIcon: { flexShrink: 0, marginBlockStart: 3 },
   overWords: { margin: 0, flexGrow: 1, textWrap: 'var(--q-tidy-wrap)' },
-  halt: {
-    padding: 15,
-    borderRadius: 14,
-    backgroundColor: t.surfaceInset,
-    boxShadow: HAIR,
-  },
-  haltName: { display: 'block', fontWeight: 600 },
-  haltWords: {
-    margin: '2px 0 12px',
-    fontSize: 13.5,
-    color: t.surfaceMutedForeground,
-  },
 })
 
 /** what a turn that was broken off leaves its reader with */
-const BROKEN: Record<Exclude<Broken, 'full'>, () => string> = {
+const BROKEN: Record<Broken, () => string> = {
   stopped: m.brokenStopped,
   changed: m.brokenChanged,
   unavailable: m.brokenUnavailable,
@@ -438,7 +424,7 @@ const NOTHING_YET: Going = { writing: null, current: null }
 
 export function Thread() {
   const talk = useTalk()
-  const { id, thread, outbox, processing, questions, changes, full, open } = talk
+  const { id, thread, outbox, processing, questions, changes, open } = talk
   const api = useApi(client).assistant
   const hydrating = useHydrating()
   const [drawn] = useState(hydrating)
@@ -556,7 +542,7 @@ export function Thread() {
                 </button>
               </div>
             )}
-            {!processing && broken && broken !== 'full' && (
+            {!processing && broken && (
               <Over
                 icon={broken === 'stopped' ? 'stop' : 'bad'}
                 words={BROKEN[broken]()}
@@ -573,15 +559,6 @@ export function Thread() {
                 )}
                 onTake={talk.begin}
               />
-            )}
-            {full && (
-              <div data-testid="assistant-full" {...stylex.props(s.halt)}>
-                <b {...stylex.props(s.haltName)}>{m.full()}</b>
-                <p {...stylex.props(s.haltWords)}>{m.fullHint()}</p>
-                <Button size="sm" disabled={!talk.carry} onClick={talk.carry}>
-                  {m.carry()}
-                </Button>
-              </div>
             )}
           </Results>
         </div>

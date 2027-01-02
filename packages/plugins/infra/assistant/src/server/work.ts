@@ -5,8 +5,8 @@ import type { Conversation } from './db.ts'
 
 // What a conversation is about, kept beside its messages: what was decided,
 // what was brought, what is still being asked. The messages say all of it as
-// well; this is what is shown of them at a glance, and what a new conversation
-// takes along when an old one has become too long.
+// well; this is what is shown of them at a glance, and what a model is still
+// told of the part that is not sent to it any more (digest.ts).
 //
 // What it is for and what was done are not in here: the first message and the
 // changes themselves say that. No model is asked to keep any of it. It would
@@ -49,8 +49,6 @@ export const Work = S.Struct({
   sources: S.Array(Reference),
   /** the questions a turn waits on, by the calls that asked them */
   pending: S.Array(S.Struct({ callId: S.String, question: S.String, options: S.Array(S.String) })),
-  /** what this conversation went on from, as it was then */
-  carried: S.optional(Summary),
 })
 export type Work = typeof Work.Type
 
@@ -67,20 +65,15 @@ export const sourcesWith = (work: Work, added: readonly Reference[]): readonly R
 /** as much of a first message as says what it is about; the rest of it may be a document */
 const GOAL = 1000
 
-/** all of it, with what was brought along; everything that was done, in the order it was */
+/** all of it; everything that was done, in the order it was */
 export const summaryOf = (work: Work, begun: string, changes: readonly ChangeRow[]): Summary => {
-  const { carried } = work
   const words = Array.from(begun.trim())
   return {
-    // one that goes on from another is still for what that one was
-    goal: carried?.goal || words.slice(0, GOAL).join('') + (words.length > GOAL ? '…' : ''),
-    decisions: [...(carried?.decisions ?? []), ...work.decisions],
-    sources: [...(carried?.sources ?? []), ...work.sources],
-    results: [
-      ...(carried?.results ?? []),
-      ...changes.flatMap(({ operation, note, ...change }) =>
-        madeIn(change).map((object) => ({ operation, object, note })),
-      ),
-    ],
+    goal: words.slice(0, GOAL).join('') + (words.length > GOAL ? '…' : ''),
+    decisions: work.decisions,
+    sources: work.sources,
+    results: changes.flatMap(({ operation, note, ...change }) =>
+      madeIn(change).map((object) => ({ operation, object, note })),
+    ),
   }
 }

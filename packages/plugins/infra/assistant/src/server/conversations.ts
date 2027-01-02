@@ -24,7 +24,7 @@ import { UiObjects } from '@qualy/plugin-ui-registry/objects'
 import { render } from '@qualy/text'
 import { Decided } from '../actions.ts'
 import type { AbilityTools, DeclaredAbility } from '../capability.ts'
-import { AssistantFileRefused, ConversationFull, type FileRefusal } from '../errors.ts'
+import { AssistantFileRefused, type FileRefusal } from '../errors.ts'
 import { FILE_BYTES } from '@qualy/plugin-documents/document'
 import type { UploadRefusedReason } from '@qualy/plugin-storage/errors'
 import { AttachmentIds, Rename, type Again, type Answer, type Permit, type Send } from '../input.ts'
@@ -34,7 +34,7 @@ import type { Doing } from './along.ts'
 import { makeApprovals, type Decision, type Settled } from './approvals.ts'
 import { changesIn, type ChangeRow } from './changes.ts'
 import { recover } from './closing.ts'
-import { makeCore } from './core.ts'
+import { makeCore, type Access } from './core.ts'
 import {
   FEATURE,
   db,
@@ -47,14 +47,12 @@ import {
   type Conversation,
   type Message,
 } from './db.ts'
-import { filed } from './files/kept.ts'
 import { makeReader } from './files/reader.ts'
 import { alongOf } from './files/told.ts'
-import { LAPSED, ROOM, brokenBy } from './ending.ts'
+import { LAPSED, brokenBy } from './ending.ts'
 import { project } from './entries.ts'
 import {
   alongPart,
-  begunWith,
   fileIn,
   gateOf,
   opening,
@@ -66,11 +64,11 @@ import {
 import { nextAfter } from './offer.ts'
 import { begin, open } from './store.ts'
 import { shortTitle } from './title.ts'
-import { REQUEST_BYTES, openedIn } from './transcript.ts'
+import { openedIn } from './transcript.ts'
 import { makeTurns, titleSource } from './turns.ts'
 import { whereabouts, type Opened } from './where.ts'
 import type { Brought } from './materials.ts'
-import { blank, sourcesWith, summaryOf, workOf } from './work.ts'
+import { blank, sourcesWith, workOf } from './work.ts'
 
 // The conversations of one person: what they may ask of the assistant, and
 // what they see of it.
@@ -159,7 +157,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
 ) {
   const core = yield* makeCore(declared)
   const { catalog, features, audit, conditions, safe, requireAccess, tx } = core
-  const { access, standingOf, compose } = core
+  const { access, standingOf } = core
   const approvals = makeApprovals(core)
   const storage = yield* Storage
   const reader = yield* makeReader()
@@ -354,8 +352,6 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
             ),
           ]),
         }
-        const { bytes } = yield* compose(as, log.rows, work, locale, yield* filed(row, log.rows))
-        if (bytes > REQUEST_BYTES) return yield* new ConversationFull()
         log.note(work)
         yield* log.save(
           row.title ||
@@ -429,8 +425,6 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
             })),
           ],
         }
-        const { bytes } = yield* compose(as, log.rows, next, locale)
-        if (bytes > REQUEST_BYTES) return yield* new ConversationFull()
         log.note(next)
         yield* log.save()
         return { id: turn.id, start: true }
@@ -607,27 +601,22 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     return { id }
   }, through)
 
-  const create = (as: Principal, carryFrom?: string) =>
+  const create = (as: Principal) =>
     tx(
       as,
-      Effect.gen(function* () {
-        const from = carryFrom ? yield* owned(as, carryFrom) : undefined
-        const said = from && (yield* open(from)).rows
-        const carried = from && said && summaryOf(workOf(from), begunWith(said), changesIn(said))
-        return yield* db.query((k) =>
-          k
-            .insertInto('AssistantConversation')
-            .values({
-              tenantId: as.tenantId,
-              ownerId: as.userId,
-              workRecord: { ...blank, ...(carried ? { carried } : {}) },
-              title: '',
-              lastActiveAt: new Date(),
-            })
-            .returning('id')
-            .executeTakeFirstOrThrow(),
-        )
-      }),
+      db.query((k) =>
+        k
+          .insertInto('AssistantConversation')
+          .values({
+            tenantId: as.tenantId,
+            ownerId: as.userId,
+            workRecord: { ...blank },
+            title: '',
+            lastActiveAt: new Date(),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow(),
+      ),
     )
 
   const rename = (as: Principal, id: string, input: Rename) =>
@@ -823,11 +812,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
                 id: turn.id,
                 status,
                 broken:
-                  status === 'interrupted'
-                    ? brokenBy(lapsed ? LAPSED : turn.errorCode)
-                    : turn.errorCode === ROOM
-                      ? 'full'
-                      : null,
+                  status === 'interrupted' ? brokenBy(lapsed ? LAPSED : turn.errorCode) : null,
                 current: running,
                 writing: turn.status === 'running' ? turns.words(turn.id, rows) : null,
               }
@@ -959,20 +944,22 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     )
 
   /** what can be used for them here and now, in the order it was declared in */
-  const usable = Effect.fn('Assistant.usable')(function* (as: Principal, locale: SupportedLocale) {
-    yield* features.requireEntry(as)
-    const all = yield* access(as, locale)
-    return all.flatMap(
+  const usableOf = (all: readonly Access[]) =>
+    all.flatMap(
       (one) => (one.usable ? (catalog.abilities.get(one.code) ?? []) : []) as DeclaredAbility[],
     )
+  const usable = Effect.fn('Assistant.usable')(function* (as: Principal, locale: SupportedLocale) {
+    yield* features.requireEntry(as)
+    return usableOf(yield* access(as, locale))
   })
   const abilitiesOf = Effect.fn('Assistant.abilities')(function* (
     as: Principal,
     locale: SupportedLocale,
   ) {
     const { kinds } = yield* UiObjects
-    const open = yield* usable(as, locale)
+    yield* features.requireEntry(as)
     const all = yield* access(as, locale)
+    const open = usableOf(all)
     return {
       visible: open.length > 0,
       open: open.map(({ code }) => code),

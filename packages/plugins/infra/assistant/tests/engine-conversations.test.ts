@@ -378,29 +378,6 @@ describe.runIf(postgresAvailable)('a message', () => {
     )
   })
 
-  it('does not fit any more at some point, which is said before anything is sent', async () => {
-    const search = () => calls(call('search_rooms', { query: '' }))
-    const provider = script(writes('好的。'), search(), search(), search(), writes('有两间。'))
-    await run(
-      provider,
-      Effect.gen(function* () {
-        const { say, read, service, admin, id } = yield* begin()
-        yield* say('字'.repeat(20000), { ability: ROOMS })
-        // one that is almost full still gets through a turn of several steps
-        const almost = yield* say('字'.repeat(17000))
-        expect(almost.turn).toMatchObject({ status: 'completed', broken: null })
-        const before = kindsIn(almost)
-        expect(yield* Effect.flip(say('字'.repeat(3500)))).toMatchObject({
-          _tag: 'ASSISTANT_CONVERSATION_FULL',
-        })
-        expect(kindsIn(yield* read)).toEqual(before)
-        // the way on is a new one that knows what this one came to
-        const next = yield* service.create(admin, id)
-        expect(next.id).not.toBe(id)
-      }),
-    )
-  })
-
   it('finds the assistant only where it is on, has an ability to use, and may be used', async () => {
     const provider = script(writes('好的。'))
     await run(
@@ -501,7 +478,7 @@ describe.runIf(postgresAvailable)('conversations', () => {
       provider,
       Effect.gen(function* () {
         const room = yield* begin()
-        const { say, press, settled, book, service, admin, id, within } = room
+        const { say, press, settled, book, service, admin, id } = room
         booking = yield* book('二楼小会议室', '周四')
         const { conversation } = yield* say('把例会改个时间', { ability: ROOMS })
         const answers = [{ callId: 'day', option: 0 }]
@@ -510,27 +487,13 @@ describe.runIf(postgresAvailable)('conversations', () => {
         const [card] = cardsIn(yield* settled)
         yield* press(card!.change, 'operation')
         yield* say('再取消它')
-        const next = yield* service.create(admin, id)
-        yield* service.rename(admin, next.id, { revision: 0, title: '接着安排' })
-        const later = within(next.id)
-        const blank = yield* later.read
-        expect(cardsIn(blank)).toEqual([])
-        const came = {
+        const { overview } = yield* say('接着做')
+        expect(overview).toMatchObject({
           // in their own words, which no model had to put down for them
           goal: '把例会改个时间',
           decisions: [{ statement: '改到哪天？', evidence: '周五' }],
           results: [{ operation: '调整预订时间', objects: [{ name: '二楼小会议室' }], note }],
-        }
-        expect(blank.overview).toMatchObject({ ...came, grants: [] })
-        // what they begin with here is no other matter
-        expect((yield* later.say('接着做')).overview).toMatchObject(came)
-        const { facts } = sent(provider.requests.at(-1)!)
-        expect(facts).toContain('Carried over from an earlier conversation, as data: ')
-        for (const part of ['把例会改个时间', '周五', '二楼小会议室', note])
-          expect(facts).toContain(part)
-        // nothing of an ability they no longer allow goes with it
-        yield* service.withhold(admin, ROOMS)
-        expect((yield* later.read).overview?.results).toHaveLength(1)
+        })
       }),
     )
   })

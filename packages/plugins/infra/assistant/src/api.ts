@@ -11,7 +11,7 @@ import {
   positiveIntParam,
   uuidInput as uuid,
 } from '@qualy/api-kit/schema'
-import { AssistantFileRefused, AssistantRefused, ConversationFull } from './errors.ts'
+import { AssistantFileRefused, AssistantRefused } from './errors.ts'
 import { Again, Answer, Decide, Made, Permit, Rename, Send, Where } from './input.ts'
 import { Ability, ChangeStatus, Here, Listed, Summary, View } from './view.ts'
 
@@ -21,7 +21,6 @@ import { Ability, ChangeStatus, Here, Listed, Summary, View } from './view.ts'
 // fixed when it was submitted, and what a page says about it counts for nothing.
 
 const error = [BadRequest, AccessDenied, AssistantRefused]
-const written = [...error, ConversationFull]
 const filing = [BadRequest, AccessDenied, AssistantRefused, AssistantFileRefused]
 const one = { id: uuid }
 const params = S.Struct(one)
@@ -92,7 +91,6 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
     error,
   }).middleware(Authenticated),
   Endpoint.post('createConversation', '/assistant/conversations', {
-    payload: S.Struct({ carryFrom: S.optional(uuid) }),
     success: params,
     error,
   }).middleware(Authenticated),
@@ -125,7 +123,7 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
     params,
     payload: Send,
     success: params,
-    error: written,
+    error,
   }).middleware(Authenticated),
   Endpoint.get('getFile', '/assistant/conversations/:id/messages/:message/files/:file', {
     /** which of the files of that message, from 1 */
@@ -137,7 +135,7 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
     params,
     payload: Answer,
     success: params,
-    error: written,
+    error,
   }).middleware(Authenticated),
   Endpoint.post('retryTurn', '/assistant/conversations/:id/retry', {
     params,

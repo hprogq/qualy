@@ -149,7 +149,7 @@ const attach = async (call: Call, filename: string): Promise<string> => {
 const TALKS = '/assistant/conversations'
 const ask = async (call: Call, one: Case, batchId: string): Promise<Talk> => {
   const began = performance.now()
-  const { id } = await call('POST', TALKS, {})
+  const { id } = await call('POST', TALKS)
   const at = `${TALKS}/${id}`
   const { conversation } = await call('GET', at)
   const round = /^assessment\/batch(-|$)|^assessment-publication\//.test(one.page)

@@ -11,9 +11,9 @@ const configured = (manifest: unknown) =>
 
 describe('assistant configuration', () => {
   it.each([
-    [{}, { steps: 32, credits: 300 }],
-    [{ turn: {} }, { steps: 32, credits: 300 }],
-    [{ turn: { steps: 8 } }, { steps: 8, credits: 300 }],
+    [{}, { steps: 32, credits: 600 }],
+    [{ turn: {} }, { steps: 32, credits: 600 }],
+    [{ turn: { steps: 8 } }, { steps: 8, credits: 600 }],
     [{ turn: { budget: 50 } }, { steps: 32, credits: 50 }],
   ])('reads %o', async (manifest, turn) => {
     const exit = await configured(manifest)

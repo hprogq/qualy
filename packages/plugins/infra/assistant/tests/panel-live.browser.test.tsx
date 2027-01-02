@@ -891,22 +891,22 @@ describe('a conversation that stopped short', () => {
     expect(page.getByText('有哪些会议室？', { exact: true }).elements()).toHaveLength(1)
   })
 
-  it('goes on in a new one when it takes in no more, with what it came to still to be read', async () => {
+  it('goes on where it is however long it has become, and says from where it goes by notes', async () => {
     const of = talk({
-      entries: [said('都查一遍'), wrote('查到两间，其余的没有查完。')],
-      turn: turn('completed', { broken: 'full' }),
+      entries: [
+        said('都查一遍'),
+        wrote('查到两间。'),
+        { kind: 'digested', id: 'd-1' },
+        wrote('其余的也查完了。'),
+      ],
+      turn: turn('completed'),
     })
-    const createConversation = vi.fn(() => Effect.succeed({ id: ID }))
-    await show(of, { assistant: { createConversation } })
+    await show(of)
     await resume(of)
-    await expect.element(page.getByText('查到两间，其余的没有查完。')).toBeVisible()
-    await expect
-      .element(page.getByTestId('assistant-full'))
-      .toMatchTextContent('本次对话已达长度上限')
-    await button('在新对话中继续').click()
-    await vi.waitFor(() =>
-      expect(createConversation).toHaveBeenCalledWith({ payload: { carryFrom: ID } }),
-    )
+    await expect.element(page.getByTestId('assistant-digested')).toBeVisible()
+    // nothing of it is gone for its reader, who can write on
+    await expect.element(page.getByText('查到两间。')).toBeVisible()
+    await expect.element(input).toBeEnabled()
   })
 })
 

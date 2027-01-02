@@ -522,33 +522,17 @@ describe('the overview', () => {
     decisions: [{ statement: '哪一间？', evidence: '二楼的' }],
     sources: [{ type: 'file', id: 'f-1', name: '议程.txt' }],
     pending: [],
-    carried: {
-      goal: '安排周会',
-      decisions: [{ statement: '几个人？', evidence: '12 人' }],
-      sources: [],
-      results: [
-        {
-          operation: 'rooms.booking.book',
-          object: { type: 'booking', id: 'b-9', name: '三楼大会议室' },
-          note: '周会用',
-        },
-        { operation: 'rooms.booking.book', object: { type: 'booking', id, name: '旧名字' } },
-      ],
-    },
   }
 
-  it('has everything that was done, in order, with what was brought along', () => {
+  it('has everything that was done, in order', () => {
     const done = [{ note: '改到周五' }, { note: '再改到周六' }].flatMap((one) =>
       submitted(one, 'done'),
     )
     const { overview } = show([...done, ...submitted({}, 'declined')], { work })
     expect(overview).toMatchObject({
-      goal: '安排周会',
-      decisions: [{ statement: '几个人？' }, { statement: '哪一间？' }],
+      decisions: [{ statement: '哪一间？' }],
       sources: [{ icon: 'file-text', name: '议程.txt' }],
       results: [
-        { operation: '预订会议室', objects: [{ id: 'b-9' }], note: '周会用' },
-        { operation: '预订会议室', objects: [{ id, name: '旧名字' }], note: '' },
         { operation: '调整预订时间', objects: [{ id, name: '二楼小会议室' }], note: '改到周五' },
         { operation: '调整预订时间', objects: [{ id, name: '二楼小会议室' }], note: '再改到周六' },
       ],

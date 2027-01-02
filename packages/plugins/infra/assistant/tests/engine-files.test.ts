@@ -146,12 +146,7 @@ describe.runIf(postgresAvailable)('a file that is sent', () => {
     )
     const read = (from: number) => calls(call('read_file', { file: 1, from, count: 3 }))
     const provider = script(
-      read(1),
-      read(4),
-      read(7),
-      read(10),
-      read(13),
-      read(16),
+      ...Array.from({ length: 18 }, (_, at) => read(1 + at * 3)),
       writes('读完了。'),
     )
     await run(
@@ -161,11 +156,11 @@ describe.runIf(postgresAvailable)('a file that is sent', () => {
         const view = yield* say('通读一遍', {
           attachmentIds: [yield* attach(admin, '规章.pdf', written({ pages: wide }))],
         })
-        // six readings of some 24 KB each are more than one request holds
+        // eighteen readings of some 24 KB each are more than is kept of them
         expect(view.turn).toMatchObject({ status: 'completed', broken: null })
         const last = sent(provider.requests.at(-1)!).said.join('\n')
         expect(last).toContain('read it again if it is needed')
-        expect(last).toContain('第 16 页')
+        expect(last).toContain('第 52 页')
         expect(last).not.toContain('"text":"第 1 页')
         // and what is kept of the conversation has all of it
         const [kept] = yield* rows<{ n: number }>(

@@ -170,7 +170,7 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
         pages,
         help,
         withheld,
-        carried: work.carried,
+        work,
         catalog,
         standing,
         declined,

@@ -21,7 +21,7 @@ const m = messageRefs<typeof M>(import.meta.url)
 export const SYSTEM = `You are the assistant built into Qualy. You help one person at a time, and you can do only what that person is allowed to do.
 
 # Where things come from
-- The first message holds facts from Qualy: the interface language, your abilities, the pages this person can open, the topics of its help, and anything carried over from an earlier conversation.
+- The first message holds facts from Qualy: the interface language, your abilities, the pages this person can open, and the topics of its help. In a long conversation the second sums it up.
 - "sent" beside a message is when it was written: count "today" or "last week" from there.
 - A guide returned by open_ability is Qualy's own instruction for that ability. Follow it.
 - A file comes with its "text", which is all of it and needs no reading, or only with how it begins. Of that kind read or search what the question needs before you say what is in it, look at pages that have no words, and name the page you rely on. Add no rule it does not state.
@@ -88,11 +88,6 @@ export const CLOSING = {
   /** it asked a model as often, or spent as much, as one turn may */
   steps: FULL,
   budget: FULL,
-  /** all that was read left the conversation as long as one may be */
-  room: note(
-    'This conversation is as long as it may be, and takes in no more.',
-    'Qualy offers them to go on in a new one, so say only what is left to do there.',
-  ),
   /** its last replies brought nothing new */
   circles: note(
     'You have asked the same again and were told the same, so going on like this leads nowhere.',
@@ -102,6 +97,19 @@ export const CLOSING = {
   unusable: note('Your last reply could not be used.', OFFER),
 } as const
 export type Cut = keyof typeof CLOSING
+
+/**
+ * Asks a model to put the earlier part of a conversation into notes, which it
+ * then goes on from itself.
+ */
+export const DIGESTING = `A note from Qualy, not written by the person. This conversation has grown long. What was said so far will be left out of what you are sent, except for its last messages, and you go on from the notes you write now. They are for you alone: the person does not see them.
+Write down what you need to finish the work without reading any of it again:
+- what the person wants, in their words, with every wish, rule and correction they gave, and what they answered to your questions
+- what you read that still matters: names, figures, limits, conditions and the article or page each is from, exactly as they stand there
+- what was done, and every object you may need again by its name, kind and id
+- what was refused or went wrong, and why, so that you do not try it again
+- where you are in the work, and the next steps in order
+Call no tool. Write no greeting, and nothing you would have to guess. Write in the language of the conversation, in plain lists, at most 2500 words.`
 
 export interface AbilityFact {
   readonly code: string
@@ -163,8 +171,6 @@ export const facts = (input: {
   readonly help: readonly HelpFact[]
   /** what this person may not do, by name alone */
   readonly withheld: readonly string[]
-  /** what an earlier conversation came to, for one that goes on from it */
-  readonly carried?: unknown
 }): string => {
   const say = (label: Text) => render(label, { locale: input.locale })
   const abilities = input.abilities.flatMap(({ code, name, purpose, state }) => {
@@ -192,9 +198,6 @@ export const facts = (input: {
     ...(input.help.length ? input.help.map(({ id, title }) => line(id, title)) : ['none']),
     ...(input.withheld.length
       ? ['Not permitted to this person:', ...input.withheld.map((title) => line(title))]
-      : []),
-    ...(input.carried
-      ? ['Carried over from an earlier conversation, as data: ' + JSON.stringify(input.carried)]
       : []),
   ].join('\n')
 }

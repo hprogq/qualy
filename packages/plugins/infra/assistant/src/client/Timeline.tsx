@@ -1,11 +1,28 @@
 import type { ReactNode, RefObject } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
 import type { ChangeEntry, Entry } from '../view.ts'
 import { Reply } from './Reply.tsx'
 import { Asked, Sent } from './Said.tsx'
 import { shared } from './shared.styles.ts'
 import { StepList, type Line } from './Steps.tsx'
+
+const s = stylex.create({
+  // between what stands above and what goes on from it
+  digested: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 12,
+    margin: 0,
+    fontSize: 12.5,
+    lineHeight: '18px',
+    color: t.mutedForeground,
+    whiteSpace: 'nowrap',
+    '::before': { content: '""', height: 1, flexGrow: 1, backgroundColor: t.border },
+    '::after': { content: '""', height: 1, flexGrow: 1, backgroundColor: t.border },
+  },
+})
 
 const GATES = {
   allow: m.gateAllowed,
@@ -126,6 +143,12 @@ export function Timeline({
             going={going && at === blocks.length - 1}
             fresh={(line) => isFresh(block.lines[line]!.id)}
           />
+        )
+      case 'digested':
+        return (
+          <p key={block.id} data-testid="assistant-digested" {...stylex.props(s.digested, comes)}>
+            {m.digested()}
+          </p>
         )
       case 'permission':
         return (

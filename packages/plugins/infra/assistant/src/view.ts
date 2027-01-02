@@ -220,7 +220,9 @@ const Changed = S.Struct({
   outcome: S.NullOr(S.String),
 })
 export type ChangeEntry = typeof Changed.Type
-export const Entry = S.Union([Said, Written, Step, Answered, Permission, Changed])
+/** from here on the assistant goes by notes of what stands above */
+const Digested = S.Struct({ kind: S.Literal('digested'), id })
+export const Entry = S.Union([Said, Written, Step, Answered, Permission, Changed, Digested])
 export type Entry = typeof Entry.Type
 
 /** the whole task at a glance, beside the conversation */
@@ -322,8 +324,6 @@ export const TurnStatus = S.Literals([
 export const Broken = S.Literals([
   /** they stopped it themselves */
   'stopped',
-  /** nothing more fits in the conversation */
-  'full',
   /** an ability was closed, or came to have other terms */
   'changed',
   /** nobody answers until somebody who runs it has seen to it */

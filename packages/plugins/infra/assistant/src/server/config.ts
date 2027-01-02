@@ -31,6 +31,6 @@ export const config = (manifest: unknown): Layer.Layer<AssistantConfig, Schema.S
   Layer.effect(
     AssistantConfig,
     Effect.map(decodePluginConfig(AssistantManifestConfig, manifest), ({ turn = {} }) => ({
-      turn: { steps: turn.steps ?? 32, credits: turn.budget ?? 300 },
+      turn: { steps: turn.steps ?? 32, credits: turn.budget ?? 600 },
     })),
   )
