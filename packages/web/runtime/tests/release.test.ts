@@ -271,6 +271,24 @@ describe('when code does not come', () => {
     }
   })
 
+  it('makes nothing of it while the page is being left, unless it stays after all', async () => {
+    vi.useFakeTimers()
+    try {
+      const { coordinator, window } = setUp(() => probeFor('A'))
+      coordinator.start()
+      window.dispatchEvent(new Event('beforeunload'))
+      const { payload } = missed(window)
+      cameToGrief(payload)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(coordinator.getSnapshot()).toEqual({ kind: 'current' })
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(coordinator.getSnapshot()).toMatchObject({ kind: 'reload-required' })
+      coordinator.stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('is a loading failure when the host serves the same release', async () => {
     const { coordinator, window } = setUp(() => probeFor('A'))
     coordinator.start()

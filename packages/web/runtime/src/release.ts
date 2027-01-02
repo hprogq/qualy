@@ -122,6 +122,10 @@ export interface ReleaseCoordinator {
 
 const CURRENT: ReleaseState = { kind: 'current' }
 const FIVE_MINUTES = 5 * 60_000
+/** how long a page that is being left may take to go */
+const LEAVING_MS = 5_000
+/** how soon it is gone once what it was loading has been ended */
+const GONE_MS = 1_000
 
 // the browser's channel behind the small interface above, so a test's
 // channel and the browser's are the same thing to the coordinator
@@ -220,13 +224,26 @@ export function createReleaseCoordinator(options: ReleaseCoordinatorOptions): Re
     )
   }
 
+  // Safari ends what is still loading when its page is left, and the modules
+  // among it fail like any other. So nothing is made of a failure then until it
+  // turns out that the page stayed.
+  let leaving: number | undefined
+  const onLeave = () => {
+    leaving = now()
+  }
+  const unlessLeaving = (act: () => void) => {
+    if (leaving === undefined || now() - leaving >= LEAVING_MS) act()
+    else setTimeout(act, LEAVING_MS)
+  }
+
   // A module did not come. Whoever asked for it is told, for the event is not
   // cancelled; most ask before there is a use for it, and let it go at that
   // (missing-code.ts).
   const onPreloadError = (event: { readonly payload?: unknown }) => {
     const cause = event.payload ?? new Error('a module failed to load and gave no reason')
     codeIsMissing(cause)
-    console.warn('[qualy] a module did not load', cause)
+    // said a moment later, when a page that was left before it had begun is gone
+    setTimeout(() => console.warn('[qualy] a module did not load', cause), GONE_MS)
     // nobody can come to grief over an error they were not given
     if (event.payload === undefined) cannotGoOn(cause)
   }
@@ -235,7 +252,8 @@ export function createReleaseCoordinator(options: ReleaseCoordinatorOptions): Re
   }
   // something could not be drawn, or done, for want of its code: ask the host why,
   // and block either way
-  const cannotGoOn = (cause: unknown) => {
+  const cannotGoOn = (cause: unknown) => unlessLeaving(() => block(cause))
+  const block = (cause: unknown) => {
     // What failed, said out loud. A module that downloaded and then threw
     // while it was evaluated arrives here as well as one that never came,
     // and a page that blocks with no trace of why cannot be helped (a
@@ -254,6 +272,7 @@ export function createReleaseCoordinator(options: ReleaseCoordinatorOptions): Re
     if (doc?.visibilityState === 'visible') void check()
   }
   const onPageShow = (event: { readonly persisted?: boolean }) => {
+    leaving = undefined
     // restored from the back-forward cache: this document may be old
     if (event.persisted) void check({ force: true })
   }
@@ -295,6 +314,7 @@ export function createReleaseCoordinator(options: ReleaseCoordinatorOptions): Re
       win?.addEventListener('vite:preloadError', onPreloadError)
       win?.addEventListener('unhandledrejection', onRejection)
       unwatched = whenCodeIsWanted(cannotGoOn)
+      win?.addEventListener('beforeunload', onLeave)
       win?.addEventListener('pageshow', onPageShow)
       win?.addEventListener('online', onOnline)
       doc?.addEventListener('visibilitychange', onVisibility)
@@ -307,6 +327,7 @@ export function createReleaseCoordinator(options: ReleaseCoordinatorOptions): Re
       win?.removeEventListener('vite:preloadError', onPreloadError)
       win?.removeEventListener('unhandledrejection', onRejection)
       unwatched?.()
+      win?.removeEventListener('beforeunload', onLeave)
       win?.removeEventListener('pageshow', onPageShow)
       win?.removeEventListener('online', onOnline)
       doc?.removeEventListener('visibilitychange', onVisibility)

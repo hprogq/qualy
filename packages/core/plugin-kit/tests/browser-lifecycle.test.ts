@@ -85,6 +85,7 @@ describe('running a build’s browser halves', () => {
   })
 
   it('reports a start that rejects, and lets everything else run', async () => {
+    vi.useFakeTimers()
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const said: string[] = []
     startBrowserPlugins(
@@ -94,10 +95,13 @@ describe('running a build’s browser halves', () => {
       ],
       context,
     )
-    await Promise.resolve()
-    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(0)
     expect(said).toEqual(['the next one still started'])
+    // not at once: a page that is being left is gone before it is said
+    expect(warned).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_000)
     expect(warned).toHaveBeenCalled()
     warned.mockRestore()
+    vi.useRealTimers()
   })
 })

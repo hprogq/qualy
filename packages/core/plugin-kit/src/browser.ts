@@ -69,6 +69,9 @@ export const Browser = {
   module: (module: string): PluginFeature => Plugin.contribute(BrowserModules, { module }),
 }
 
+/** long enough for a page that is being left to be gone */
+const LEFT_BY_MS = 1_000
+
 /** one line per plugin that misbehaves, never a line per occurrence */
 const warn = (what: string, cause: unknown): void => {
   console.warn(`[qualy] a browser plugin failed to ${what}`, cause)
@@ -105,8 +108,12 @@ export const startBrowserPlugins = (
   for (const plugin of started) {
     try {
       // not awaited, and a rejection is the plugin's own: `void` rather than
-      // a floating promise nobody handles
-      void Promise.resolve(plugin.start?.(context)).catch((cause: unknown) => warn('start', cause))
+      // a floating promise nobody handles. It is said a moment later: Safari
+      // fails what a page was still loading when it is left, and a page that
+      // is gone by then has nothing wrong with it
+      void Promise.resolve(plugin.start?.(context)).catch((cause: unknown) => {
+        setTimeout(() => warn('start', cause), LEFT_BY_MS)
+      })
     } catch (cause) {
       warn('start', cause)
     }
