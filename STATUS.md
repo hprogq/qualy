@@ -12,7 +12,7 @@
 - 前端：React Server Components（data mode，已合入 `main` 并在生产运行）、Mantine 和 StyleX；Paraglide 只负责消息编译，运行时由 Qualy 管理文档语言。
 - 数据：PostgreSQL、MikroORM 实体、Kysely 查询；中央 SQL migration lineage 位于 `db/migrations`。
 - 运行时：Node 由 `mise.toml` 固定（当前 26 LTS），只有 Web 开发服务使用 Bun；类型门禁运行在 tsrs 上。
-- 发布：一个不可变镜像，服务、迁移和沙箱用不同的命令启动，见[部署说明](docs/deployment.md) §2；生产采用蓝绿切换。生产现在运行的 rc.44 仍是三个镜像。
+- 发布：一个不可变镜像，服务、迁移和沙箱用不同的命令启动，见[部署说明](docs/deployment.md) §2；生产采用蓝绿切换。
 
 阅读入口见 [docs/README.md](docs/README.md)，系统结构见[架构概览](docs/architecture/overview.md)，综测规则见[领域入口](docs/domain/README.md)。
 
@@ -29,9 +29,9 @@
 
 ## 开发计划
 
-以下几项已经完成，等待同一次发布：AI 底座与业务分开（[ADR 0014](docs/adr/0014-assistant-platform-boundary.md)、§32.112）、拟题与项目页（§32.114、§32.115）、公式更换语言、批次历史与公示（§32.119）、只发布一个镜像。都已推送。
+以下几项已随 `v0.1.0-rc.47` 上线：AI 底座与业务分开（[ADR 0014](docs/adr/0014-assistant-platform-boundary.md)、§32.112）、拟题与项目页（§32.114、§32.115）、公式更换语言、批次历史与公示（§32.119）、只发布一个镜像、按地址区分的机构。
 
-接下来按以下顺序推进，每一步完成后更新本节。前四项都已推送，等待同一次发布：
+接下来按以下顺序推进，每一步完成后更新本节。前四项都已上线：
 
 1. **资源库、组织与权限、用户中心的页面**（[方案](docs/plans/administration-pages.md)）：各页均已按用户审阅后的意见重做；施工时作出、设计稿中没有的做法列在方案各节，等待用户过目。
 2. **成绩、统计与导出**（[方案](docs/plans/results-and-statistics.md)）：批次的页面已全部改用同一套版面，框架、概览、时间安排（§32.128）和项目配置（§32.139）也已重做。施工时作出、裁决中没有写明的做法列在方案各节，等待用户过目。
@@ -42,36 +42,14 @@
 
 ## 下次发布要注意的事
 
-- **生产数据库要重建。** 迁移历史已经合并成一份起始迁移（`db/migrations/20261223215703_initial.sql`），旧库不能升级到它。生产数据是演示数据，用户已同意不做兼容；清空生产数据库仍须在发布时单独授权。推送之后，这份迁移按规则不再修改。
-- **先更新宿主机上的发布入口。** 旧入口按三个镜像拉取和核对，不认识新的发布物，步骤见[宿主机说明](ops/deploy-host/README.md)。
-- 服务协议换为 2026-12-23 版，须与新的批准方式在同一次发布里上线；已经开通 AI 的机构要重新确认一次。「项目编写」需要机构开通，「公式编写」因为增加了发布也要重新确认。
-- 之前下载的行政导入模板最好重新下载：列名改用项目自己的字段名称，由申报字段换算得来的认定值不再单独占一列。旧模板含有这种列时会提示列名不符，其余仍可使用。
-- 演示基线（`data/demo-baseline`）要用新的结构重新生成。
-- 不通过原因和复核事由已改为固定标识（§32.122 ①），接口 `decideReview` 改为接收 `reasonId`。带来的迁移 `20261225061836_review-reason-identity.sql` 会按文字对应已有批次的原因和审核记录，生产数据库重建后没有需要转换的数据。
-- 处理期限（§32.120 ①②③）带来迁移 `20261225070605_response-deadlines.sql`，只增加列和约束。新建的批次默认启用期限，已有批次保持关闭。
-- 浏览器协议升到第 8 版，发布前打开的页面会要求刷新。审核工作的接口已更换：`/assessment/review/inbox`、`/assessment/review/supplement-requests` 和 `siblings` 由 `/assessment/batches/:batchId/review/*` 和 `/assessment/review/instances/:instanceId/others` 取代；参评名单的 `participant-accounts`、`participant-scores` 等接口由 `/assessment/batches/:batchId/roster/*` 取代；行政认定的 `administrative-entries`、`administrative-records`、`administrative-record-previews` 和导入历史接口由 `/assessment/batches/:batchId/office/*` 取代；逐个设定阶段时间的 `phases/:phaseId/schedule` 由一次提交全部未开始阶段的 `phases/arrangement` 取代；人员权限的 `access/sync`、`staff-options` 和逐人停用、撤销的接口由 `/assessment/batches/:batchId/access/*` 取代，参评名单的 `participant-candidates` 随之删除。
-- 公示的设置改为多级名次（§32.119 ⑤），并记录首次查看（§32.123 ②），带来迁移 `20261225214001_publication-settings.sql`，需要维护窗口。它把已有公示和操作记录中的排名设置换成新的写法，并增加首次查看的表。公示的接口随之更换：`/assessment/publications/:publicationId/mine` 的内容改变，`accounts/:participantId` 取消，新增 `units`、`results`、`checks`、`since`、`uncounted`、`ties`、`exports`、`views` 和三个 `preview` 接口。
-- 组织变更的处理（§32.124）带来迁移 `20261225193617_access-handling.sql`，需要维护窗口。它把批次已经接受、但角色当时已经不包含的权限登记为已收回，以后组织再次授予时需要重新接受。
-- 测试登录带来迁移 `20261227093032_login-trials.sql`，只放宽 `auth_flows` 的两条约束，没有数据变化。
-- 重置密码时可以要求下次登录修改，带来迁移 `20261227114407_temporary-credentials.sql`，只增加一列，已有密码不受影响。
-- 「AI 辅助」显示每项能力的使用情况，带来迁移 `20261227123533_assistant-abilities-used.sql`，只增加一列。发布前的对话没有记录用到的能力，只计入总次数。
-- 后台任务和 AI 网关的步骤带来迁移 `20261228055027_background-tasks.sql`（新表）和 `20261228060256_model-call-steps.sql`（增加一列）；AI 审核建议带来 `20261228064730_claim-checks.sql`（五张新表）。沙箱现在还负责打开上传的文件，内存默认值从 1 GB 改为 1.5 GB（`QUALY_SANDBOX_MEMORY`），发布前确认宿主机有余量。
-- 评审依据带来迁移 `20261228081138_review-points.sql`、`20261228090407_charters.sql`、`20261228101246_dictionaries.sql`、`20261228103209_clause-names.sql` 和 `20261228190139_edition-numbers.sql`，都只增加表、列或放宽约束。重新设计的使用方式带来 `20261228235234_agreements.sql` 至 `20261229110606_dictionary-sources.sql` 共八条，均为 `expand`，不需要维护窗口。章程检索使用 `vector` 扩展，由迁移创建，数据库镜像已带。本机开发数据库如果不是 `pgvector` 镜像，需要更换。
-- 条款、字典和审核要点改为随项目保存，带来迁移 `20261231033937_question-parts.sql`，只增加列。各项目原来引用的内容不变，原来在章程上公开原文的设置不再起作用，项目默认仅公开引用的条款，需要公开原文的在项目中选择。随后的 `20261231111625_unused-columns.sql` 删除因此不再使用的三列，需要维护窗口。
-- AI 助手回答期间使用第二条实时通道 `/api/assistant/conversations/:id/words`（WebSocket，子协议 `qualy.words.1`），没有迁移和新的配置。发布后按[实时通道的验收项](docs/notes/live-websocket.md)在 EO 后面核对一次：升级成功、文字连续出现、回答结束后连接关闭。连不上时自动改为轮询，功能不受影响。
-- 新增权限「管理章程」（`assessment.charter.manage`），同时包括业务字典，机构在角色中授予后生效。
-- 助手的文件和个人空间带来迁移 `20270101060950_personal-space.sql`、`20270101064820_handed-in-files.sql`、`20270101082755_person-resets.sql` 和 `20270101092733_ai-range.sql`（均为 `expand`，新增三张表、几列和索引）。部署前在控制台确认存储桶没有按时间删除 `attachments/` 的生命周期规则。
-- 使用 AI 审核建议要在部署的 `.env` 写入 TokenHub 的密钥，生产服务器出网 5 Mbps，建议同时设置 `QUALY_LLM_BACKGROUND_UPLOAD_MBPS=2`。生产环境可以直接使用，不需要 `QUALY_LLM_MADE_UP_DATA`（§32.142）；服务协议附表新增 TokenHub 的条款，用到它的能力需要机构重新确认一次。
-- 新增权限「查看统计」（`assessment.statistics.view`，§32.121 ⑥），没有迁移。机构在角色中授予后，已有批次在人员权限中接受才生效；管理批次的人不需要它。
-
-- **机构按地址区分（§32.148）。** 发布前在控制台完成：域名解析增加 `*.qualy.hprogq.cn`；EdgeOne 增加同名的加速域名，规则与主站相同，并申请通配符证书；源站 Caddy 换成带通配符的站点地址和证书；存储桶的跨域来源增加 `https://*.qualy.hprogq.cn`；第三方登录登记机构地址的回调；前端监控的来源列表加入机构地址。说明见[反向代理](ops/reverse-proxy/README.md)的“机构地址”。
-- 边缘函数要随发布更新（`pnpm qualy cos edge-build`），旧函数不允许机构地址读取文件。`APP_ORIGIN` 不变。
-- `.env` 中删除 `QUALY_DEFAULT_TENANT`；`QUALY_DEMO_ACCOUNTS` 每一项增加 `tenant`；导入演示基线要写明 `QUALY_DEMO_TENANT`。现有的机构标识是 `default`，用 `deploy/qualy.sh tenant set default --slug dlufl` 改名；重新生成的演示基线已经是 `dlufl`。
-- 积分、额度和机构带来迁移 `20270101112409_credits.sql`、`20270101113354_allowances.sql`、`20270101115407_listed-institutions.sql`、`20270101115956_first-password.sql` 和 `20270101120512_tenancy.sql`（均为 `expand`，只增加表、列或放宽约束）。
-- 机构不能重名，带来迁移 `20270102034507_tenant-names.sql`，只增加一条唯一约束，需要维护窗口。已经有重名机构的数据库要先用 `tenant set <标识> --name …` 改名，否则迁移会停下。
+- 每次发布先看有没有新增的 `maintenance` 迁移；`rc.47` 之后还没有。
+- COS 的实桶测试只在发布时运行，本机可以先跑一遍：`QUALY_TEST_COS=1 node --env-file=.env node_modules/vitest/vitest.mjs run packages/plugins/infra/storage-cos`。
+- 前端监控的 source map 从 GitHub 上传到腾讯云有时只有十几 KB/s，任务会超时取消；它在发布物之后运行，不影响部署，可以单独重跑。
 
 ## 最近验证的代码状态
 
+- `4155a1fe7`（2027-01-02，`v0.1.0-rc.47`）：CI 全部通过，包括 Node、Chromium、WebKit、开发服务器验收和发布演练；发布流程的 COS 实桶测试通过。本机另跑过全部工具测试和示例数据的完整生成。没有执行端到端旅程。
+- 示例数据在同一天用 `pnpm demo:make` 生成，检查和功能清单没有缺项，并在浏览器中看过六个账号的主要页面，见[演示数据说明](docs/notes/demo-data.md)。
 - `af7f65f31`（2027-01-02，没有推送；之后只删除了两处未使用的代码，并重新检查了类型、lint、外壳测试和构建），以下都在本机完成：
   - 类型、lint（含类型感知）和格式通过。Node 测试约 5,400 项、Chromium 测试 2,783 项和 WebKit 测试 87 项通过，另有 30 项因环境跳过；其中 Chromium 有 3 项在并行运行时等待点击超时，单独运行通过，Node 有 1 项因测试自身的偶发问题失败，已修正。
   - 迁移只增不改、迁移与实体一致、网页构建与体积预算、分块、公开内容和 CSP 检查通过，服务端呈现验收 458 项一次通过。
@@ -90,7 +68,11 @@
 
 ## 生产状态
 
-- 2026-12-19 经 deploy GitHub Actions（run 50452049194，production 环境按用户授权批准）部署 `v0.1.0-rc.44`（revision `9d14b478`，签名 tag），服务颜色为 blue，Web release 为 `r_sMnYrLKdwRKYoHjbBULQHg`。与 rc.43 之间没有新增迁移。数据库容器因健康检查定义变更重建一次（约 3.5 秒）。部署入口备份 `20261219T060405Z`；外部核对 ready、登录页、样式表与 release id 一致；部署后在宿主机手动运行 `doctor` 20 项全部通过。green 保留 `rc.43` 用于回退。
+- 2027-01-02 部署 `v0.1.0-rc.47`（revision `4155a1fe7`，签名 tag），服务颜色为 blue，Web release 为 `r_ATVTnqyC0rvOLlsU_RfnaQ`。数据库按用户授权重建，导入当天生成的演示基线；旧库保留为 `qualy_previous`，切换前的备份是 `20270102T060202Z`，切换后是 `20270102T074356Z`。三种外部登录方式（学校 CAS、GitHub、Microsoft）已还原，密钥为新机构重新加密。`doctor` 20 项通过，各账号在服务器上登录核对过，新备份的恢复演练通过（run 53267836287）。旧版本的结构与新库不兼容，不能回滚到 `rc.44`。
+- 发布入口换成单镜像版本，旧文件保留为 `/usr/local/sbin/qualy-deploy.before-rc46`。宿主机已升级软件包、启用新内核并清理 `rc.42` 及以前的镜像。
+- **机构地址还不能从公网访问。** Caddy 的通配符站点和证书已经就绪，还差控制台的几项：域名解析 `*.qualy.hprogq.cn`；EdgeOne 的通配符加速域名与证书；新的边缘函数；存储桶跨域来源；CAS、GitHub、Microsoft 登记 `https://dlufl.qualy.hprogq.cn` 下的回调；前端监控的来源列表。在此之前站点首页能打开，进入机构会失败。
+- **AI 尚未启用。** `.env` 中的服务商密钥和运营方三项等用户填写，标识要用 `qualy-demo`，与基线一致。
+- **EdgeOne 文件签名私钥需要更换。** 新私钥在服务器的 `/opt/qualy/next-key`；边缘函数同时接受新旧公钥以后，再把它写入 `.env` 并重建服务容器，最后从边缘函数去掉旧公钥。
 - 生产数据库启用 `pg_stat_statements`（含 `track_planning`），扩展装在 `monitoring` schema，设置写在数据卷的 `postgresql.auto.conf`；查看与开关方式见 `deploy/README.md` 的 Statement statistics。
 - EO 站点为个人版，主站和文件域名分别配置五分钟流量封顶，见 [EO 切换记录](docs/notes/edgeone-rollout.md)。
 - GitHub token 端点的出站超时以宿主机单域名解析覆盖缓解，覆盖需要维护，见[排查记录](docs/notes/github-oauth-connectivity.md)。
@@ -98,10 +80,7 @@
 
 ## 已知问题
 
-- 线上版本（`v0.1.0-rc.44`）的页面打开超过五分钟后，如果登录失效或换了用户，不会出现重新登录的窗口，页面只会一直报错；根据代码判断，没有在线上复现。已在 `694e726fe` 修复，随下次发布生效，在此之前刷新页面即可恢复。
-- 线上版本里，一个弹窗打开过并关闭之后，再从侧栏中打开它，会被侧栏遮住，看不到也关不掉；两层窗口都开着时按一次 Esc 会全部关闭。已在 `3e1cd1ca5` 修复，随下次发布生效，在此之前刷新页面即可恢复。
-- 线上版本里，页面自身的脚本没有取到时（例如信号中断），页面停在服务端画好的样子，看上去正常，按什么都没有反应，也没有提示。已在 `51708d248` 修复，随下次发布生效，在此之前刷新页面即可恢复。
-- 电脑版右上角的用户菜单里放着外观和语言两个选择控件，而读屏软件按「菜单」读它，菜单里不应有这类控件。功能不受影响，线上版本也是如此；改法是把它换成普通弹出面板。
+- 电脑版右上角的用户菜单里放着外观和语言两个选择控件，而读屏软件按「菜单」读它，菜单里不应有这类控件。功能不受影响；改法是把它换成普通弹出面板。
 - 端到端旅程只能在本机跑，还没有进 CI：演示基线不在仓库里。进 CI 之前要先决定基线从哪里来，见[旅程说明](docs/notes/e2e.md)。
 - 本地保留大量已合并或已放弃的 `fix/*`、`work/*`、`spike/*` 分支，清理前需逐个确认。
 
@@ -119,12 +98,11 @@
 
 这些事项需要外部账号、控制台或宿主机权限，仓库不能自行宣布完成：
 
-- 为异地恢复演练配置只读 COS 身份和 GitHub `recovery-drill` 环境变量；运行一次真实恢复演练。
 - 在 TMP 配置备份新鲜度与指标缺失告警，并完成外部可用性和磁盘告警。
 - 复核生产 COS 身份是否具备对象版本枚举所需权限。
-- 处理宿主机记录的 Caddy 重启策略、Docker live-restore / 日志轮转、旧镜像和 journald 空间、异地备份与安全更新重启窗口。
+- 删除 `rc.43`、`rc.44` 的镜像（包括 `qualy-sandbox-*`）和 `qualy_previous` 数据库，确认不再需要对照旧数据之后进行。
 - 按真实运行数据决定 APM / TMP / RUM 的采样和主观性能阈值，避免同一故障多路重复告警。
-- 生产证书剩余约 35 天（2026-12-19 doctor 读数），确认自动续期正常。
+- `qualy.hprogq.cn` 的证书剩余 21 天（2027-01-02 doctor 读数），确认自动续期正常。
 - 百炼 `qwen4-max` 生产放行前：按本账号实际部署核实推理范围（模型上架记录写「中国内地」，北京地域通则写 2026-10-13 起上线的模型默认「中国弹性区」），核对签约主体与适用条款，确认算力调度的地域范围；生产配置运营方 `QUALY_OPERATOR_ID` / `QUALY_OPERATOR_NAME` / `QUALY_OPERATOR_CONTACT`。条款核验、生产批准、机构确认与参评人同意分别判断。
 
 ## 文档资料待确认
