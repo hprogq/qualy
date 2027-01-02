@@ -5,7 +5,6 @@ import { generated } from '@qualy/ui/generated'
 import { Nothing } from '@qualy/ui/nothing'
 import { Room } from '@qualy/ui/room'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { layoutPreferenceRoot } from '@qualy/ui/theme/layout-preference.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { SigmaIcon, SparkleIcon } from 'lucide-react'
 import * as m from '#messages'
@@ -64,13 +63,8 @@ const styles = stylex.create({
     borderTopStyle: 'solid',
     borderTopColor: tokens.divider,
   },
-  // only where this reader has an assistant, which its key on the page says
-  assisted: {
-    display: {
-      default: 'none',
-      [stylex.when.ancestor(':has([data-assistant-key])', layoutPreferenceRoot)]: 'flex',
-    },
-  },
+  // only where this reader has an assistant, which the shell says
+  assisted: { display: 'var(--q-assisted, none)' },
   words: { minWidth: 0, flexGrow: 1 },
   name: { display: 'block', fontWeight: 600 },
   what: {

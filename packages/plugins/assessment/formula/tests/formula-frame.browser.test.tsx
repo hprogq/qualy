@@ -92,7 +92,7 @@ describe('the ways to begin', () => {
   const blank = () =>
     openFormula(formulaServer({ draftRevision: 1, draft: emptyContent('plain') }), {
       // the shell's own key, which says that there is an assistant
-      beside: <i data-assistant-key="" />,
+      beside: <style>{':root { --q-assisted: flex }'}</style>,
     })
   const pane = page.getByTestId('formula-empty-source')
 

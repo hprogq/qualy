@@ -8,7 +8,7 @@ import { railOpen, turnRail, useRailList } from '@qualy/ui/rail'
 import { PanelLeftIcon } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import { a11yStyles } from '@qualy/ui/visually-hidden'
-import { shellRoot } from './shell.stylex.ts'
+import { workspaceSays } from './shell-says.styles.ts'
 import {
   drawerAccount,
   drawerIdentity,
@@ -363,7 +363,7 @@ function Workspace() {
   )
 
   const shell = (
-    <div {...stylex.props(styles.root, shellRoot)}>
+    <div {...stylex.props(styles.root, workspaceSays)}>
       {/* On a phone the bar goes: the band below already names what is open and
           has the way out before it, and two bars would leave the page a third
           of the screen - unless the band has folded away with the record it

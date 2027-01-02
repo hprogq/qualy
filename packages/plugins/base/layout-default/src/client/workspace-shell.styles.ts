@@ -3,7 +3,7 @@ import { layoutPreferenceRoot } from '@qualy/ui/theme/layout-preference.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
-import { shell, shellRoot } from './shell.stylex.ts'
+import { shell } from './shell.stylex.ts'
 
 const FOOT_ROOM = `calc(${shell.bottomBarHeight} + env(safe-area-inset-bottom))`
 
@@ -43,12 +43,8 @@ export const styles = stylex.create({
   // it finds them as they were
   workspaceTop: {
     display: {
-      default: 'block',
+      default: 'var(--q-shell-top)',
       [breakpoints.phone]: 'none',
-      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: {
-        default: 'none',
-        [breakpoints.phone]: 'none',
-      },
     },
   },
   // the corner of the window's head in a hand; with nothing in it there is none
@@ -87,21 +83,8 @@ export const styles = stylex.create({
     // is that screen's way out. Said in the screen's html, so the column and
     // not the rail is what a server drew.
     display: {
-      default: 'flex',
-      [breakpoints.phone]: 'grid',
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: null,
-        [RAILED]: 'none',
-      },
-      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: {
-        default: 'none',
-        [breakpoints.phone]: 'none',
-      },
-      // a page under another has the way back and its own name there in a hand
-      [stylex.when.ancestor(':has([data-screen-under])', shellRoot)]: {
-        default: null,
-        [breakpoints.phone]: 'none',
-      },
+      default: 'var(--q-shell-rail)',
+      [breakpoints.phone]: 'var(--q-shell-phone-rail)',
     },
     position: 'relative',
     zIndex: 2,
@@ -373,14 +356,7 @@ export const styles = stylex.create({
   // paper's own edge at the fourth, and above and below the curve by which the
   // two go over into one another (folio/contents.tsx draws the same).
   entryMark: {
-    '--on': {
-      default: tokens.surface,
-      // a page with contents beside it begins with them, set back from its sheet
-      [stylex.when.ancestor(':has([data-slot="folio-contents"])', shellRoot)]: {
-        default: null,
-        [breakpoints.desktop]: tokens.surfaceInset,
-      },
-    },
+    '--on': 'var(--q-shell-page-ground)',
     position: 'absolute',
     zIndex: -1,
     boxSizing: 'border-box',
@@ -466,48 +442,12 @@ export const styles = stylex.create({
     position: 'relative',
     zIndex: 1,
     boxSizing: 'border-box',
-    marginInlineEnd: {
-      default: 16,
-      [breakpoints.phone]: 0,
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: null,
-        [RAILED]: 0,
-      },
-      [stylex.when.ancestor(':has([data-screen-sheets])', shellRoot)]: 0,
-      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 0,
-    },
-    borderWidth: {
-      default: '1px 1px 0',
-      [breakpoints.phone]: 0,
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: null,
-        [RAILED]: 0,
-      },
-      [stylex.when.ancestor(':has([data-screen-sheets])', shellRoot)]: 0,
-      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 0,
-    },
+    marginInlineEnd: { default: 'var(--q-shell-paper-end)', [breakpoints.phone]: 0 },
+    borderWidth: { default: 'var(--q-shell-paper-edge)', [breakpoints.phone]: 0 },
     borderStyle: 'solid',
     borderColor: EDGE,
-    borderRadius: {
-      default: '16px 16px 0 0',
-      [breakpoints.phone]: 0,
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: null,
-        [RAILED]: 0,
-      },
-      [stylex.when.ancestor(':has([data-screen-sheets])', shellRoot)]: 0,
-      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 0,
-    },
-    backgroundColor: {
-      default: tokens.surface,
-      [breakpoints.phone]: 'transparent',
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: null,
-        [RAILED]: 'transparent',
-      },
-      [stylex.when.ancestor(':has([data-screen-sheets])', shellRoot)]: 'transparent',
-      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 'transparent',
-    },
+    borderRadius: { default: 'var(--q-shell-paper-round)', [breakpoints.phone]: 0 },
+    backgroundColor: { default: 'var(--q-shell-paper)', [breakpoints.phone]: 'transparent' },
     display: 'flex',
     minHeight: 0,
     minWidth: 0,
@@ -519,10 +459,7 @@ export const styles = stylex.create({
     // script could measure it
     containerType: 'size',
     // a screen that fills the room says so in its html (ScreenFill)
-    overflowY: {
-      default: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 'hidden',
-    },
+    overflowY: 'var(--q-shell-scroll)',
     // it gives way at its ends by itself, and takes no bar along
     overscrollBehaviorY: 'contain',
     scrollbarWidth: { default: 'auto', [breakpoints.phone]: 'thin' },
@@ -532,16 +469,8 @@ export const styles = stylex.create({
     // measure moved left by that much from one page to the next. Where the
     // scrollbar floats over the page - every phone - it holds nothing.
     scrollbarGutter: {
-      default: 'stable',
-      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 'auto',
-      // beside a column of its own a screen runs to the window's edge;
-      // only the gutter goes - a long account beside it still scrolls. In the
-      // hand there is no such column, and the rules above decide: a screen
-      // may be both, and fills the room there as well
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: null,
-        [RAILED]: 'auto',
-      },
+      default: 'var(--q-shell-gutter)',
+      [breakpoints.phone]: 'var(--q-shell-phone-gutter)',
     },
   },
   // what stands in place of a page that is not there is no page of paper
@@ -569,17 +498,7 @@ export const styles = stylex.create({
   // none where the open screen has taken the foot for a bar of its own, which it
   // says in its html (ScreenFoot).
   mainFoot: {
-    marginBlockEnd: 'var(--q-shell-foot-room, 0px)',
-    // Match only widths where the shell really draws a bottom bar. In
-    // particular there is no unconditional custom-property rule to win
-    // over the media rule in the generated stylesheet.
-    '--q-shell-foot-room': {
-      default: null,
-      [stylex.when.ancestor(':not(:has([data-screen-foot]))', shellRoot)]: {
-        default: null,
-        [breakpoints.phone]: FOOT_ROOM,
-      },
-    },
+    marginBlockEnd: { default: null, [breakpoints.phone]: 'var(--q-shell-phone-foot)' },
   },
   railBones: {
     display: 'flex',

@@ -28,7 +28,15 @@ const styles = stylex.create({
     gridTemplateColumns: 'repeat(3, minmax(0, 132px))',
     gap: 12,
   },
-  look: { display: 'block', minWidth: 0, cursor: 'pointer' },
+  look: {
+    display: 'block',
+    minWidth: 0,
+    cursor: 'pointer',
+    '--ring': {
+      default: `inset 0 0 0 1px ${tokens.border}`,
+      ':has(input:focus-visible)': `inset 0 0 0 2px ${tokens.focusRing}`,
+    },
+  },
   input: {
     position: 'absolute',
     width: 1,
@@ -48,10 +56,7 @@ const styles = stylex.create({
     position: 'absolute',
     inset: 0,
     borderRadius: 10,
-    boxShadow: {
-      default: `inset 0 0 0 1px ${tokens.border}`,
-      [stylex.when.ancestor(':has(input:focus-visible)')]: `inset 0 0 0 2px ${tokens.focusRing}`,
-    },
+    boxShadow: 'var(--ring)',
   },
   ringOn: { boxShadow: `inset 0 0 0 2px ${tokens.foreground}` },
   half: { position: 'absolute', insetBlock: 0, overflow: 'hidden' },

@@ -12,7 +12,7 @@ import { type AppEntry, SectionChips, TopBar } from './TopBar.tsx'
 import { AppsBar } from './BottomBar.tsx'
 import { AppFooter } from './AppFooter.tsx'
 
-import { shell, shellRoot } from './shell.stylex.ts'
+import { frameSays } from './shell-says.styles.ts'
 
 // What stands around the pages of an application: the applications across the
 // top, its sections beside the page or under its words, the page below. The
@@ -66,19 +66,12 @@ const styles = stylex.create({
     flexBasis: '0%',
     // a screen that fills the room scrolls inside itself, and the shell does
     // not scroll around it - said by the screen in its html (ScreenFill)
-    overflowY: {
-      default: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 'hidden',
-    },
+    overflowY: 'var(--q-shell-scroll)',
     // What scrolls ends where the bars of a phone begin, above and below: they
     // are not part of the page, and its scrollbar would run on under them.
     marginBlockStart: {
       default: 0,
-      [breakpoints.phone]: {
-        default: shell.phoneTopBarHeight,
-        [stylex.when.ancestor(':has([data-screen-under])', shellRoot)]: 'env(safe-area-inset-top)',
-        [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: 0,
-      },
+      [breakpoints.phone]: 'var(--q-shell-phone-head)',
     },
     scrollbarWidth: { default: 'auto', [breakpoints.phone]: 'thin' },
     scrollbarColor: { default: 'auto', [breakpoints.phone]: `${tokens.border} transparent` },
@@ -102,26 +95,13 @@ const styles = stylex.create({
   // layout space; nor does a screen that fills the room, for a scrollbar that
   // cannot come.
   gutter: {
-    scrollbarGutter: {
-      default: 'stable',
-      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 'auto',
-    },
+    scrollbarGutter: 'var(--q-shell-gutter)',
   },
   // A tool with a head of its own takes a phone's whole window. The floating
   // bar and its spacer stand down together, from the first paint.
   navigation: {
-    display: {
-      default: 'block',
-      [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: {
-        default: 'block',
-        [breakpoints.phone]: 'none',
-      },
-      // what is opened from the only page of an application says so in its html
-      [stylex.when.ancestor(':has([data-screen-under])', shellRoot)]: {
-        default: 'block',
-        [breakpoints.phone]: 'none',
-      },
-    },
+    // what is opened from the only page of an application takes none over it either
+    display: { default: 'block', [breakpoints.phone]: 'var(--q-shell-phone-bars)' },
   },
   // The page is under another and begins with the way back to it: a phone has no
   // bar over that as well, which would lead nowhere the one at its foot does not.
@@ -161,11 +141,8 @@ const styles = stylex.create({
     minWidth: 0,
     flexGrow: 1,
     // around a screen that fills the room, exactly the room the bars leave
-    minHeight: {
-      default: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 0,
-    },
-    flexShrink: { default: 0, [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 1 },
+    minHeight: 'var(--q-shell-page-min)',
+    flexShrink: 'var(--q-shell-page-shrink)',
   },
   // Stuck under the bars for the height they leave, so a long page scrolls
   // past it and a long list of sections scrolls inside it. It lies on the
@@ -173,14 +150,7 @@ const styles = stylex.create({
   side: {
     // a screen that stands something of its own beside its work draws that
     // column itself, in this one's place, and says so in its html
-    display: {
-      default: 'block',
-      [breakpoints.phone]: 'none',
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: 'none',
-        [breakpoints.phone]: 'none',
-      },
-    },
+    display: { default: 'var(--q-shell-side)', [breakpoints.phone]: 'none' },
     position: 'sticky',
     zIndex: 2,
     top: layout.topBarHeight,
@@ -201,28 +171,12 @@ const styles = stylex.create({
     position: 'relative',
     zIndex: 1,
     boxSizing: 'border-box',
-    marginInlineEnd: {
-      default: 16,
-      [breakpoints.phone]: 0,
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: 0,
-    },
-    borderWidth: {
-      default: '1px 1px 0',
-      [breakpoints.phone]: 0,
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: 0,
-    },
+    marginInlineEnd: { default: 'var(--q-shell-paper-end)', [breakpoints.phone]: 0 },
+    borderWidth: { default: 'var(--q-shell-paper-edge)', [breakpoints.phone]: 0 },
     borderStyle: 'solid',
     borderColor: EDGE,
-    borderRadius: {
-      default: '16px 16px 0 0',
-      [breakpoints.phone]: 0,
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: 0,
-    },
-    backgroundColor: {
-      default: tokens.surface,
-      [breakpoints.phone]: 'transparent',
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: 'transparent',
-    },
+    borderRadius: { default: 'var(--q-shell-paper-round)', [breakpoints.phone]: 0 },
+    backgroundColor: { default: 'var(--q-shell-paper)', [breakpoints.phone]: 'transparent' },
     // cut at its corners, and still what the page's own bars stick within
     overflow: 'clip',
   },
@@ -233,23 +187,13 @@ const styles = stylex.create({
     flexDirection: 'column',
     flexGrow: 1,
     // around a screen that fills the room, exactly the room the bars leave
-    minHeight: {
-      default: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 0,
-    },
-    flexShrink: { default: 0, [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 1 },
+    minHeight: 'var(--q-shell-page-min)',
+    flexShrink: 'var(--q-shell-page-shrink)',
   },
   // the sections of the open application stand over the page, in the flow
   looseSections: {
-    display: {
-      default: 'none',
-      [breakpoints.phone]: 'flex',
-      // a tool that takes a phone's whole window has its own way back
-      [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: {
-        default: 'none',
-        [breakpoints.phone]: 'none',
-      },
-    },
+    // a tool that takes a phone's whole window has its own way back
+    display: { default: 'none', [breakpoints.phone]: 'var(--q-shell-phone-sections)' },
     flexShrink: 0,
     alignItems: 'center',
     gap: 6,
@@ -259,23 +203,13 @@ const styles = stylex.create({
   },
   // a workbench that fills the room has no foot under it
   foot: {
-    display: {
-      default: 'contents',
-      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 'none',
-    },
+    display: 'var(--q-shell-foot)',
   },
   // The bar at the foot of a narrow window, or where there is none the
   // device's own gesture area: the page ends above either.
   footRoom: {
-    marginBlockEnd: {
-      default: null,
-      [breakpoints.phone]: `calc(${shell.bottomBarHeight} + env(safe-area-inset-bottom))`,
-      // the bar at the foot stands down for a tool that takes the whole window
-      [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: {
-        default: null,
-        [breakpoints.phone]: 0,
-      },
-    },
+    // the bar at the foot stands down for a tool that takes the whole window
+    marginBlockEnd: { default: null, [breakpoints.phone]: 'var(--q-shell-phone-foot)' },
   },
   safeRoom: {
     marginBlockEnd: { default: null, [breakpoints.phone]: 'env(safe-area-inset-bottom)' },
@@ -376,7 +310,7 @@ function Frame({ apps, activeApp, side, under = false, sections = NONE }: AppFra
   }, [heading, over])
 
   return (
-    <div {...stylex.props(styles.root, shellRoot)}>
+    <div {...stylex.props(styles.root, frameSays)}>
       <div
         ref={head}
         data-shell-head=""

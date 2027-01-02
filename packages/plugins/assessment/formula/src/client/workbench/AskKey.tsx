@@ -1,6 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
 import { generated } from '@qualy/ui/generated'
-import { layoutPreferenceRoot } from '@qualy/ui/theme/layout-preference.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { BookOpenTextIcon, ListPlusIcon, SearchCheckIcon, WrenchIcon } from 'lucide-react'
 import type { Asking } from './use-asking.ts'
@@ -12,10 +11,8 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   key: {
-    display: {
-      default: 'none',
-      [stylex.when.ancestor(':has([data-assistant-key])', layoutPreferenceRoot)]: 'inline-flex',
-    },
+    // only where this reader has an assistant, which the shell says
+    display: 'var(--q-assisted, none)',
     height: 30,
     flexShrink: 0,
     alignItems: 'center',

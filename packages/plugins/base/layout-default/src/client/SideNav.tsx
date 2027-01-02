@@ -10,7 +10,6 @@ import { layoutPreferenceRoot } from '@qualy/ui/theme/layout-preference.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { SectionNavigation, useSectionNavigation } from './section-navigation.ts'
 import { hasEntriesBelow, isHere } from './rail.ts'
-import { shellRoot } from './shell.stylex.ts'
 import type { SectionGroup } from './useAppNavigation.ts'
 import * as m from '#messages'
 
@@ -28,13 +27,7 @@ const styles = stylex.create({
   rail: {
     height: '100%',
     // a page with contents beside it begins with them, set back from its sheet
-    '--rail-paper': {
-      default: tokens.surface,
-      [stylex.when.ancestor(':has([data-slot="folio-contents"])', shellRoot)]: {
-        default: null,
-        [breakpoints.desktop]: tokens.surfaceInset,
-      },
-    },
+    '--rail-paper': `var(--q-shell-page-ground, ${tokens.surface})`,
     width: {
       default: 236,
       [SLIM]: 88,

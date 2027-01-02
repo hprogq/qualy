@@ -351,7 +351,7 @@ describe('the assistant', () => {
           <>
             <Asked />
             {/* the shell's own key, which says that there is an assistant */}
-            <i data-assistant-key="" />
+            <style>{':root { --q-assisted: flex }'}</style>
           </>
         ),
       })

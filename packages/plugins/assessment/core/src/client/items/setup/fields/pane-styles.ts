@@ -199,6 +199,11 @@ export const paneStyles = stylex.create({
   stateIdle: { color: tokens.mutedForeground },
   // ---- a tick, and what it means over its column ----
   tick: {
+    // the box in it wears the ring of whoever is on it by the keyboard
+    '--focused': {
+      default: null,
+      ':has(:focus-visible)': `0 0 0 2px ${tokens.surface}, 0 0 0 4px ${tokens.focusRing}`,
+    },
     position: 'relative',
     display: 'flex',
     alignSelf: 'stretch',
@@ -225,22 +230,15 @@ export const paneStyles = stylex.create({
     color: tokens.surface,
     backgroundColor: tokens.surface,
     boxShadow: {
-      default: `inset 0 0 0 1.5px ${EDGE}`,
-      [stylex.when.ancestor(':hover')]: `inset 0 0 0 1.5px ${tokens.foreground}`,
-      [stylex.when.ancestor(':has(:focus-visible)')]:
-        `0 0 0 2px ${tokens.surface}, 0 0 0 4px ${tokens.focusRing}`,
+      default: `var(--focused, inset 0 0 0 1.5px ${EDGE})`,
+      [stylex.when.ancestor(':hover')]: `var(--focused, inset 0 0 0 1.5px ${tokens.foreground})`,
     },
     transitionProperty: 'background-color, box-shadow',
     transitionDuration: '150ms',
   },
   boxOn: {
     backgroundColor: marks.settled,
-    boxShadow: {
-      default: 'none',
-      [stylex.when.ancestor(':hover')]: 'none',
-      [stylex.when.ancestor(':has(:focus-visible)')]:
-        `0 0 0 2px ${tokens.surface}, 0 0 0 4px ${tokens.focusRing}`,
-    },
+    boxShadow: 'var(--focused, none)',
   },
   boxOff: { opacity: 0.45 },
   some: {

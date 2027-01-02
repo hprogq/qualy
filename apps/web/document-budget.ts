@@ -60,6 +60,11 @@ const STAFF_BADGES = [
 // 56 / 479850, batch-overview 57 / 476436, my-entries 73 / 516226, org-tree
 // 56 / 476853.
 //
+// On 2027-01-02 the root of each shell came to say what the open screen asks of
+// it (layout-default, shell-says.styles.ts), which is a kilobyte to every page
+// inside one and spares each of them the styles of the whole window being
+// computed again with every element that comes or goes: my-entries 74 / 521387.
+//
 // Each is held to what it was measured at and a little: five requests, 3% of
 // the bytes, four of the smallest files. A budget further off lets a page
 // grow for months before anybody hears of it.
@@ -95,7 +100,7 @@ export const documentBudgets: readonly ScreenBudget[] = [
     surfaces: ['page:assessment/batch-my-entries', 'layout:workspace-shell/v1'],
     slots: [BATCH_CONTEXT, DESK_COUNT, ...RAIL_SLOTS],
     requests: 75,
-    brotli: 509 * 1024,
+    brotli: 511 * 1024,
     small1: 14,
     small2: 23,
   },

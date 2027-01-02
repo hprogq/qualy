@@ -7,7 +7,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import type { ResolvedNavigationItem } from '@qualy/ui-contract'
-import { shell, shellRoot } from './shell.stylex.ts'
+import { shell } from './shell.stylex.ts'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { SectionNavigation } from './section-navigation.ts'
 import { useHydrating, usePendingNavigation } from '@qualy/web-runtime'
@@ -80,12 +80,8 @@ const styles = stylex.create({
   barPhone: {
     display: {
       default: 'none',
-      [breakpoints.phone]: 'block',
-      // a tool that takes a phone's whole window
-      [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: {
-        default: 'none',
-        [breakpoints.phone]: 'none',
-      },
+      // not for a tool that takes a phone's whole window
+      [breakpoints.phone]: 'var(--q-shell-phone-bar, block)',
     },
   },
   // and stood down where the open screen has taken the foot for a bar of its
@@ -93,11 +89,7 @@ const styles = stylex.create({
   barYields: {
     display: {
       default: 'none',
-      [breakpoints.phone]: 'block',
-      [stylex.when.ancestor(':has([data-screen-foot])', shellRoot)]: {
-        default: 'none',
-        [breakpoints.phone]: 'none',
-      },
+      [breakpoints.phone]: 'var(--q-shell-own-foot, block)',
     },
   },
   row: {

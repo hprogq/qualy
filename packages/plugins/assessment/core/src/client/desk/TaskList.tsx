@@ -21,6 +21,8 @@ const FEW = 5
 
 const styles = stylex.create({
   part: {
+    // whether any part of the product has something to do here
+    '--told-nothing': { default: 'flex', ':has([data-task])': 'none' },
     minWidth: 0,
     paddingInline: { default: 0, [breakpoints.phone]: layout.pageGutter },
   },
@@ -51,10 +53,8 @@ const styles = stylex.create({
   rest: { marginBlockStart: 6, marginInlineStart: 26, color: tokens.surfaceMutedForeground },
   // with a row of another part of the product in the list there is something to do
   clear: {
-    display: {
-      default: 'flex',
-      [stylex.when.siblingBefore(':has([data-task])')]: 'none',
-    },
+    // one of the two it is set to: the type of a box's styles knows no variable here
+    display: 'var(--told-nothing)' as 'flex',
   },
 })
 
@@ -111,7 +111,7 @@ export function TaskList({
         {count > 0 && <span {...stylex.props(styles.many)}>{count}</span>}
       </div>
       {before !== undefined && (
-        <div {...stylex.props(stylex.defaultMarker())}>
+        <div>
           <TaskTelling value={tell}>{before}</TaskTelling>
         </div>
       )}
