@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { FreshPage } from '@qualy/ui/fresh-page'
+import { SteadyRoute } from './steady-route.tsx'
 
 // What stands in the frames of a shell, by which page it is.
 //
@@ -29,7 +30,9 @@ const styles = stylex.create({
 export function PageBox({ children }: { children: ReactNode }) {
   return (
     <div data-slot="page" {...stylex.props(styles.page)}>
-      <FreshPage>{children}</FreshPage>
+      <SteadyRoute>
+        <FreshPage>{children}</FreshPage>
+      </SteadyRoute>
     </div>
   )
 }

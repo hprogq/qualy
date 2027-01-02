@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import type { UiCollectionToken, UiSlotContext, UiSlotKey, UiSlotToken } from '@qualy/ui-contract'
+import { SteadyRoute } from '../routing/steady-route.tsx'
 import { useManifest, useRuntime } from '../runtime-context.tsx'
 import { PluginComponent, type PluginComponentProps } from './component-boundary.tsx'
 import { SlotReferenceComponent } from './slot-reference.tsx'
@@ -36,6 +37,54 @@ export function useUiCollection<TContribution, TResolved>(
 export function useSlotOffered<K extends UiSlotKey>(token: UiSlotToken<K>): boolean {
   return (useManifest().slots[token.key]?.length ?? 0) > 0
 }
+
+interface SlotItemProps {
+  readonly slot: UiSlotKey
+  readonly id: string
+  readonly context: unknown
+  readonly loading: ReactNode
+  readonly waitForFirstPaint: boolean
+}
+
+const sameContext = (one: unknown, other: unknown): boolean => {
+  if (Object.is(one, other)) return true
+  if (typeof one !== 'object' || typeof other !== 'object' || one === null || other === null)
+    return false
+  const [a, b] = [one as Record<string, unknown>, other as Record<string, unknown>]
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key], b[key]))
+  )
+}
+
+/**
+ * One contribution, drawn again when it is told something else. What is around
+ * it is drawn again with every move of the router, several times over, and it
+ * was drawn along with that. What stands in for it while its code is on its way
+ * is made anew each time and is no reason.
+ */
+const SlotItem = memo(
+  function SlotItem({ slot, id, context, loading, waitForFirstPaint }: SlotItemProps) {
+    return (
+      <SteadyRoute>
+        <PluginSurface
+          surface={{ kind: 'slot', slot, id }}
+          props={{ context }}
+          loading={loading}
+          waitForFirstPaint={waitForFirstPaint}
+          fallback={() => null}
+          missing={null}
+        />
+      </SteadyRoute>
+    )
+  },
+  (one, other) =>
+    one.slot === other.slot &&
+    one.id === other.id &&
+    one.waitForFirstPaint === other.waitForFirstPaint &&
+    sameContext(one.context, other.context),
+)
 
 // renders every contribution of a slot surface, each item isolated behind
 // its own suspense and error boundary; context is runtime state handed down
@@ -84,14 +133,13 @@ export function UiSlot<K extends UiSlotKey>({
   return (
     <>
       {items.map((item) => (
-        <PluginSurface
+        <SlotItem
           key={item.id}
-          surface={{ kind: 'slot', slot: token.key, id: item.id }}
-          props={{ context }}
+          slot={token.key}
+          id={item.id}
+          context={context}
           loading={loading ?? fallback ?? null}
           waitForFirstPaint={waitForFirstPaint}
-          fallback={() => null}
-          missing={null}
         />
       ))}
     </>

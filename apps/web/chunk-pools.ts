@@ -73,10 +73,12 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // @vitejs/plugin-rsc 0.5.41 stopped sharing a chunk with) and the
     // document's identity, which leans only on the platform pool below.
     // So do the two that say how sheets of paper are laid: what opens a page
-    // out of one of them stands in the entry of every document.
+    // out of one of them stands in the entry of every document. And so does
+    // what holds the place of a page still for what stands in its frames, with
+    // the contexts of the router that it is read from.
     {
       name: 'boot-leaves',
-      test: /(?:(?:^|[\\/\0])vite[\\/]preload-helper|[\\/]packages[\\/]web[\\/]runtime[\\/]src[\\/](?:session[\\/]document-identity|missing-code)\.ts$|[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/]sheaf[\\/](?:shape|sheet-styles)\.ts$)/,
+      test: /(?:(?:^|[\\/\0])vite[\\/]preload-helper|[\\/]react-router[\\/]dist[\\/](?:development|production)[\\/]lib[\\/]context\.js$|[\\/]packages[\\/]web[\\/]runtime[\\/]src[\\/](?:session[\\/]document-identity\.ts|missing-code\.ts|routing[\\/]steady-route\.tsx)$|[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/]sheaf[\\/](?:shape|sheet-styles)\.ts$)/,
       priority: 4,
       includeDependenciesRecursively: false,
     },
