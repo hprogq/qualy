@@ -279,8 +279,12 @@ export const work = Effect.gen(function* () {
     )
   })
 
-  // a word lost while the connection was down is made up for by looking
-  const listening = notifications.listen(CHANNEL).pipe(
+  // a word lost while nobody was listening is made up for by looking, as soon
+  // as somebody is
+  const lookAtAll = Effect.forEach([...wakes.values()], (wake) => Queue.offer(wake, undefined), {
+    discard: true,
+  })
+  const listening = notifications.listen(CHANNEL, lookAtAll).pipe(
     Stream.runForEach((kind) => {
       const wake = wakes.get(kind)
       return wake ? Queue.offer(wake, undefined) : Effect.void

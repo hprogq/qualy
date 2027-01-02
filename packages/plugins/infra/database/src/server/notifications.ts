@@ -59,8 +59,13 @@ export class DatabaseNotifications extends Context.Service<
      * Best-effort by design: a payload announced while the connection is
      * down is gone. Consumers own their recovery - retry the stream, and on
      * every (re)subscription treat the world as unknown and re-read it.
+     * `ready` runs once the subscription stands, which is when to do that:
+     * before it, a payload may still be lost.
      */
-    readonly listen: (channel: string) => Stream.Stream<string, DatabaseListenFailed>
+    readonly listen: (
+      channel: string,
+      ready?: Effect.Effect<void>,
+    ) => Stream.Stream<string, DatabaseListenFailed>
   }
 >()('@qualy/plugin-database/DatabaseNotifications') {
   static readonly layer: Layer.Layer<DatabaseNotifications, never, DatabaseConfig> = Layer.effect(
@@ -69,7 +74,10 @@ export class DatabaseNotifications extends Context.Service<
       const config = yield* DatabaseConfig
       const url = Redacted.value(config.url)
 
-      const listen = (channel: string): Stream.Stream<string, DatabaseListenFailed> =>
+      const listen = (
+        channel: string,
+        ready: Effect.Effect<void> = Effect.void,
+      ): Stream.Stream<string, DatabaseListenFailed> =>
         Stream.callback<string, DatabaseListenFailed>(
           Effect.fn('DatabaseNotifications.listen')(function* (queue) {
             const fail = (cause: unknown) =>
@@ -111,6 +119,7 @@ export class DatabaseNotifications extends Context.Service<
               try: () => client.query(`listen ${quoteIdentifier(channel)}`),
               catch: (cause) => new DatabaseListenFailed({ channel, cause }),
             })
+            yield* ready
           }),
         )
 
