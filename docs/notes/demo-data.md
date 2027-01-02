@@ -135,7 +135,7 @@ GitHub、OIDC、CAS 由后续部署配置，seed 不创建这三种提供方或�
 
 只改最后几天的内容时不必重跑学期：运行 `seed.ts` 时设置 `QUALY_DEMO_KEEP=<文件>`，之后在 `<数据库>_kept` 的副本上运行 `tools/demo/seed-today.ts <文件>`。`QUALY_DEMO_TERMS` 和 `QUALY_DEMO_EPISODES` 仍是开发用的缩短方式，缺少历史的结果不能当成正式基线。
 
-AI 协议中写有系统运营方。生成时的 `QUALY_OPERATOR_NAME`、`QUALY_OPERATOR_CONTACT` 要与服务器一致，否则导入之后机构和每个人都要重新确认一次。
+AI 协议绑定系统运营方的标识。生成时的 `QUALY_OPERATOR_ID` 要与服务器一致，否则导入之后机构和每个人都要重新确认一次；名称和联系方式只用于显示，可以不同。
 
 进行中的学期在生成之后第 14 天进入下一阶段，公示在第 5 天结束。演示日期更晚时重新生成一次。
 
