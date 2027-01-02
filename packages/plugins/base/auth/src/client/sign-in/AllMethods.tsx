@@ -1,8 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
-import { SearchIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { LoginMethod } from '@qualy/auth-contract/login'
-import { noAutofill } from '@qualy/ui/autofill'
 import { Turning } from '@qualy/ui/sheaf'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useLocale } from '@qualy/web-i18n'
@@ -11,6 +9,7 @@ import { goingTo } from './gapped.ts'
 import { LoginMethodGlyph } from './glyph.tsx'
 import { pageStyles } from './page-styles.ts'
 import { BackButton, Stay } from './parts.tsx'
+import { NoMatch, SearchField } from './SearchField.tsx'
 
 // Every way in there is, to be found by name.
 
@@ -25,28 +24,6 @@ const styles = stylex.create({
     fontSize: 13.5,
     color: tokens.mutedForeground,
     fontVariantNumeric: 'tabular-nums',
-  },
-  search: {
-    display: 'flex',
-    height: 44,
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 24,
-    paddingInline: 13,
-    borderRadius: 12,
-    backgroundColor: tokens.surfaceMuted,
-    color: tokens.mutedForeground,
-  },
-  searchInput: {
-    flex: 1,
-    minWidth: 0,
-    height: 42,
-    borderWidth: 0,
-    outline: 'none',
-    backgroundColor: 'transparent',
-    fontFamily: 'inherit',
-    fontSize: 'var(--q-input-fz)',
-    color: tokens.foreground,
   },
   list: {
     display: 'grid',
@@ -97,14 +74,6 @@ const styles = stylex.create({
     fontSize: 13,
     color: tokens.mutedForeground,
   },
-  noMatch: {
-    margin: 0,
-    marginTop: 8,
-    paddingBlock: 20,
-    textAlign: 'center',
-    fontSize: 13.5,
-    color: tokens.mutedForeground,
-  },
 })
 
 /** every way in that is not listed in full, two to a row, searchable when there are many */
@@ -143,18 +112,7 @@ export function AllMethods({
         </span>
       </div>
       {methods.length > SEARCHABLE && (
-        <label {...stylex.props(styles.search)}>
-          <SearchIcon size={16} aria-hidden />
-          <input
-            {...noAutofill}
-            type="search"
-            aria-label={m.login_search()}
-            placeholder={m.login_search()}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            {...stylex.props(styles.searchInput)}
-          />
-        </label>
+        <SearchField label={m.login_search()} value={search} onChange={setSearch} />
       )}
       <div {...stylex.props(styles.list)}>
         {shown.map((method) => (
@@ -194,7 +152,7 @@ export function AllMethods({
           </button>
         ))}
       </div>
-      {shown.length === 0 && <p {...stylex.props(styles.noMatch)}>{m.login_noMatch()}</p>}
+      {shown.length === 0 && <NoMatch>{m.login_noMatch()}</NoMatch>}
       {leaving !== undefined && (
         <p {...stylex.props(styles.under)}>
           <span>{goingTo(leaving.name, locale)}</span>

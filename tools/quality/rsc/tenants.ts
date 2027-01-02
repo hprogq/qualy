@@ -14,12 +14,15 @@ export const choosingATenant = async (browser: Browser) => {
   const drawn = await browser.newContext({ javaScriptEnabled: false })
   const first = await drawn.newPage()
   const document = await first.goto(entrance)
-  // the field holds a name as its value, which the document carries
-  const offered = await first.getByRole('combobox').inputValue()
-  check('draws the tenants in the first document of the entrance', offered === tenant, {
-    status: document?.status(),
-    offered,
-  })
+  // each is a link, which leads there with no code of the page's own
+  const offered = first.getByTestId('tenant')
+  const named = await offered.first().innerText()
+  const leads = await offered.first().getAttribute('href')
+  check(
+    'draws the tenants in the first document of the entrance',
+    named.startsWith(tenant) && leads === addressOf(tenant),
+    { status: document?.status(), named, leads },
+  )
   await drawn.close()
 
   const context = await browser.newContext()
@@ -32,7 +35,7 @@ export const choosingATenant = async (browser: Browser) => {
   })
   await page.goto(entrance)
   await hydrated(page)
-  await page.locator('form button[type="submit"]').click()
+  await page.getByTestId('tenant').first().click()
   const chosen = await page.waitForURL(`${addressOf(tenant)}/login`).then(
     () => true,
     () => false,
