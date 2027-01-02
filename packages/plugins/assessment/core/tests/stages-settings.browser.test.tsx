@@ -60,7 +60,9 @@ describe('what a stage opens', () => {
       .toMatchTextContent('3 项更改未保存「审核整理」开放新建申报，关闭提请复核，修改说明')
     // the line of the stage says so too, wherever one goes
     await lineOf('结果申诉').click()
-    await page.getByRole('textbox', { name: '阶段名称' }).fill('申诉受理')
+    const name = page.getByRole('textbox', { name: '阶段名称' })
+    await expect.element(name).toHaveValue('结果申诉')
+    await name.fill('申诉受理')
     await expect.element(lineOf('申诉受理')).toBeVisible()
     await expect.element(unsaved()).toMatchTextContent('；「结果申诉」修改名称')
     expect(sent).toEqual([])
