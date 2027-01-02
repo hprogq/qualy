@@ -338,6 +338,10 @@ const styles = stylex.create({
 
 ---
 
+Never ask an ancestor or a sibling with `:has()` (`stylex.when.ancestor(':has(...)')`). One such rule makes the browser compute the styles of the whole window again with every element that comes or goes. Let the box ask about itself and say the answer in a custom property, which what stands in it reads; see [the measurement](../notes/web-performance.md) and `layout-default`'s `shell-says.styles.ts`. `tools/tests/has-rules.test.ts` holds the line.
+
+---
+
 ## Fallback styles
 
 Use `stylex.firstThatWorks()` for browser compatibility fallbacks:
