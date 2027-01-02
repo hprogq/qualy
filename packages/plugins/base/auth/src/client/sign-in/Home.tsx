@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
-import { ArrowRightIcon, CircleAlertIcon, Clock3Icon, EllipsisIcon, XIcon } from 'lucide-react'
+import { ArrowRightIcon, EllipsisIcon } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { type FocusEvent, type PointerEvent, type ReactNode, useState } from 'react'
 import type { LoginMethod } from '@qualy/auth-contract/login'
@@ -10,10 +10,10 @@ import { useLocale } from '@qualy/web-i18n'
 import * as m from '#messages'
 import { gapped, goingTo } from './gapped.ts'
 import { LoginMethodGlyph } from './glyph.tsx'
+import { Failure } from './Failure.tsx'
 import { EASE } from './model.ts'
 import { pageStyles } from './page-styles.ts'
 import { Stay } from './parts.tsx'
-import { useNotice } from './use-notice.ts'
 
 // The ways in this workspace leads with.
 //
@@ -183,24 +183,6 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
     whiteSpace: 'nowrap',
   },
-  noticeInfo: {
-    backgroundColor: tokens.surfaceMuted,
-    boxShadow: `inset 0 0 0 1px ${tokens.border}`,
-  },
-  noticeBody: { fontSize: 13.5, lineHeight: 1.6, color: tokens.mutedForeground },
-  noticeClose: {
-    display: 'inline-flex',
-    width: 26,
-    height: 26,
-    flexShrink: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 0,
-    borderRadius: 7,
-    backgroundColor: { default: 'transparent', ':hover': tokens.surfaceMuted },
-    color: tokens.mutedForeground,
-    cursor: 'pointer',
-  },
 })
 
 export function Home({
@@ -233,7 +215,6 @@ export function Home({
 }) {
   const locale = useLocale()
   const still = useReducedMotion() === true
-  const notice = useNotice(failed, failureMessages)
   const [tip, setTip] = useState<string | null>(null)
   const primary = methods.filter((method) => method.prominence === 'primary')
   const others = methods.filter((method) => method.prominence === 'secondary')
@@ -262,49 +243,7 @@ export function Home({
   return (
     <div {...stylex.props(pageStyles.panel)}>
       {header}
-      <AnimatePresence initial={false}>
-        {notice !== undefined && failed !== undefined && (
-          <motion.div
-            key={failed._tag}
-            role={notice.tone === 'info' ? 'status' : 'alert'}
-            data-testid="sign-in-failure"
-            data-code={failed._tag}
-            data-tone={notice.tone}
-            {...stylex.props(
-              pageStyles.notice,
-              notice.tone === 'info' ? styles.noticeInfo : pageStyles.noticeDanger,
-            )}
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.22, ease: EASE }}
-          >
-            {notice.tone === 'info' ? (
-              <Clock3Icon size={18} aria-hidden {...stylex.props(pageStyles.noticeIcon)} />
-            ) : (
-              <CircleAlertIcon
-                size={18}
-                aria-hidden
-                {...stylex.props(pageStyles.noticeIcon, pageStyles.noticeDangerIcon)}
-              />
-            )}
-            <span {...stylex.props(pageStyles.noticeWords)}>
-              <span {...stylex.props(pageStyles.noticeTitle)}>{notice.title}</span>
-              {notice.body !== null && (
-                <span {...stylex.props(styles.noticeBody)}>{notice.body}</span>
-              )}
-            </span>
-            <button
-              type="button"
-              aria-label={m.login_dismiss()}
-              {...stylex.props(styles.noticeClose)}
-              onClick={onDismiss}
-            >
-              <XIcon size={14} aria-hidden />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Failure failed={failed} messages={failureMessages} onDismiss={onDismiss} />
 
       {primary.length > 0 && (
         <div {...stylex.props(pageStyles.primaries)}>

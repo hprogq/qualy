@@ -55,11 +55,14 @@ const away = (code: string, name: string, over: Record<string, unknown> = {}) =>
   ...over,
 })
 
+/** the password and another way beside it, so there is something to choose */
+const two = [password, away('cas', '统一身份认证')]
+
 const screen = (login: Record<string, ReturnType<typeof lazy>>) =>
   renderScreen({
     client: fakeClient({
       app: { getManifest: emptyManifest() },
-      auth: { ...anonymous, listLoginMethods: context([password]) },
+      auth: { ...anonymous, listLoginMethods: context(two) },
     }),
     registry: { login },
     // the method is chosen in the address, so the screen opens on the
@@ -323,7 +326,7 @@ describe('the sign-in screen', () => {
     await renderScreen({
       client: fakeClient({
         app: { getManifest: emptyManifest() },
-        auth: { ...anonymous, listLoginMethods: context([password]) },
+        auth: { ...anonymous, listLoginMethods: context(two) },
       }),
       route: '/login',
       children: <LoginPage />,
@@ -383,7 +386,7 @@ describe('the sign-in screen', () => {
       renderScreen({
         client: fakeClient({
           app: { getManifest: emptyManifest() },
-          auth: { ...anonymous, listLoginMethods: context([password]) },
+          auth: { ...anonymous, listLoginMethods: context(two) },
         }),
         route,
         children: <LoginPage />,
@@ -420,7 +423,7 @@ describe('the sign-in screen', () => {
     await renderScreen({
       client: fakeClient({
         app: { getManifest: emptyManifest() },
-        auth: { ...anonymous, listLoginMethods: context([password]) },
+        auth: { ...anonymous, listLoginMethods: context(two) },
       }),
       route: `/login?error=${encodeURIComponent('<b>hello</b>')}`,
       children: <LoginPage />,
@@ -431,8 +434,13 @@ describe('the sign-in screen', () => {
 })
 
 describe('the ways in, as the page lays them out', () => {
-  const open = (methods: readonly unknown[], route = '/login') =>
+  const open = (
+    methods: readonly unknown[],
+    route = '/login',
+    login?: Record<string, ReturnType<typeof lazy>>,
+  ) =>
     renderScreen({
+      ...(login === undefined ? {} : { registry: { login } }),
       client: fakeClient({
         app: { getManifest: emptyManifest() },
         auth: { ...anonymous, listLoginMethods: context(methods) },
@@ -603,12 +611,32 @@ describe('the ways in, as the page lays them out', () => {
   })
 
   it('says an expired sign-in in grey, not as an error, and lets it be put down', async () => {
-    await open([password], '/login?error=AUTH_FLOW_REJECTED')
+    await open(two, '/login?error=AUTH_FLOW_REJECTED')
     const notice = page.getByTestId('sign-in-failure')
     await expect.element(notice).toHaveAttribute('data-tone', 'info')
     await notice.getByRole('button', { name: '关闭' }).click()
     await expect.poll(() => document.querySelector('[data-testid="sign-in-failure"]')).toBeNull()
     await expect.element(page.getByRole('button', { name: '账号密码' })).toBeVisible()
+  })
+
+  it('is the form itself where that is the only way in', async () => {
+    await open([password], '/login?error=AUTH_FLOW_REJECTED', {
+      local: lazy(() => import('@qualy/plugin-auth-local/client/LoginMethod')),
+    })
+    await expect.element(page.getByLabelText('邮箱')).toBeVisible()
+    await expect.element(page.getByTestId('sign-in-tenant')).toHaveTextContent('示范大学')
+    expect(page.getByTestId('sign-in-primary').elements()).toHaveLength(0)
+    expect(page.getByRole('button', { name: '返回', exact: true }).elements()).toHaveLength(0)
+    // what became of the last attempt is said there too
+    const notice = page.getByTestId('sign-in-failure')
+    await notice.getByRole('button', { name: '关闭' }).click()
+    await expect.poll(() => document.querySelector('[data-testid="sign-in-failure"]')).toBeNull()
+    await expect.element(page.getByLabelText('邮箱')).toBeVisible()
+  })
+
+  it('goes nowhere by itself where the only way in leads elsewhere', async () => {
+    await open([away('cas', '统一身份认证', { prominence: 'primary' })])
+    await expect.element(page.getByTestId('sign-in-primary')).toBeVisible()
   })
 
   it('offers nothing to choose when there is nothing to choose', async () => {
@@ -671,7 +699,7 @@ describe('the sign-in screen, for somebody already signed in', () => {
         app: { getManifest: emptyManifest() },
         auth: {
           getSession: () => Effect.fail(apiError('SESSION_EXPIRED', undefined)),
-          listLoginMethods: context([password]),
+          listLoginMethods: context(two),
         },
       }),
       route: '/login',
@@ -687,7 +715,7 @@ describe('the way back after signing in', () => {
     await renderScreen({
       client: fakeClient({
         app: { getManifest: emptyManifest() },
-        auth: { ...anonymous, listLoginMethods: context([password]) },
+        auth: { ...anonymous, listLoginMethods: context(two) },
       }),
       registry: {
         login: { local: lazy(() => import('@qualy/plugin-auth-local/client/LoginMethod')) },
@@ -747,7 +775,7 @@ describe('the way back after signing in', () => {
                   })
                 : Effect.fail(apiError('AUTH_REQUIRED', undefined)),
             ),
-          listLoginMethods: context([password]),
+          listLoginMethods: context(two),
         },
         authLocal: {
           login: () =>

@@ -30,6 +30,7 @@ import * as m from '#messages'
 import { authApi } from './api.ts'
 import { AllMethods } from './sign-in/AllMethods.tsx'
 import { AuthShell } from './sign-in/AuthShell.tsx'
+import { Failure } from './sign-in/Failure.tsx'
 import { Home } from './sign-in/Home.tsx'
 import { MethodRenderer, UnreadWaysIn } from './sign-in/MethodRenderer.tsx'
 import { SharedDeviceChoice } from './sign-in/SharedDevice.tsx'
@@ -209,9 +210,14 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
   const passwordMethod = methods.find(
     (method) => method.mode === 'component' && method.type === 'local',
   )
-  const chosen = methods.find(
-    (method) => method.mode === 'component' && method.code === params.get('method'),
-  )
+  // The only way in there is, when it has a form of its own: the page is that
+  // form, for there is nothing to choose. A demonstration still offers its
+  // accounts first.
+  const only = methods.length === 1 && demoAccounts.length === 0 ? methods[0] : undefined
+  const sole = only?.mode === 'component' ? only : undefined
+  const chosen =
+    sole ??
+    methods.find((method) => method.mode === 'component' && method.code === params.get('method'))
   // What the form came to when its password was one set for a single sign-in.
   // It belongs to the state of the page it was typed in: going back, or
   // anywhere else, leaves it behind.
@@ -284,6 +290,13 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
     setEntering(true)
     // a new identity must not inherit the previous one's cache
     void startSession({ destination })
+  }
+
+  const dismiss = () => {
+    const rest = new URLSearchParams(params)
+    rest.delete('error')
+    rest.delete('retryAfter')
+    setParams(rest, { replace: true })
   }
 
   const header = <SignInHeader tenant={context.data?.tenant?.name} />
@@ -374,11 +387,24 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
     if (view === 'method' && chosen !== undefined && chosen.mode === 'component') {
       return (
         <div {...stylex.props(pageStyles.panel)}>
-          <BackButton
-            label={m.login_back()}
-            onClick={() => go(params.get('from') === 'more' ? { view: 'more' } : {})}
-          />
-          <h1 {...stylex.props(pageStyles.title, pageStyles.underBack)}>{chosen.name}</h1>
+          {sole !== undefined ? (
+            <>
+              {header}
+              <Failure
+                failed={failed}
+                messages={context.data?.failureMessages}
+                onDismiss={dismiss}
+              />
+            </>
+          ) : (
+            <>
+              <BackButton
+                label={m.login_back()}
+                onClick={() => go(params.get('from') === 'more' ? { view: 'more' } : {})}
+              />
+              <h1 {...stylex.props(pageStyles.title, pageStyles.underBack)}>{chosen.name}</h1>
+            </>
+          )}
           <MethodRenderer
             method={chosen}
             onAuthenticated={onAuthenticated}
@@ -407,12 +433,7 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
         methods={methods}
         failed={failed}
         failureMessages={context.data?.failureMessages}
-        onDismiss={() => {
-          const next = new URLSearchParams(params)
-          next.delete('error')
-          next.delete('retryAfter')
-          setParams(next, { replace: true })
-        }}
+        onDismiss={dismiss}
         onChoose={(method) => choose(method, 'home')}
         onMore={() => go({ view: 'more' })}
         demoAccounts={passwordMethod === undefined ? [] : demoAccounts}
