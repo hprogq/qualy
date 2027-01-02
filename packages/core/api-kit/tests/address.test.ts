@@ -13,6 +13,7 @@ const machine: Addresses = { base: new URL('http://localhost:5180'), atIp: 'law'
 const tenant = (slug: string) => ({ kind: 'tenant', slug })
 const entrance = { kind: 'entrance' }
 const nowhere = { kind: 'nowhere' }
+const mistyped = { kind: 'nowhere', beneath: true }
 
 describe('where a request is', () => {
   it.each([
@@ -24,8 +25,8 @@ describe('where a request is', () => {
     ['qualy.example.edu', entrance],
     ['qualy.example.edu:8443', entrance],
     // one label and no more
-    ['a.law.qualy.example.edu', nowhere],
-    ['-law.qualy.example.edu', nowhere],
+    ['a.law.qualy.example.edu', mistyped],
+    ['-law.qualy.example.edu', mistyped],
     ['example.edu', nowhere],
     ['notqualy.example.edu', nowhere],
     ['qualy.example.edu.evil.example', nowhere],

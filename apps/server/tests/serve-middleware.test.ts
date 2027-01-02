@@ -153,9 +153,9 @@ describe('what counts as being inside the api', () => {
 
 describe('which tenant an address is one of', () => {
   /** fetch sends a host of its own, whatever it is given */
-  const at = (port: number, host: string, path: string) =>
+  const at = (port: number, host: string, path: string, headers: Record<string, string> = {}) =>
     new Promise<{ status: number; body: string }>((resolve, reject) => {
-      get({ host: '127.0.0.1', port, path, headers: { host } }, (answer) => {
+      get({ host: '127.0.0.1', port, path, headers: { ...headers, host } }, (answer) => {
         let body = ''
         answer.setEncoding('utf8').on('data', (part: string) => (body += part))
         answer.on('end', () => resolve({ status: answer.statusCode!, body }))
@@ -173,12 +173,24 @@ describe('which tenant an address is one of', () => {
   it('leads nowhere by any other name, or by an IP address nobody was named for', async () => {
     for (const [on, host] of [
       [port, 'example.com'],
-      [port, 'a.b.localhost'],
       [namelessPort, '127.0.0.1:3204'],
     ] as const) {
       const answer = await at(on, host, whereabouts)
       expect([host, answer.status, answer.body]).toEqual([host, 404, 'Not Found\n'])
     }
+    // and a browser is told on a page, in its reader's language, that names nothing of ours
+    const seen = await at(port, 'example.com', '/login', {
+      accept: 'text/html',
+      'accept-language': 'zh-CN',
+    })
+    expect(seen.status).toBe(404)
+    expect(seen.body).toContain('<h1>无法访问此页面</h1>')
+    expect(seen.body).not.toMatch(/qualy|localhost/i)
+    // one mistyped beneath its own goes on to the application, which says so
+    expect(JSON.parse((await at(port, 'a.b.localhost', whereabouts)).body)).toEqual({
+      kind: 'nowhere',
+      beneath: true,
+    })
     // what a deployment is checked by is the host's own, and has no tenant
     for (const path of ['/health/ready', '/__qualy/release', '/health/ready?x=1'])
       expect([path, (await fetch(`${nameless}${path}`)).status]).toEqual([path, 200])

@@ -32,11 +32,12 @@ export type Addressed =
   | { readonly kind: 'tenant'; readonly slug: string }
   /** the deployment's own address, where the tenants are to be chosen from */
   | { readonly kind: 'entrance' }
-  /** no address of this deployment */
-  | { readonly kind: 'nowhere' }
+  /** no address of this deployment; `beneath` its own, a mistyped one of a tenant */
+  | { readonly kind: 'nowhere'; readonly beneath?: true }
 
 const ENTRANCE: Addressed = { kind: 'entrance' }
 const NOWHERE: Addressed = { kind: 'nowhere' }
+const MISTYPED: Addressed = { kind: 'nowhere', beneath: true }
 
 /** the same shape the database holds a slug to: lowercase, digits and single hyphens */
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -62,7 +63,8 @@ export const addressedAt = ({ base, atIp }: Addresses, host: string | undefined)
   const own = hostnameOf(base.host)
   if (name === own) return ENTRANCE
   const slug = name.endsWith(`.${own}`) ? name.slice(0, -`.${own}`.length) : undefined
-  return slug !== undefined && isSlug(slug) ? { kind: 'tenant', slug } : NOWHERE
+  if (slug === undefined) return NOWHERE
+  return isSlug(slug) ? { kind: 'tenant', slug } : MISTYPED
 }
 
 /**
