@@ -377,7 +377,8 @@ describe('what gets no file', () => {
       read: false,
     })
     const link = await linkFor()
-    const altered = link.slice(0, -2) + (link.endsWith('A') ? 'BB' : 'AA')
+    // the last letter but one: some of the last letter's bits stand for nothing
+    const altered = link.slice(0, -2) + (link.at(-2) === 'A' ? 'B' : 'A') + link.slice(-1)
     const refused = await refusal(new Request(altered))
     expect(refused).toMatchObject({ status: 403, reason: 'invalid', read: false })
     // which check failed, named for whoever diagnoses it, and nothing of the token
